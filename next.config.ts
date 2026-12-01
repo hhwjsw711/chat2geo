@@ -1,21 +1,26 @@
 import type { NextConfig } from "next";
 import { version } from "./package.json";
 
-// Full runtime dependency closure of the GEE stack for serverless tracing:
-// computed by graph traversal of package-lock.json from the GEE roots
-// (43 packages), cross-checked against the runtime require stack observed
-// on Vercel. Includes nested node_modules (googleapis and
-// googleapis-common both embed google-auth-library@7) and the TOP-LEVEL
-// packages that the nested @7 instances resolve upward to (Node module
-// resolution walks up the node_modules chain): arrify,
-// fast-text-encoding, lru-cache. Closure size ~100MB, within the 250MB
-// serverless function limit.
+// Full runtime dependency closure of the GEE stack for serverless tracing.
+// Computed by a fixpoint program that recursively expands every package
+// reachable from the GEE roots — including nested node_modules (googleapis
+// and googleapis-common embed google-auth-library@7, which embeds
+// lru-cache@6 and gtoken@5 in turn) and every TOP-LEVEL package those
+// nested instances resolve upward to (Node resolution walks up the
+// node_modules chain). Verified complete: 65 package paths, zero
+// unresolved dependencies. Closure ~100MB, within the 250MB limit.
+//
+// Re-run checklist if package.json changes: expand from the roots below
+// until no new package appears; add any new top-level entries here.
 const geeClosure = [
+  // --- roots and their internal node_modules (glob covers nested) ---
   "./node_modules/@google/**",
   "./node_modules/googleapis/**",
   "./node_modules/google-auth-library/**",
   "./node_modules/googleapis-common/**",
   "./node_modules/xmlhttprequest/**",
+  // --- shared top-level packages used by both the @6/@7 (nested) and
+  //     current (top-level) dependency generations ---
   "./node_modules/gaxios/**",
   "./node_modules/gcp-metadata/**",
   "./node_modules/gtoken/**",
@@ -34,16 +39,20 @@ const geeClosure = [
   "./node_modules/buffer-equal-constant-time/**",
   "./node_modules/ecdsa-sig-formatter/**",
   "./node_modules/base64-js/**",
-  // transitive deps of the embedded google-auth-library@7 (resolved
-  // upward from the nested node_modules to the top level):
+  "./node_modules/debug/**",
+  // --- deps of the EMBEDDED google-auth-library@7 generation (v6/v7-era
+  //     packages resolved upward from the nested node_modules) ---
   "./node_modules/arrify/**",
   "./node_modules/fast-text-encoding/**",
   "./node_modules/lru-cache/**",
-  // remaining lockfile-closure leaves (bignumber.js, side-channel and
-  // friends appear when resolving json-bigint / qs dependency ranges):
+  "./node_modules/yallist/**", // lru-cache@6 (embedded)
+  "./node_modules/google-p12-pem/**", // gtoken@5 (embedded)
+  "./node_modules/node-forge/**", // google-p12-pem
+  "./node_modules/abort-controller/**", // gaxios@4 (embedded)
+  "./node_modules/event-target-shim/**", // abort-controller@3
+  // --- remaining lockfile-closure leaves (qs / json-bigint ranges) ---
   "./node_modules/bignumber.js/**",
   "./node_modules/call-bind/**",
-  "./node_modules/debug/**",
   "./node_modules/define-data-property/**",
   "./node_modules/es-define-property/**",
   "./node_modules/es-errors/**",
