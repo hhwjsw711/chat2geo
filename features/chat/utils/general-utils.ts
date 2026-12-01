@@ -5,11 +5,17 @@ import type {
   Message,
   ToolInvocation,
 } from "ai";
-import { openai } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { v4 as uuidv4 } from "uuid";
 
 import { generateText, CoreUserMessage } from "ai";
 import { checkGeometryAreaIsLessThanThreshold } from "@/features/maps/utils/geometry-utils";
+
+// DeepSeek via OpenAI-compatible endpoint (same provider as the chat route).
+const deepseek = createOpenAI({
+  apiKey: process.env.DEEPSEEK_API_KEY!,
+  baseURL: "https://api.deepseek.com",
+});
 
 export async function generateTitleFromUserMessage({
   message,
@@ -17,7 +23,7 @@ export async function generateTitleFromUserMessage({
   message: CoreUserMessage;
 }) {
   const { text: title } = await generateText({
-    model: openai("gpt-4o-mini"),
+    model: deepseek("deepseek-chat"),
     system: `\n
     - you will generate a short title based on the first message a user begins a conversation with
     - ensure it is not more than 80 characters long

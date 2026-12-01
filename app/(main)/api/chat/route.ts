@@ -1,4 +1,4 @@
-import { openai } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { azure } from "@ai-sdk/azure"; // You can also use Azure's hosted GPT models. More info: https://sdk.vercel.ai/providers/ai-sdk-providers
 import {
   type Message,
@@ -139,8 +139,15 @@ export async function POST(request: Request) {
     ...messages.filter((msg: any) => msg.role !== "system"),
   ] as Array<Message>;
 
+  // DeepSeek via OpenAI-compatible endpoint (@ai-sdk/openai createOpenAI).
+  // To switch back to OpenAI, replace the provider below with openai("gpt-4o").
+  const deepseek = createOpenAI({
+    apiKey: process.env.DEEPSEEK_API_KEY!,
+    baseURL: "https://api.deepseek.com",
+  });
+
   const result = await streamText({
-    model: openai("gpt-4o"),
+    model: deepseek("deepseek-chat"),
     // model: azure("gpt-4o"),  // You can also use Azure's hosted GPT models
     maxSteps: 5,
     messages: convertToCoreMessages(processedMessages),
