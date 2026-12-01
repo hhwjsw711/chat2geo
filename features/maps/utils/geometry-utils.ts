@@ -1,5 +1,6 @@
 import * as turf from "@turf/turf";
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
+const ee = lazyEe();
 
 export const checkGeometryIntersection = (geojson1: any, geojson2: any) => {
   const intersection = turf.booleanIntersects(geojson1, geojson2);

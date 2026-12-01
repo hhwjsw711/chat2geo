@@ -1,4 +1,5 @@
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
+const ee = lazyEe();
 
 const PROB_THRESHOLD = 0.5;
 

@@ -1,6 +1,7 @@
 // This is an example of
 
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
+const ee = lazyEe();
 
 type InputArgsType = {
   geojsonFeature: any;

@@ -1,4 +1,5 @@
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
+const ee = lazyEe();
 import * as turf from "@turf/turf";
 
 type InputArgsType = {

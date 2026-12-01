@@ -1,5 +1,6 @@
 "use server";
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
+const ee = lazyEe();
 import { evaluate } from "@/features/maps/utils/gee-eval-utils";
 import { extractYear } from "@/utils/general/general-utils";
 

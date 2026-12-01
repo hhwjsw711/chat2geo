@@ -1,5 +1,5 @@
 "use server";
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
 import { GoogleAuth } from "google-auth-library";
 import { createClient } from "@/utils/supabase/server";
 
@@ -11,6 +11,7 @@ export async function geeAuthenticate(): Promise<void> {
   }
 
   const key = process.env.GCP_SERVICE_ACCOUNT_KEY;
+  const ee = lazyEe();
 
   return new Promise((resolve, reject) => {
     ee.data.authenticateViaPrivateKey(

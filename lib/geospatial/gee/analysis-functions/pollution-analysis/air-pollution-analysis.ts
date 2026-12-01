@@ -1,7 +1,8 @@
 // An example of a bi-temporal analysis function that compares air pollution data between two time periods.
 // In this version, no outlier detection and filtering is done. So, the extreme values may be erroneous.
 
-import ee from "@google/earthengine";
+import { lazyEe } from "@/lib/geospatial/gee/load-ee";
+const ee = lazyEe();
 import { getMapId, evaluate } from "@/features/maps/utils/gee-eval-utils";
 
 interface MonitoringResult {
