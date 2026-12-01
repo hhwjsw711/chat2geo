@@ -39,23 +39,51 @@ export async function POST(request: Request) {
 
     // Browser-type Tianditu keys validate request origin. The geocoder is
     // called server-side here, so forward browser-like origin headers to
-    // pass the key's permission check. Use the request's own origin so
-    // this works on localhost AND any deployed domain (e.g. Vercel).
-    const origin =
-      request.headers.get("origin") ??
-      new URL(request.url).origin ??
-      "http://localhost:3000";
+    // pass the key's permission check.
+    // Prefer the deployment's canonical public URL (VERCEL_URL is injected
+    // by Vercel; fall back to the incoming request origin, then BASE_URL).
+    // Do NOT rely on new URL(request.url).origin: behind serverless proxies
+    // it can resolve to the internal host rather than the public domain.
+    const deploymentOrigin = process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : request.headers.get("origin") ||
+        (process.env.BASE_URL || "http://localhost:3000");
 
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Origin: origin,
-        Referer: `${origin}/`,
+        Origin: deploymentOrigin,
+        Referer: `${deploymentOrigin}/`,
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       },
     });
-    const data = (await response.json()) as TiandituGeocodeResponse;
+
+    // Read the body as text first: Tianditu (or an intermediate CDN/WAF)
+    // may answer with an HTML block page instead of JSON, which would
+    // otherwise throw an opaque SyntaxError. Log enough to identify the
+    // upstream response, then fail gracefully.
+    const rawBody = await response.text();
+    let data: TiandituGeocodeResponse;
+    try {
+      data = JSON.parse(rawBody) as TiandituGeocodeResponse;
+    } catch {
+      console.error(
+        `[geocode] upstream returned non-JSON: HTTP ${response.status}, content-type=${response.headers.get("content-type")}, body[0..200]=${rawBody.slice(0, 200)}`
+      );
+      return NextResponse.json(
+        {
+          error:
+            "Geocoding upstream returned an unexpected response (HTML block page or gateway error).",
+        },
+        { status: 502 }
+      );
+    }
+
+    // Surface the upstream status for observability.
+    console.log(
+      `[geocode] upstream HTTP ${response.status}, tianditu status=${data.status}, msg=${data.msg}`
+    );
 
     // searchVersion 7.x returns status "0"; older service versions used "200"
     const ok = data.status === "0" || data.status === "200";
