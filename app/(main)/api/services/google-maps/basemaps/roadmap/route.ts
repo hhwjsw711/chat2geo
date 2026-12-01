@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 
+// Tianditu vector street map tiles (vec_w layer)
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
@@ -12,11 +13,11 @@ export async function GET(request: NextRequest) {
   const x = searchParams.get("x");
   const y = searchParams.get("y");
   const z = searchParams.get("z");
-  const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY;
+  const TIANDITU_KEY = process.env.TIANDITU_KEY;
 
-  if (!GOOGLE_MAPS_API_KEY) {
+  if (!TIANDITU_KEY) {
     return NextResponse.json(
-      { error: "API key is not configured" },
+      { error: "Tianditu API key is not configured" },
       { status: 500 }
     );
   }
@@ -25,6 +26,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Missing parameters" }, { status: 400 });
   }
 
-  const tileUrl = `https://maps.googleapis.com/maps/vt?lyrs=r&x=${x}&y=${y}&z=${z}&key=${GOOGLE_MAPS_API_KEY}`;
+  // Spread requests across Tianditu tile subdomains (t0-t7)
+  const subdomain =
+    (parseInt(x, 10) + parseInt(y, 10) + parseInt(z, 10)) % 8;
+  const tileUrl = `https://t${subdomain}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&tk=${TIANDITU_KEY}`;
   return NextResponse.redirect(tileUrl);
 }

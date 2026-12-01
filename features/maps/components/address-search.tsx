@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Search } from "lucide-react";
@@ -24,15 +24,9 @@ interface GeocodeResponse {
 
 export default function AddressSearch() {
   const [address, setAddress] = useState("");
-  const [suggestions, setSuggestions] = useState<
-    google.maps.places.AutocompletePrediction[]
-  >([]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const autocompleteService =
-    useRef<google.maps.places.AutocompleteService | null>(null);
   const { setToastMessage } = useToastMessageStore();
 
   const setZoomToAddressRequest = useZoomRequestStore(
@@ -40,81 +34,16 @@ export default function AddressSearch() {
   );
 
   useEffect(() => {
-    const loadGoogleMapsScript = async () => {
-      try {
-        const res = await fetch("/api/services/google-maps/places");
-        const data = await res.json();
-
-        if (res.ok && data.scriptUrl) {
-          if (typeof window !== "undefined" && !window.google) {
-            const script = document.createElement("script");
-            script.src = data.scriptUrl;
-            script.async = true;
-            script.defer = true;
-            script.onload = () => {
-              if (window.google) {
-                autocompleteService.current =
-                  new window.google.maps.places.AutocompleteService();
-              } else {
-                console.error("Google Maps JavaScript API not loaded.");
-              }
-            };
-            document.head.appendChild(script);
-          } else if (window.google) {
-            autocompleteService.current =
-              new window.google.maps.places.AutocompleteService();
-          }
-        } else {
-          console.error("Failed to load Google Maps script URL");
-        }
-      } catch (err) {
-        console.error("Error fetching Google Maps script:", err);
-      }
-    };
-
-    loadGoogleMapsScript();
-  }, []);
-
-  useEffect(() => {
     if (error) {
       setToastMessage(error, "error");
     }
   }, [error, setToastMessage]);
 
-  const handleAddressChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.target.value;
-    setAddress(input);
-
-    if (input && autocompleteService.current) {
-      autocompleteService.current.getPlacePredictions(
-        { input },
-        (predictions, status) => {
-          if (
-            status === window.google.maps.places.PlacesServiceStatus.OK &&
-            predictions
-          ) {
-            setSuggestions(predictions);
-          } else {
-            setSuggestions([]);
-          }
-        }
-      );
-    } else {
-      setSuggestions([]);
-    }
-  };
-
-  const handleSuggestionClick = (
-    suggestion: google.maps.places.AutocompletePrediction
-  ) => {
-    setAddress(suggestion.description);
-    setSuggestions([]);
-    handleGeocode(suggestion.description);
-  };
-
   // Accept an optional address override parameter.
   const handleGeocode = async (addressOverride?: string) => {
     const queryAddress = addressOverride || address;
+    if (!queryAddress) return;
+
     try {
       setLoading(true);
       const response = await fetch("/api/services/google-maps/geocode", {
@@ -159,7 +88,12 @@ export default function AddressSearch() {
         <div className="relative">
           <Input
             value={address}
-            onChange={handleAddressChange}
+            onChange={(e) => setAddress(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                handleGeocode();
+              }
+            }}
             placeholder="Enter an address"
             className="w-full pl-10"
           />
@@ -176,19 +110,6 @@ export default function AddressSearch() {
             )}
           </Button>
         </div>
-        {suggestions.length > 0 && (
-          <ul className="mt-2 max-h-60 overflow-y-auto border border-stone-600 rounded-md bg-background">
-            {suggestions.map((suggestion) => (
-              <li
-                key={suggestion.place_id}
-                className="cursor-pointer p-2 hover:bg-muted text-sm"
-                onClick={() => handleSuggestionClick(suggestion)}
-              >
-                {suggestion.description}
-              </li>
-            ))}
-          </ul>
-        )}
       </PopoverContent>
     </Popover>
   );

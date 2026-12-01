@@ -28,11 +28,12 @@ export default function useBasemapToggle({
 
     if (activeBasemap === "satellite") {
       mapInstance.setLayoutProperty(
-        "googleSatelliteImagery",
+        "tiandituSatellite",
         "visibility",
         "visible"
       );
-      mapInstance.setLayoutProperty("googleRoadmap", "visibility", "none");
+      mapInstance.setLayoutProperty("tiandituAnnotation", "visibility", "visible");
+      mapInstance.setLayoutProperty("tiandituVector", "visibility", "none");
 
       if (googleSatelliteAttributionRef.current) {
         googleSatelliteAttributionRef.current._container.style.display =
@@ -41,22 +42,18 @@ export default function useBasemapToggle({
       if (osmAttributionRef.current) {
         osmAttributionRef.current._container.style.display = "none";
       }
-      // googleAttributionRef?.current?._container.style.display = "block";
     } else {
-      mapInstance.setLayoutProperty(
-        "googleSatelliteImagery",
-        "visibility",
-        "none"
-      );
-      mapInstance.setLayoutProperty("googleRoadmap", "visibility", "visible");
+      mapInstance.setLayoutProperty("tiandituSatellite", "visibility", "none");
+      mapInstance.setLayoutProperty("tiandituAnnotation", "visibility", "none");
+      mapInstance.setLayoutProperty("tiandituVector", "visibility", "visible");
 
       if (googleSatelliteAttributionRef.current) {
-        googleSatelliteAttributionRef.current._container.style.display = "none";
+        googleSatelliteAttributionRef.current._container.style.display =
+          "none";
       }
       if (osmAttributionRef.current) {
         osmAttributionRef.current._container.style.display = "block";
       }
-      // googleAttributionRef?.current?._container.style.display = "none";
     }
   }, [
     mapInstance,
