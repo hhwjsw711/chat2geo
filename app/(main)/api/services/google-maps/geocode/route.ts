@@ -39,12 +39,18 @@ export async function POST(request: Request) {
 
     // Browser-type Tianditu keys validate request origin. The geocoder is
     // called server-side here, so forward browser-like origin headers to
-    // pass the key's permission check.
+    // pass the key's permission check. Use the request's own origin so
+    // this works on localhost AND any deployed domain (e.g. Vercel).
+    const origin =
+      request.headers.get("origin") ??
+      new URL(request.url).origin ??
+      "http://localhost:3000";
+
     const response = await fetch(url, {
       method: "POST",
       headers: {
-        Origin: "http://localhost:3000",
-        Referer: "http://localhost:3000/",
+        Origin: origin,
+        Referer: `${origin}/`,
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       },
