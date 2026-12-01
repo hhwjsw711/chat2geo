@@ -17,9 +17,19 @@ import {
 import useZoomRequestStore from "../stores/use-map-zoom-request-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
 
-interface GeocodeResponse {
-  results: { geometry: any }[];
-  error?: string;
+// Tianditu geocoder response (called directly from the browser).
+// Note: the API must be called from the browser rather than the server
+// because Tianditu's CloudWAF blocks datacenter IPs (e.g. Vercel) with an
+// HTML block page (HTTP 418). Browser requests, like the tile requests,
+// come from real user IPs and pass the WAF.
+interface TiandituGeocodeResponse {
+  status?: string;
+  msg?: string;
+  location?: {
+    lon?: string;
+    lat?: string;
+    keyWord?: string;
+  };
 }
 
 export default function AddressSearch() {
@@ -39,27 +49,73 @@ export default function AddressSearch() {
     }
   }, [error, setToastMessage]);
 
-  // Accept an optional address override parameter.
-  const handleGeocode = async (addressOverride?: string) => {
-    const queryAddress = addressOverride || address;
-    if (!queryAddress) return;
+  const handleGeocode = async () => {
+    if (!address.trim()) return;
+
+    const tiandituKey = process.env.NEXT_PUBLIC_TIANDITU_KEY;
 
     try {
       setLoading(true);
-      const response = await fetch("/api/services/google-maps/geocode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: queryAddress }),
-      });
 
-      const data: GeocodeResponse = await response.json();
+      // Preferred path: call the Tianditu geocoder directly from the
+      // browser (same-origin policy satisfied by the browser's own
+      // Origin/Referer, and Tianditu's browser-type key check passes
+      // for genuine browser traffic).
+      if (tiandituKey) {
+        const ds = encodeURIComponent(
+          JSON.stringify({ keyWord: address })
+        );
+        const url = `https://api.tianditu.gov.cn/geocoder?ds=${ds}&tk=${tiandituKey}`;
 
-      if (response.ok && data.results && data.results[0]) {
-        setError(null);
-        setZoomToAddressRequest(data.results[0].geometry.location);
-        setOpen(false);
+        const response = await fetch(url, { method: "POST" });
+        const raw = await response.text();
+        let data: TiandituGeocodeResponse;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          setError(
+            "地理编码服务暂时不可用（上游返回了拦截页），请稍后再试。"
+          );
+          setLoading(false);
+          return;
+        }
+
+        const ok = data.status === "0" || data.status === "200";
+        const lon = parseFloat(data.location?.lon || "");
+        const lat = parseFloat(data.location?.lat || "");
+
+        if (ok && !isNaN(lon) && !isNaN(lat)) {
+          setError(null);
+          setZoomToAddressRequest({ lat, lng: lon });
+          setOpen(false);
+        } else {
+          setError(
+            data.msg === "权限类型错误"
+              ? "天地图 key 权限校验失败，请检查浏览器端 key 配置。"
+              : "未找到该地址，请尝试更具体的名称。"
+          );
+        }
       } else {
-        setError(data.error || "Failed to geocode address.");
+        // Fallback for local development without a public key:
+        // use the internal server-side proxy route.
+        const response = await fetch("/api/services/google-maps/geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address }),
+        });
+
+        const data: {
+          results?: { geometry: { location: { lat: number; lng: number } } }[];
+          error?: string;
+        } = await response.json();
+
+        if (response.ok && data.results && data.results[0]) {
+          setError(null);
+          setZoomToAddressRequest(data.results[0].geometry.location);
+          setOpen(false);
+        } else {
+          setError(data.error || "Failed to geocode address.");
+        }
       }
     } catch (err) {
       setError("An error occurred while fetching the geocode.");
