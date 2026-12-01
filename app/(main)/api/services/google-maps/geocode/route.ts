@@ -80,11 +80,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Surface the upstream status for observability.
-    console.log(
-      `[geocode] upstream HTTP ${response.status}, tianditu status=${data.status}, msg=${data.msg}`
-    );
-
     // searchVersion 7.x returns status "0"; older service versions used "200"
     const ok = data.status === "0" || data.status === "200";
     const lon = parseFloat(data.location?.lon || "");

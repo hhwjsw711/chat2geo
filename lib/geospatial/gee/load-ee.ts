@@ -52,8 +52,3 @@ export function lazyEe(): EarthEngine {
     }
   ) as EarthEngine;
 }
-
-/** Eager loader, for cases that prefer an explicit call. */
-export function loadEe(): EarthEngine {
-  return resolveEe();
-}

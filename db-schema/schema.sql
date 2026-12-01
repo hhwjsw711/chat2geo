@@ -1,5 +1,17 @@
 
 
+-- ============================================================
+-- chat2geo · Supabase 数据库初始化脚本
+-- 基于上游原始 schema 整合修复，已包含以下关键修复：
+--   1. create_user_usage_row() 补 SECURITY DEFINER + 固定 search_path
+--      （auth.users 触发器以 supabase_auth_admin 身份执行，需要定义者权限）
+--   2. 绑定 auth.users → handle_new_auth_user() 触发器（上游只定义了函数未绑定）
+--      用户创建链路：auth.users → user_roles → user_usage（各恰好一行）
+--   3. user_usage.user_id 唯一约束（防止重复行导致应用 .single() 查询报错）
+--   4. 修复 user_usage.updated_at 的非法默认值写法 DEFAULT "now()"
+--      （括号被包进引号内会被解析为列引用，建表报 0A000 错误，改为 "now"()）
+-- ============================================================
+
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -46,7 +58,7 @@ ALTER TYPE "public"."user_role_enum" OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."create_user_usage_row"() RETURNS "trigger"
-    LANGUAGE "plpgsql"
+    LANGUAGE "plpgsql" SECURITY DEFINER SET search_path = public
     AS $$
 BEGIN
   -- Insert a matching row in user_usage
@@ -62,7 +74,7 @@ ALTER FUNCTION "public"."create_user_usage_row"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."handle_new_auth_user"() RETURNS "trigger"
-    LANGUAGE "plpgsql" SECURITY DEFINER
+    LANGUAGE "plpgsql" SECURITY DEFINER SET search_path = public
     AS $$
 BEGIN
   INSERT INTO public.user_roles (
@@ -348,7 +360,8 @@ CREATE TABLE IF NOT EXISTS "public"."user_usage" (
     "user_id" "uuid" NOT NULL,
     "requests_count" integer DEFAULT 0 NOT NULL,
     "knowledge_base_docs_count" integer DEFAULT 0 NOT NULL,
-    "updated_at" timestamp without time zone DEFAULT "now"()
+    "updated_at" timestamp without time zone DEFAULT "now"(),
+    CONSTRAINT "user_usage_user_id_unique" UNIQUE ("user_id")
 );
 
 
@@ -435,6 +448,12 @@ CREATE OR REPLACE TRIGGER "trigger_update_docs_count" AFTER INSERT OR DELETE OR 
 
 
 CREATE OR REPLACE TRIGGER "user_roles_after_insert" AFTER INSERT ON "public"."user_roles" FOR EACH ROW EXECUTE FUNCTION "public"."create_user_usage_row"();
+
+
+
+-- 新用户注册 → 自动写入 user_roles，再由上面的链式触发器补全 user_usage。
+-- 上游只定义了函数但从未绑定到 auth.users，此处补齐；仅此一个触发器即可。
+CREATE TRIGGER "on_auth_user_created" AFTER INSERT ON "auth"."users" FOR EACH ROW EXECUTE FUNCTION "public"."handle_new_auth_user"();
 
 
 
@@ -698,3 +717,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TAB
 
 
 RESET ALL;
+
