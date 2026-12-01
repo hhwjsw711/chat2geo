@@ -39,7 +39,10 @@ import {
   getFormattedDate,
 } from "@/features/chat/utils/general-utils";
 
-// export const maxDuration = 30;
+// GEE-backed tool calls inside the chat loop can run long; allow up to
+// 60s (Hobby-plan maximum) so analyses are not cut off at the 10s
+// default.
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const {

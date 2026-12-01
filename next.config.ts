@@ -27,6 +27,9 @@ const nextConfig: NextConfig = {
   // tracing cannot see the dependency. Explicitly include it (and its
   // runtime deps) in the serverless deployment files, otherwise the
   // deployed function throws MODULE_NOT_FOUND for '@google/earthengine'.
+  // Coverage: the GEE API routes, the chat route (LLM tools authenticate
+  // GEE), and the pages that host the "use server" GEE Server Actions
+  // (extract-values-from-gee-layer is invoked from the chat map UI).
   outputFileTracingIncludes: {
     "/api/gee/**": [
       "./node_modules/@google/earthengine/**",
@@ -35,6 +38,18 @@ const nextConfig: NextConfig = {
       "./node_modules/xmlhttprequest/**",
     ],
     "/api/chat": [
+      "./node_modules/@google/earthengine/**",
+      "./node_modules/google-auth-library/**",
+      "./node_modules/googleapis/**",
+      "./node_modules/xmlhttprequest/**",
+    ],
+    "/": [
+      "./node_modules/@google/earthengine/**",
+      "./node_modules/google-auth-library/**",
+      "./node_modules/googleapis/**",
+      "./node_modules/xmlhttprequest/**",
+    ],
+    "/chat/[id]": [
       "./node_modules/@google/earthengine/**",
       "./node_modules/google-auth-library/**",
       "./node_modules/googleapis/**",

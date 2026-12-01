@@ -15,28 +15,39 @@
 //
 // Resolution strategy at runtime (in order):
 //   1. `__non_webpack_require__` — webpack's official escape hatch,
-//      honored by Turbopack as well.
-//   2. A dynamically-evaluated `require("...")` — invisible to static
-//      bundler analysis, resolves from the deployed node_modules at
-//      runtime (the package is included via outputFileTracingIncludes).
-//   3. The ambient `require` (dev/test contexts).
+//      honored by Turbopack as well (available in dev/bundled runtimes).
+//   2. An eval'd reference to the ambient CommonJS `require` — the
+//      compiled server output is CommonJS, so the lambda's module scope
+//      has a real `require` bound to its own node_modules; obtaining it
+//      through eval keeps the call invisible to static bundler analysis
+//      (a plain literal `require` identifier would be rewritten to a
+//      MODULE_NOT_FOUND stub). The package files themselves ship with
+//      the function via outputFileTracingIncludes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type EarthEngine = any;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let cached: EarthEngine | null = null;
 
+// Obtain the module-scoped CJS require through eval: statically invisible
+// to the bundler, but at runtime the eval'd expression evaluates in this
+// module's scope where `require` refers to the CJS loader of the compiled
+// output. Falls back to undefined in ESM-native contexts (browser/tests),
+// which is fine — those contexts never reach a GEE call.
+// eslint-disable-next-line no-eval
+const evalRequire: any = eval("typeof require === 'function' ? require : undefined");
+
 function resolveEe(): EarthEngine {
   if (!cached) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const nonWebpackRequire: any =
+    const req =
       (globalThis as Record<string, unknown>).__non_webpack_require__ ||
-      // Dynamic require expression the bundler cannot rewrite; resolves
-      // from the runtime's own module system.
-      // eslint-disable-next-line @typescript-eslint/no-implied-eval
-      new Function('return require("@google/earthengine")') ||
-      require;
-    cached = nonWebpackRequire("@google/earthengine");
+      evalRequire;
+    if (!req) {
+      throw new Error(
+        "Cannot resolve @google/earthengine: no CommonJS require available in this runtime."
+      );
+    }
+    cached = req("@google/earthengine");
   }
   return cached;
 }

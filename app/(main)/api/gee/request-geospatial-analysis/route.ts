@@ -14,6 +14,10 @@ const validAnalysisOptionsForVulnerabilityMapBuilder: MultiAnalysisOptionsTypeFo
 const validAnalysisOptionsForAtmosphericGasAnalysis: MultiAnalysisOptionsTypeForAirPollutantsAnalysisType[] =
   ["CO", "NO2", "CH4", "Aerosols"];
 
+// GEE analyses routinely run 20-40s; the serverless default (10s on the
+// Hobby plan) would cut them off. Allow the Hobby-plan maximum.
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
 

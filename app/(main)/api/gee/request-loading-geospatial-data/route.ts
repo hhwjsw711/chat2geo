@@ -5,6 +5,10 @@ import { geeAuthenticate } from "@/features/maps/utils/authentication-utils/gee-
 import { convertToEeGeometry } from "@/features/maps/utils/geometry-utils";
 import { loadRasterData } from "@/lib/geospatial/gee/load-data/load-raster-data";
 
+// GEE data loading can run long; allow the Hobby-plan serverless maximum
+// instead of the 10s default.
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
