@@ -22,6 +22,26 @@ const nextConfig: NextConfig = {
     "xmlhttprequest",
   ],
 
+  // The GEE package is loaded dynamically at runtime (see
+  // lib/geospatial/gee/load-ee.ts), so the bundler's automatic output
+  // tracing cannot see the dependency. Explicitly include it (and its
+  // runtime deps) in the serverless deployment files, otherwise the
+  // deployed function throws MODULE_NOT_FOUND for '@google/earthengine'.
+  outputFileTracingIncludes: {
+    "/api/gee/**": [
+      "./node_modules/@google/earthengine/**",
+      "./node_modules/google-auth-library/**",
+      "./node_modules/googleapis/**",
+      "./node_modules/xmlhttprequest/**",
+    ],
+    "/api/chat": [
+      "./node_modules/@google/earthengine/**",
+      "./node_modules/google-auth-library/**",
+      "./node_modules/googleapis/**",
+      "./node_modules/xmlhttprequest/**",
+    ],
+  },
+
   // 2) Put it in NEXT_PUBLIC_APP_VERSION
   env: {
     NEXT_PUBLIC_APP_VERSION: version,
