@@ -2,11 +2,14 @@ import type { NextConfig } from "next";
 import { version } from "./package.json";
 
 // Full runtime dependency closure of the GEE stack for serverless tracing:
-// the direct packages plus every transitive dependency (including nested
-// node_modules such as googleapis -> google-auth-library@7 and
-// googleapis-common -> ...), otherwise the deployed function throws
-// MODULE_NOT_FOUND at require time, package by package.
-// Closure size ~100MB, within the 250MB serverless limit.
+// computed by graph traversal of package-lock.json from the GEE roots
+// (43 packages), cross-checked against the runtime require stack observed
+// on Vercel. Includes nested node_modules (googleapis and
+// googleapis-common both embed google-auth-library@7) and the TOP-LEVEL
+// packages that the nested @7 instances resolve upward to (Node module
+// resolution walks up the node_modules chain): arrify,
+// fast-text-encoding, lru-cache. Closure size ~100MB, within the 250MB
+// serverless function limit.
 const geeClosure = [
   "./node_modules/@google/**",
   "./node_modules/googleapis/**",
@@ -31,6 +34,33 @@ const geeClosure = [
   "./node_modules/buffer-equal-constant-time/**",
   "./node_modules/ecdsa-sig-formatter/**",
   "./node_modules/base64-js/**",
+  // transitive deps of the embedded google-auth-library@7 (resolved
+  // upward from the nested node_modules to the top level):
+  "./node_modules/arrify/**",
+  "./node_modules/fast-text-encoding/**",
+  "./node_modules/lru-cache/**",
+  // remaining lockfile-closure leaves (bignumber.js, side-channel and
+  // friends appear when resolving json-bigint / qs dependency ranges):
+  "./node_modules/bignumber.js/**",
+  "./node_modules/call-bind/**",
+  "./node_modules/debug/**",
+  "./node_modules/define-data-property/**",
+  "./node_modules/es-define-property/**",
+  "./node_modules/es-errors/**",
+  "./node_modules/function-bind/**",
+  "./node_modules/get-intrinsic/**",
+  "./node_modules/gopd/**",
+  "./node_modules/has-property-descriptors/**",
+  "./node_modules/has-proto/**",
+  "./node_modules/has-symbols/**",
+  "./node_modules/hasown/**",
+  "./node_modules/ms/**",
+  "./node_modules/object-inspect/**",
+  "./node_modules/set-function-length/**",
+  "./node_modules/side-channel/**",
+  "./node_modules/tr46/**",
+  "./node_modules/webidl-conversions/**",
+  "./node_modules/whatwg-url/**",
 ];
 
 const nextConfig: NextConfig = {
