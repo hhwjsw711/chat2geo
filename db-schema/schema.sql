@@ -10,6 +10,9 @@
 --   3. user_usage.user_id 唯一约束（防止重复行导致应用 .single() 查询报错）
 --   4. 修复 user_usage.updated_at 的非法默认值写法 DEFAULT "now()"
 --      （括号被包进引号内会被解析为列引用，建表报 0A000 错误，改为 "now"()）
+--   5. search_gee_datasets_ft() 改用 plainto_tsquery + 连字符归一化
+--      （上游 to_tsquery 对普通文本查询抛 42601 语法错误，含 '-' 的
+--       "Sentinel-2" 等词是 tsquery 元字符）
 -- ============================================================
 
 SET statement_timeout = 0;
@@ -165,6 +168,10 @@ CREATE OR REPLACE FUNCTION "public"."search_gee_datasets_ft"("query" "text") RET
     LANGUAGE "plpgsql"
     AS $$
 BEGIN
+  -- Use plainto_tsquery (which accepts plain text without & | ! syntax)
+  -- instead of to_tsquery, and normalize hyphens (e.g. "Sentinel-2")
+  -- which are tsquery metacharacters. The upstream version threw
+  -- 42601 "syntax error in tsquery" on ordinary LLM-generated queries.
   RETURN QUERY
   SELECT
     gd.id,
@@ -174,9 +181,9 @@ BEGIN
     gd.start_date,
     gd.end_date,
     gd.title,
-    ts_rank(gd.search_vector, to_tsquery('simple', query)) AS rank
+    ts_rank(gd.search_vector, plainto_tsquery('simple', regexp_replace(query, '-', ' ', 'g'))) AS rank
   FROM public.gee_datasets gd
-  WHERE gd.search_vector @@ to_tsquery('simple', query)
+  WHERE gd.search_vector @@ plainto_tsquery('simple', regexp_replace(query, '-', ' ', 'g'))
   ORDER BY rank DESC;
 END;
 $$;
