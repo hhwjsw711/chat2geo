@@ -18,7 +18,10 @@ const geeClosure = [
   "./node_modules/googleapis/**",
   "./node_modules/google-auth-library/**",
   "./node_modules/googleapis-common/**",
+  // ee@1.7.53 depends on xmlhttprequest-ssl; keep the legacy
+  // xmlhttprequest glob as harmless insurance for older trees:
   "./node_modules/xmlhttprequest/**",
+  "./node_modules/xmlhttprequest-ssl/**",
   // --- shared top-level packages used by both the @6/@7 (nested) and
   //     current (top-level) dependency generations ---
   "./node_modules/gaxios/**",
