@@ -72,7 +72,7 @@ export function lazyEe(): EarthEngine {
       // `this`, matching upstream's direct static usage (ee.Geometry,
       // ee.ImageCollection, ee.Reducer.xxx).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      get(_target: any, prop: string | symbol, receiver: any) {
+      get(_target: any, prop: string | symbol) {
         const real = resolveEe();
         return Reflect.get(real, prop, real);
       },
