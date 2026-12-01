@@ -65,7 +65,7 @@
     "mailgun.js": "^11.1.0",
     "mammoth": "^1.8.0",
     "maplibre-gl": "^4.4.1",
-    "next": "^15.1.6",
+    "next": "^15.5.29",
     "next-themes": "^0.4.4",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^1.1.1",
@@ -103,7 +103,7 @@
     "@types/uuid": "^10.0.0",
     "@types/validator": "^13.12.2",
     "eslint": "^8",
-    "eslint-config-next": "15.1.0",
+    "eslint-config-next": "^15.5.29",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
     "typescript": "^5"
