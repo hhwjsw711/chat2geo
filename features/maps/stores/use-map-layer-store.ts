@@ -59,9 +59,16 @@ const useMapLayersStore = create<MapLayersState>((set, get) => ({
         return state;
       }
 
-      // 2) Otherwise, continue with the rest of your logic (unique naming, etc.)
+      // 2) Guard against empty/undefined names: an empty layer name breaks
+      //    the map-layers panel (Draggable requires a non-empty draggableId).
+      const safeName =
+        typeof layer.name === "string" && layer.name.trim().length > 0
+          ? layer.name
+          : `Layer ${new Date().toISOString().slice(11, 19)}`;
+
+      // 3) Otherwise, continue with the rest of your logic (unique naming, etc.)
       const allLayerNames = state.mapLayers.map((l) => l.name);
-      const uniqueName = checkLayerName(layer.name, allLayerNames);
+      const uniqueName = checkLayerName(safeName, allLayerNames);
 
       // Create a new layer object with the updated (or unchanged) name
       const newLayer = { ...layer, name: uniqueName };

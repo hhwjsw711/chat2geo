@@ -50,6 +50,7 @@ const InputTextConfirm: React.FC<InputTextConfirmProps> = ({
   if (!isOpen) return null;
 
   const handleSubmit = () => {
+    if (!inputValue.trim()) return; // Ignore empty submissions
     onSubmit(inputValue);
     onClose();
   };
@@ -86,7 +87,7 @@ const InputTextConfirm: React.FC<InputTextConfirmProps> = ({
         >
           Cancel
         </Button>
-        <Button onClick={handleSubmit} variant="primary-blue" size="xs">
+        <Button onClick={handleSubmit} variant="primary-blue" size="xs" disabled={!inputValue.trim()}>
           Confirm
         </Button>
       </div>

@@ -1,10 +1,30 @@
 import { Map } from "maplibre-gl";
 
+// Track the active flash timers so that re-geocoding (or layer removal)
+// stops the previous flashing loop instead of styling a deleted layer.
+let activeFlashInterval: ReturnType<typeof setInterval> | null = null;
+let activeFlashTimeout: ReturnType<typeof setTimeout> | null = null;
+
+const stopFlashing = () => {
+  if (activeFlashInterval) {
+    clearInterval(activeFlashInterval);
+    activeFlashInterval = null;
+  }
+  if (activeFlashTimeout) {
+    clearTimeout(activeFlashTimeout);
+    activeFlashTimeout = null;
+  }
+};
+
 export const addGeocodedPointToMap = async (
   map: Map,
   geojsonData: any,
   layerName: string
 ) => {
+  // Stop any previous flashing loop before touching the map, so stale
+  // timers can never call setPaintProperty on a removed layer.
+  stopFlashing();
+
   // Remove any existing source and its associated layers with the same layerName.
   if (map.getSource(layerName)) {
     const existingLayers = map.getStyle().layers || [];
@@ -56,7 +76,13 @@ export const addGeocodedPointToMap = async (
   // If the geometry is a point, create a flashing effect for both the inner circle and its border.
   if (isPoint) {
     let visible = true;
-    const flashInterval = setInterval(() => {
+    activeFlashInterval = setInterval(() => {
+      // Guard: the layer may have been removed by another geocode or early
+      // cleanup, in which case stop flashing instead of throwing.
+      if (!map.getLayer(layerName)) {
+        stopFlashing();
+        return;
+      }
       visible = !visible;
       // Update both the inner circle and the stroke opacities.
       map.setPaintProperty(layerName, "circle-opacity", visible ? 1 : 0.2);
@@ -68,8 +94,8 @@ export const addGeocodedPointToMap = async (
     }, 1000);
 
     // After 10 seconds, clear the flashing and remove the layer and source.
-    setTimeout(() => {
-      clearInterval(flashInterval);
+    activeFlashTimeout = setTimeout(() => {
+      stopFlashing();
       if (map.getLayer(layerName)) {
         map.removeLayer(layerName);
       }

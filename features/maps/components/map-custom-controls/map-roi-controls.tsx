@@ -29,7 +29,12 @@ const MapRoiControls = () => {
   }
 
   function handleRoiFinalize(name: string) {
-    setIsRoiFinalized(true, name);
+    // Guard against empty/whitespace names: an empty layer name breaks
+    // the map-layers panel (Draggable requires a non-empty draggableId).
+    const trimmedName = name.trim();
+    const fallbackName =
+      trimmedName || `ROI ${new Date().toISOString().slice(11, 19)}`;
+    setIsRoiFinalized(true, fallbackName);
     setIsRoiCreated(false);
   }
 

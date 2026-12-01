@@ -24,6 +24,14 @@ export async function requestGeospatialAnalysis(args: any) {
     experimental,
   } = args;
 
+  // Guard against an empty/missing LLM-generated layerName: an empty layer
+  // name breaks the map-layers panel (Draggable requires a non-empty
+  // draggableId). Fall back to a concise name based on the function type.
+  const safeLayerName =
+    typeof layerName === "string" && layerName.trim().length > 0
+      ? layerName
+      : `${functionType || "Analysis"} ${new Date().toISOString().slice(0, 19)}`;
+
   const selectedRoiGeometry = selectedRoiGeometryInChat?.geometry;
   if (!selectedRoiGeometry) {
     return {
@@ -118,7 +126,7 @@ export async function requestGeospatialAnalysis(args: any) {
     return {
       ...data,
       title,
-      layerName,
+      layerName: safeLayerName,
       functionType,
       startDate1: startDate1String,
       endDate1: endDate1String,
@@ -151,6 +159,13 @@ export async function requestLoadingGeospatialData(args: any) {
     labelNames,
     cookieStore,
   } = args;
+
+  // Guard against an empty/missing LLM-generated layerName (same rationale
+  // as in requestGeospatialAnalysis).
+  const safeLayerName =
+    typeof layerName === "string" && layerName.trim().length > 0
+      ? layerName
+      : `${datasetId || "Dataset"} ${new Date().toISOString().slice(0, 19)}`;
 
   const selectedRoiGeometry = selectedRoiGeometryInChat?.geometry;
 
@@ -233,7 +248,7 @@ export async function requestLoadingGeospatialData(args: any) {
 
     return {
       ...data,
-      layerName,
+      layerName: safeLayerName,
       title,
       datasetId,
       startDate,
