@@ -62,11 +62,19 @@ export function lazyEe(): EarthEngine {
   return new Proxy(
     {},
     {
+      // IMPORTANT: return property values UNBOUND. A previous version
+      // bound functions via value.bind(real), but Function.prototype.bind
+      // does NOT copy static properties — binding ee.Reducer silently
+      // stripped its static methods (ee.Reducer.frequencyHistogram,
+      // .max, ...), which crashed analyses at runtime with
+      // "Reducer.frequencyHistogram is not a function". The ee API is a
+      // tree of standalone API-table functions that do not rely on
+      // `this`, matching upstream's direct static usage (ee.Geometry,
+      // ee.ImageCollection, ee.Reducer.xxx).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       get(_target: any, prop: string | symbol, receiver: any) {
         const real = resolveEe();
-        const value = Reflect.get(real, prop, real);
-        return typeof value === "function" ? value.bind(real) : value;
+        return Reflect.get(real, prop, real);
       },
     }
   ) as EarthEngine;
