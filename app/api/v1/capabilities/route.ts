@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { resolveRequestContext } from "@/lib/backend/auth";
+import { isUsingEphemeralTmpStore } from "@/lib/backend/store";
+import { resolveStorageRuntimeMode } from "@/lib/backend/supabase-sync";
 import { ANALYSIS_CATALOG } from "@/lib/geospatial/analysis-engine";
 import { getLlmProviderInfo } from "@/lib/ai/provider";
-import { hasSupabaseBackend } from "@/lib/backend/store";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const ctx = await resolveRequestContext(request);
+  const storageMode = await resolveStorageRuntimeMode(isUsingEphemeralTmpStore());
+
   return NextResponse.json({
     api_version: "v1",
     modes: ["core", "super"],
@@ -16,9 +21,14 @@ export async function GET() {
       saved_memory: true,
       scheduled_tasks: true,
       studio_geoprocessing: true,
-      supabase_connected: hasSupabaseBackend(),
-      gee_connected: Boolean(process.env.GCP_SERVICE_ACCOUNT_KEY),
-      llm_provider: getLlmProviderInfo(),
+      storage_mode: storageMode,
+      supabase_v2_ready: storageMode === "supabase",
+      ...(ctx
+        ? {
+            gee_connected: Boolean(process.env.GCP_SERVICE_ACCOUNT_KEY),
+            llm_provider: getLlmProviderInfo(),
+          }
+        : {}),
     },
   });
 }

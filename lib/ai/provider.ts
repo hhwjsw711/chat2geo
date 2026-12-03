@@ -12,8 +12,20 @@ export interface LlmProviderInfo {
 function isRealSecretKey(value?: string): value is string {
   if (!value) return false;
   const trimmed = value.trim();
-  if (!trimmed) return false;
-  return !/^(placeholder|your[-_]|changeme|none|null|xxx)/i.test(trimmed);
+  if (trimmed.length < 8) return false;
+  return !/^(placeholder|sk-placeholder|your[-_]|changeme|none|null|xxx|test|dummy|fake)/i.test(
+    trimmed
+  );
+}
+
+function isAzureConfigured(): boolean {
+  return (
+    isRealSecretKey(process.env.AZURE_OPENAI_API_KEY) &&
+    Boolean(
+      process.env.AZURE_RESOURCE_NAME?.trim() ||
+        process.env.AZURE_OPENAI_ENDPOINT?.trim()
+    )
+  );
 }
 
 export function getLlmProviderInfo(): LlmProviderInfo {
@@ -38,7 +50,7 @@ export function getLlmProviderInfo(): LlmProviderInfo {
       modelId: process.env.GEMINI_MODEL || "gemini-2.0-flash",
     };
   }
-  if (isRealSecretKey(process.env.AZURE_OPENAI_API_KEY)) {
+  if (isAzureConfigured()) {
     return {
       configured: true,
       provider: "azure",
@@ -75,7 +87,7 @@ export function getConfiguredLlmModel(): LanguageModelV1 | null {
     return google(process.env.GEMINI_MODEL || "gemini-2.0-flash");
   }
 
-  if (isRealSecretKey(process.env.AZURE_OPENAI_API_KEY)) {
+  if (isAzureConfigured()) {
     return azure(process.env.AZURE_OPENAI_MODEL || "gpt-4o");
   }
 

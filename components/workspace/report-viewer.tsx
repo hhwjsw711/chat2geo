@@ -13,12 +13,30 @@ interface ReportViewerProps {
   report: GeoRetinaReport;
   isMaximized: boolean;
   onToggleMaximize: () => void;
+  standalone?: boolean;
+}
+
+function escapeHtml(raw: string | number | null | undefined): string {
+  return String(raw ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeColor(raw?: string): string {
+  if (!raw) return "#10b981";
+  return /^#[0-9a-fA-F]{3,8}$|^rgb\([\d,\s.]+\)$/.test(raw.trim())
+    ? raw.trim()
+    : "#10b981";
 }
 
 export default function ReportViewer({
   report,
   isMaximized,
   onToggleMaximize,
+  standalone = false,
 }: ReportViewerProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
@@ -34,8 +52,8 @@ export default function ReportViewer({
 
   const shareUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/reports/${report.slug}`
-      : `https://app.georetina.ai/reports/${report.slug}`;
+      ? `${window.location.origin}/reports/${encodeURIComponent(report.slug)}`
+      : `/reports/${encodeURIComponent(report.slug)}`;
 
   const handleCopyShareLink = () => {
     navigator.clipboard?.writeText(shareUrl).catch(() => {});
@@ -47,36 +65,105 @@ export default function ReportViewer({
   };
 
   const handleDownloadHtml = () => {
+    const chartHtml = report.chart
+      ? `<div class="card">
+          <h2>${escapeHtml(report.chart.title)}</h2>
+          <div class="bars">
+            ${report.chart.bars
+              .map((item) => {
+                const maxVal = Math.max(
+                  report.chart?.maxValue || 100,
+                  ...report.chart!.bars.map((x) => x.value),
+                  1
+                );
+                const pct = Math.min(100, Math.max(2, (item.value / maxVal) * 100));
+                return `<div class="bar-row">
+                  <div class="bar-label">${escapeHtml(item.label)}</div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${safeColor(item.color)}"></div></div>
+                  <div class="bar-val">${escapeHtml(item.displayValue)}</div>
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
+    const tableHtml = report.table
+      ? `<div class="card">
+          <h2>Quantitative Breakdown</h2>
+          <table>
+            <thead>
+              <tr>${report.table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>
+            </thead>
+            <tbody>
+              ${report.table.rows
+                .map(
+                  (row) =>
+                    `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
+      : "";
+
+    const attributionsHtml =
+      report.attributions.length > 0
+        ? `<div class="card">
+            <div class="eyebrow" style="color:#a1a1aa">Data Provenance &amp; Attributions</div>
+            <ul class="attr-list">
+              ${report.attributions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}
+            </ul>
+          </div>`
+        : "";
+
     const htmlDoc = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>${report.title} — GeoRetina Insights Report</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
+<title>${escapeHtml(report.title)} — GeoRetina Insights Report</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 32px; background: #0f1712; color: #f4f4f5; }
   .wrap { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
   .card { background: #161f19; border: 1px solid #26332a; border-radius: 14px; padding: 24px; }
   .eyebrow { color: #4ade80; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
   h1 { margin: 8px 0; font-size: 28px; }
+  h2 { margin: 0 0 12px 0; font-size: 18px; }
   .sub { color: #a1a1aa; font-size: 14px; line-height: 1.6; }
   .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; border-top: 1px solid #26332a; margin-top: 20px; padding-top: 16px; }
   .meta-label { font-size: 10px; letter-spacing: 0.06em; color: #71717a; text-transform: uppercase; }
   .meta-val { font-size: 13px; font-weight: 600; margin-top: 4px; }
   .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
   .kpi-val { font-size: 28px; font-weight: 700; margin: 6px 0; }
+  .bars { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .bar-row { display: grid; grid-template-columns: 160px 1fr 90px; align-items: center; gap: 12px; font-size: 13px; }
+  .bar-label { color: #d4d4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { height: 14px; border-radius: 6px; background: #26332a; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; }
+  .bar-val { text-align: right; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #26332a; }
+  th { color: #a1a1aa; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .attr-list { margin: 10px 0 0 18px; padding: 0; color: #a1a1aa; font-size: 13px; line-height: 1.7; }
+  @media print {
+    body { background: #ffffff; color: #111827; padding: 12px; }
+    .card { background: #ffffff; border-color: #d4d4d8; break-inside: avoid; }
+    .sub, th, .attr-list, .bar-label { color: #3f3f46; }
+  }
 </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
-      <div class="eyebrow">${report.category}</div>
-      <h1>${report.title}</h1>
-      <p class="sub">${report.subtitle}</p>
+      <div class="eyebrow">${escapeHtml(report.category)}</div>
+      <h1>${escapeHtml(report.title)}</h1>
+      <p class="sub">${escapeHtml(report.subtitle)}</p>
       <div class="meta">
         ${report.metadata
           .map(
             (m) =>
-              `<div><div class="meta-label">${m.label}</div><div class="meta-val">${m.value}</div></div>`
+              `<div><div class="meta-label">${escapeHtml(m.label)}</div><div class="meta-val">${escapeHtml(m.value)}</div></div>`
           )
           .join("")}
       </div>
@@ -85,20 +172,25 @@ export default function ReportViewer({
       ${report.kpis
         .map(
           (k) =>
-            `<div class="card"><div class="sub">${k.label}</div><div class="kpi-val">${k.value}${
-              k.unit ? ` <span style="font-size:14px;font-weight:500">${k.unit}</span>` : ""
-            }</div><div class="sub">${k.description}</div></div>`
+            `<div class="card"><div class="sub">${escapeHtml(k.label)}</div><div class="kpi-val">${escapeHtml(k.value)}${
+              k.unit
+                ? ` <span style="font-size:14px;font-weight:500">${escapeHtml(k.unit)}</span>`
+                : ""
+            }</div><div class="sub">${escapeHtml(k.description)}</div></div>`
         )
         .join("")}
     </div>
     ${report.sections
       .map(
         (s) =>
-          `<div class="card"><h2>${s.heading}</h2>${s.paragraphs
-            .map((p) => `<p class="sub">${p}</p>`)
+          `<div class="card"><h2>${escapeHtml(s.heading)}</h2>${s.paragraphs
+            .map((p) => `<p class="sub">${escapeHtml(p)}</p>`)
             .join("")}</div>`
       )
       .join("")}
+    ${chartHtml}
+    ${tableHtml}
+    ${attributionsHtml}
   </div>
 </body>
 </html>`;
@@ -106,7 +198,7 @@ export default function ReportViewer({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${report.slug}.html`;
+    a.download = `${report.slug.replace(/[^a-zA-Z0-9_-]/g, "_")}.html`;
     a.click();
     URL.revokeObjectURL(url);
     useToastMessageStore
@@ -116,28 +208,59 @@ export default function ReportViewer({
 
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden"
+      className="flex h-full w-full flex-col overflow-hidden print:block print:h-auto print:overflow-visible"
       style={{ backgroundColor: "hsl(var(--html-visual-background))" }}
       data-testid="insights-report-viewer"
     >
-      {/* Verbatim Sub-Header Bar (Maximize left, Share right — matching report-workflow.webp) */}
+      <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          [data-testid="insights-report-viewer"],
+          [data-testid="insights-report-viewer"] * { visibility: visible; }
+          [data-testid="insights-report-viewer"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: auto !important;
+            overflow: visible !important;
+          }
+          .report-no-print { display: none !important; }
+        }
+      `}</style>
+
+      {/* Sub-Header Bar */}
       <div
-        className="flex shrink-0 items-center justify-between px-3 py-2 border-b"
+        className="report-no-print flex shrink-0 items-center justify-between px-3 py-2 border-b"
         style={{
           borderColor: "hsl(var(--sidebar-border))",
           backgroundColor: "hsl(var(--muted))",
         }}
       >
-        <button
-          type="button"
-          onClick={onToggleMaximize}
-          aria-label={isMaximized ? "Restore report size" : "Maximize report"}
-          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border/60 bg-background/70 text-foreground/80 transition-colors hover:bg-background hover:text-foreground"
-        >
-          <MaximizeMapIcon size={16} />
-        </button>
+        {!standalone ? (
+          <button
+            type="button"
+            onClick={onToggleMaximize}
+            aria-label={isMaximized ? "Restore report size" : "Maximize report"}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border/60 bg-background/70 text-foreground/80 transition-colors hover:bg-background hover:text-foreground"
+          >
+            <MaximizeMapIcon size={16} />
+          </button>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
+            Shared GeoRetina Report
+          </div>
+        )}
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadHtml}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-background"
+          >
+            Export HTML
+          </button>
           <button
             type="button"
             onClick={() => setShareOpen(true)}
@@ -164,7 +287,7 @@ export default function ReportViewer({
       </div>
 
       {/* Report Document Body */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5">
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 print:overflow-visible">
         <div className="mx-auto flex max-w-4xl flex-col gap-4">
           {/* Hero Summary Card */}
           <section
@@ -321,7 +444,7 @@ export default function ReportViewer({
       {/* Share & Export Report Modal */}
       {shareOpen && (
         <div
-          className="fixed inset-0 z-[13000] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="report-no-print fixed inset-0 z-[13000] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setShareOpen(false)}
         >
           <div
@@ -360,24 +483,34 @@ export default function ReportViewer({
                 {shareLinkCopied ? "Copied" : "Copy link"}
               </button>
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-              <button
-                type="button"
-                onClick={handleDownloadHtml}
-                className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-primary underline-offset-4 hover:underline"
               >
-                Download HTML
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShareOpen(false);
-                  window.print();
-                }}
-                className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
-              >
-                Print / Save PDF
-              </button>
+                Open shared page
+              </a>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadHtml}
+                  className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                >
+                  Download HTML
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShareOpen(false);
+                    setTimeout(() => window.print(), 100);
+                  }}
+                  className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                >
+                  Print / Save PDF
+                </button>
+              </div>
             </div>
           </div>
         </div>

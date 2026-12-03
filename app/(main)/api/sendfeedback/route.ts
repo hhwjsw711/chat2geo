@@ -1,13 +1,14 @@
-// It's a simple email-based feedback form. The user sends a message, and it gets sent to a recipient email address.
-
-import { createClient } from "@/utils/supabase/server";
 import FormData from "form-data";
 import Mailgun from "mailgun.js";
 import { NextResponse } from "next/server";
+import { resolveRequestContext } from "@/lib/backend/auth";
 
 const API_KEY = process.env.MAILGUN_API_KEY || "";
 const DOMAIN = process.env.MAILGUN_DOMAIN || "";
-const ALLOWED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL!;
+const ALLOWED_ORIGIN =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.BASE_URL ||
+  "http://localhost:3000";
 const RECIPIENT_EMAIL = process.env.RECIPIENT_EMAIL;
 const SENDER_EMAIL = process.env.SENDER_EMAIL;
 
@@ -23,66 +24,60 @@ export async function OPTIONS() {
 }
 
 export async function POST(req: Request) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-  const user = data?.user;
-  if (error || !data.user) {
-    return new NextResponse(JSON.stringify({ error: "Unauthenticated!" }), {
-      status: 401,
-    });
+  const ctx = await resolveRequestContext(req);
+  if (!ctx) {
+    return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
   }
 
   const contentType = req.headers.get("content-type") || "";
   if (!contentType.includes("application/json")) {
-    return new NextResponse(
-      JSON.stringify({ error: "Unsupported media type. Please send JSON." }),
+    return NextResponse.json(
+      { error: "Unsupported media type. Please send JSON." },
       { status: 415 }
     );
   }
 
-  let body;
+  let body: { message?: string; category?: string };
   try {
-    body = await req.json();
-  } catch (err) {
-    console.error("Error parsing JSON:", err);
-    return new NextResponse(
-      JSON.stringify({ error: "Invalid JSON payload." }),
-      { status: 400 }
-    );
-  }
-  const { message } = body || {};
-  if (!message) {
-    return new NextResponse(
-      JSON.stringify({
-        error: "All fields (message) are required.",
-      }),
+    body = (await req.json()) as { message?: string; category?: string };
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON payload." },
       { status: 400 }
     );
   }
 
-  try {
-    const mailgun = new Mailgun(FormData);
-    const client = mailgun.client({ username: "api", key: API_KEY });
-
-    const messageData = {
-      from: `Chat2Geo ${SENDER_EMAIL}`,
-      to: RECIPIENT_EMAIL,
-      subject: "New Feedback for Chat2Geo!",
-      text: `Hello,
-  
-      You have a new form entry from: ${user?.email}.
-  
-      ${message}
-      `,
-    };
-    await client.messages.create(DOMAIN, messageData);
-    return new NextResponse(JSON.stringify({ submitted: true }), {
-      status: 200,
-    });
-  } catch (mailErr: any) {
-    console.error("Error sending email:", mailErr);
-    return new NextResponse(JSON.stringify({ error: "Failed to send email" }), {
-      status: 500,
-    });
+  const message = typeof body?.message === "string" ? body.message.trim() : "";
+  if (!message || message.length > 5000) {
+    return NextResponse.json(
+      { error: "Feedback message is required (max 5,000 characters)." },
+      { status: 400 }
+    );
   }
+
+  // If Mailgun is configured, dispatch email; otherwise record cleanly in server log
+  if (API_KEY && DOMAIN && RECIPIENT_EMAIL && SENDER_EMAIL) {
+    try {
+      const mailgun = new Mailgun(FormData);
+      const client = mailgun.client({ username: "api", key: API_KEY });
+      await client.messages.create(DOMAIN, {
+        from: `Chat2Geo ${SENDER_EMAIL}`,
+        to: RECIPIENT_EMAIL,
+        subject: `New Feedback (${body.category || "General"}) for GeoRetina AI`,
+        text: `From: ${ctx.email} (${ctx.name})\n\n${message}`,
+      });
+      return NextResponse.json({ submitted: true, delivery: "email" });
+    } catch (mailErr) {
+      console.error("[sendfeedback] Mailgun delivery failed:", mailErr);
+      return NextResponse.json(
+        { error: "Failed to deliver feedback email" },
+        { status: 502 }
+      );
+    }
+  }
+
+  console.info(
+    `[sendfeedback] Received feedback from ${ctx.email}: ${message.slice(0, 300)}`
+  );
+  return NextResponse.json({ submitted: true, delivery: "recorded" });
 }

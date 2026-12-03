@@ -4,12 +4,53 @@ import {
   hasSupabaseBackend,
   LOCAL_DEV_USER_ID,
 } from "./store";
-import type { RequestAuthContext } from "./types";
+import type { ApiKeyScope, RequestAuthContext } from "./types";
+
+function isLocalDevAuthAllowed(): boolean {
+  if (process.env.NODE_ENV === "production") {
+    return false;
+  }
+  return process.env.ALLOW_LOCAL_DEV_AUTH !== "false";
+}
+
+export function isApiKeyToken(token: string): boolean {
+  return (
+    token.startsWith("grai_") ||
+    token.startsWith("gr_live_") ||
+    token.startsWith("gr_test_")
+  );
+}
+
+/**
+ * Checks whether the caller's auth context has the required API scope.
+ * Session-authenticated users (supabase / local-dev) have full user-level access.
+ * API key callers are strictly constrained to their granted scopes.
+ */
+export function hasScope(
+  ctx: RequestAuthContext,
+  requiredScope: ApiKeyScope
+): boolean {
+  if (ctx.authMethod !== "api-key") {
+    return true;
+  }
+  const scopes = new Set(ctx.scopes ?? []);
+  if (scopes.has(requiredScope)) return true;
+
+  // Backward compatibility for legacy coarse scopes ("read", "write", "analyses")
+  if (requiredScope.endsWith(":read") && scopes.has("read")) return true;
+  if (requiredScope.endsWith(":write") && scopes.has("write")) return true;
+  if (requiredScope.startsWith("analyses") && scopes.has("analyses")) return true;
+  return false;
+}
+
+export function isSessionAuth(ctx: RequestAuthContext): boolean {
+  return ctx.authMethod !== "api-key";
+}
 
 export async function resolveRequestContext(
   request?: Request
 ): Promise<RequestAuthContext | null> {
-  // 1. Check API Key authentication (Authorization: Bearer gr_live_... or x-api-key)
+  // 1. Check API Key authentication (Authorization: Bearer grai_... / gr_live_... or x-api-key)
   if (request) {
     const authHeader = request.headers.get("authorization") ?? "";
     const apiKeyHeader = request.headers.get("x-api-key") ?? "";
@@ -18,7 +59,7 @@ export async function resolveRequestContext(
       : "";
     const candidate = apiKeyHeader.trim() || bearer;
 
-    if (candidate.startsWith("gr_live_") || candidate.startsWith("gr_test_")) {
+    if (candidate && isApiKeyToken(candidate)) {
       const matched = findApiKeyByRawToken(candidate);
       if (!matched) {
         return null;
@@ -27,10 +68,11 @@ export async function resolveRequestContext(
         userId: matched.userId,
         email: "api-key@chat2geo.local",
         name: `API Key (${matched.name})`,
-        role: "ADMIN",
-        tier: "Pro",
+        role: matched.ownerRole ?? "USER",
+        tier: matched.ownerTier ?? "Essentials",
         authMethod: "api-key",
         apiKeyId: matched.id,
+        scopes: matched.scopes,
       };
     }
   }
@@ -46,9 +88,14 @@ export async function resolveRequestContext(
       if (!error && user) {
         const { data: roleRow } = await supabase
           .from("user_roles")
-          .select("name, role, subscription_tier")
+          .select("name, role, subscription_tier, license_start, license_end")
           .eq("id", user.id)
-          .single();
+          .maybeSingle();
+
+        const role =
+          (roleRow?.role as RequestAuthContext["role"] | undefined) ?? "USER";
+        const defaultTier: RequestAuthContext["tier"] =
+          role === "ADMIN" ? "Pro" : "Essentials";
 
         return {
           userId: user.id,
@@ -58,27 +105,30 @@ export async function resolveRequestContext(
             (user.user_metadata?.full_name as string | undefined) ??
             user.email?.split("@")[0] ??
             "User",
-          role: (roleRow?.role as RequestAuthContext["role"]) ?? "USER",
-          tier: (roleRow?.subscription_tier as RequestAuthContext["tier"]) ?? "Pro",
+          role,
+          tier:
+            (roleRow?.subscription_tier as RequestAuthContext["tier"] | undefined) ??
+            defaultTier,
           authMethod: "supabase",
+          licenseStart: roleRow?.license_start ?? undefined,
+          licenseEnd: roleRow?.license_end ?? undefined,
         };
       }
-      // If Supabase is configured and caller is unauthenticated, fall back to local dev only in non-production
-      if (process.env.NODE_ENV === "production") {
-        return null;
-      }
     } catch {
-      if (process.env.NODE_ENV === "production") {
-        return null;
-      }
+      // Fall through to fail-closed check below
     }
   }
 
-  // 3. Self-hosted / Local development mode (zero-config)
+  // 3. Fail closed unconditionally in production (even if Supabase env vars are missing!)
+  if (!isLocalDevAuthAllowed()) {
+    return null;
+  }
+
+  // 4. Local development mode only (never reachable in production)
   return {
     userId: LOCAL_DEV_USER_ID,
-    email: "miya32@zumi.dev",
-    name: "Miya",
+    email: "dev@chat2geo.local",
+    name: "Local Developer",
     role: "ADMIN",
     tier: "Pro",
     authMethod: "local-dev",

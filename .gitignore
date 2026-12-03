@@ -34,7 +34,10 @@ yarn-error.log*
 !.env.example
 
 # local self-hosted dev store
+# Local dev data & reference harvests
 /.chat2geo-data/
+/.reference/
+
 
 # vercel
 .vercel

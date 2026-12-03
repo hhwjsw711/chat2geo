@@ -1,10 +1,24 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import {
   createDocument,
+  getUsageSummary,
   listDocumentGroups,
   listDocuments,
+  userOwnsDocumentGroup,
 } from "@/lib/backend/store";
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_JSON_CONTENT_BYTES = 2 * 1024 * 1024; // 2 MB
+const ALLOWED_EXTENSIONS = new Set([
+  "pdf",
+  "docx",
+  "txt",
+  "md",
+  "csv",
+  "json",
+  "geojson",
+]);
 
 async function extractTextFromUploadedFile(
   file: File
@@ -65,6 +79,9 @@ export async function GET(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasScope(ctx, "read")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
   const { searchParams } = new URL(request.url);
   const groupId = searchParams.get("groupId");
   const groups = listDocumentGroups(ctx.userId);
@@ -91,28 +108,82 @@ export async function POST(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasScope(ctx, "write")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+
+  // Enforce per-user document quota
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+  if (
+    usage.knowledgeBaseDocsLimit > 0 &&
+    usage.knowledgeBaseDocsCount >= usage.knowledgeBaseDocsLimit
+  ) {
+    return NextResponse.json(
+      {
+        error: `Knowledge Base document limit reached (${usage.knowledgeBaseDocsLimit} documents).`,
+      },
+      { status: 403 }
+    );
+  }
 
   const contentType = request.headers.get("content-type") || "";
 
   // Multipart file upload
   if (contentType.includes("multipart/form-data")) {
-    const formData = await request.formData();
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Malformed multipart/form-data payload" },
+        { status: 400 }
+      );
+    }
+
     const file = formData.get("file");
-    const groupId = formData.get("groupId");
+    const rawGroupId = formData.get("groupId");
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "File is required" }, { status: 400 });
     }
 
+    if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: "File size must be between 1 byte and 10 MB" },
+        { status: 413 }
+      );
+    }
+
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+      return NextResponse.json(
+        {
+          error: `Unsupported file type ".${ext}". Allowed: PDF, DOCX, TXT, MD, CSV, JSON, GeoJSON.`,
+        },
+        { status: 415 }
+      );
+    }
+
+    const groupId =
+      typeof rawGroupId === "string" && rawGroupId.trim()
+        ? rawGroupId.trim()
+        : null;
+    if (groupId && !userOwnsDocumentGroup(ctx.userId, groupId)) {
+      return NextResponse.json(
+        { error: "Target document group not found" },
+        { status: 404 }
+      );
+    }
+
     const extracted = await extractTextFromUploadedFile(file);
     const created = createDocument(ctx.userId, {
-      name: file.name,
+      name: file.name.slice(0, 200),
       type: extracted.typeLabel,
       mimeType: file.type || "application/octet-stream",
       ownerName: ctx.name,
       pages: extracted.pages,
       sizeBytes: file.size,
       contentText: extracted.text,
-      groupId: typeof groupId === "string" && groupId ? groupId : null,
+      groupId,
     });
 
     return NextResponse.json(
@@ -137,11 +208,19 @@ export async function POST(request: Request) {
   }
 
   // JSON direct text/note document upload
-  let body: { name?: string; content?: string; type?: string; groupId?: string | null };
+  let body: {
+    name?: string;
+    content?: string;
+    type?: string;
+    groupId?: string | null;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload" },
+      { status: 400 }
+    );
   }
 
   if (!body.name?.trim() || !body.content?.trim()) {
@@ -151,15 +230,31 @@ export async function POST(request: Request) {
     );
   }
 
+  const contentBytes = Buffer.byteLength(body.content, "utf8");
+  if (contentBytes > MAX_JSON_CONTENT_BYTES) {
+    return NextResponse.json(
+      { error: "Document content exceeds 2 MB limit" },
+      { status: 413 }
+    );
+  }
+
+  const groupId = body.groupId?.trim() || null;
+  if (groupId && !userOwnsDocumentGroup(ctx.userId, groupId)) {
+    return NextResponse.json(
+      { error: "Target document group not found" },
+      { status: 404 }
+    );
+  }
+
   const created = createDocument(ctx.userId, {
-    name: body.name.trim(),
-    type: (body.type || "TXT").toUpperCase(),
+    name: body.name.trim().slice(0, 200),
+    type: (body.type || "TXT").toUpperCase().slice(0, 16),
     mimeType: "text/plain",
     ownerName: ctx.name,
     pages: Math.max(1, Math.ceil(body.content.length / 2400)),
-    sizeBytes: Buffer.byteLength(body.content, "utf8"),
+    sizeBytes: contentBytes,
     contentText: body.content,
-    groupId: body.groupId ?? null,
+    groupId,
   });
 
   return NextResponse.json(

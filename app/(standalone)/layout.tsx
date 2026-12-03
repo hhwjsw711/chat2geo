@@ -1,5 +1,5 @@
 import localFont from "next/font/local";
-import "../(auth)/styles.css";
+import "./styles.css";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Analytics } from "@vercel/analytics/next";

@@ -1,12 +1,25 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
-import { createApiKey, getUsageSummary, listApiKeys } from "@/lib/backend/store";
+import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
+import {
+  createApiKey,
+  getUsageSummary,
+  listApiKeys,
+  sanitizeApiKeyScopes,
+} from "@/lib/backend/store";
+import { ALLOWED_API_KEY_SCOPES } from "@/lib/backend/types";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!isSessionAuth(ctx)) {
+    return NextResponse.json(
+      { error: "API key management requires an interactive user session" },
+      { status: 403 }
+    );
+  }
+
   const keys = listApiKeys(ctx.userId).map((k) => ({
     id: k.id,
     name: k.name,
@@ -17,10 +30,14 @@ export async function GET(request: Request) {
     revokedAt: k.revokedAt ?? null,
     createdAt: k.createdAt,
   }));
-  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier, {
+    licenseStart: ctx.licenseStart,
+    licenseEnd: ctx.licenseEnd,
+  });
 
   return NextResponse.json({
     apiKeys: keys,
+    availableScopes: ALLOWED_API_KEY_SCOPES,
     stats: {
       totalKeys: keys.length,
       activeKeys: keys.filter((k) => !k.revokedAt).length,
@@ -35,6 +52,13 @@ export async function POST(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!isSessionAuth(ctx)) {
+    return NextResponse.json(
+      { error: "API keys cannot be created using another API key" },
+      { status: 403 }
+    );
+  }
+
   let body: { name?: string; scopes?: string[] };
   try {
     body = (await request.json()) as typeof body;
@@ -42,12 +66,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
   if (!body.name?.trim()) {
-    return NextResponse.json({ error: "API key name is required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "API key name is required" },
+      { status: 400 }
+    );
   }
 
   const { record, plaintextKey } = createApiKey(ctx.userId, {
-    name: body.name,
-    scopes: body.scopes,
+    name: body.name.trim().slice(0, 120),
+    scopes: sanitizeApiKeyScopes(body.scopes),
+    ownerRole: ctx.role,
+    ownerTier: ctx.tier,
   });
 
   return NextResponse.json(

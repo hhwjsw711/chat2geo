@@ -39,9 +39,16 @@ export async function login(formData: FormData) {
     .from("user_roles")
     .select("name, role, organization, license_start, license_end")
     .eq("email", email)
-    .single();
+    .maybeSingle();
 
-  if (userRoles && !roleError) {
+  if (roleError) {
+    await supabase.auth.signOut();
+    return {
+      error: "Unable to verify account license status. Please try again.",
+    };
+  }
+
+  if (userRoles) {
     const { name, role, organization, license_start, license_end } = userRoles;
 
     const currentDate = new Date();
@@ -49,6 +56,7 @@ export async function login(formData: FormData) {
     const licenseEndDate = new Date(license_end);
 
     if (currentDate < licenseStartDate || currentDate > licenseEndDate) {
+      await supabase.auth.signOut();
       return {
         error:
           "Your license has expired or not yet started. Please contact support.",
@@ -66,7 +74,7 @@ export async function login(formData: FormData) {
     };
   }
 
-  // Fallback for self-registered users who exist in Supabase Auth metadata
+  // Fallback for newly self-registered users whose user_roles row has not been provisioned yet
   const meta = authData.user?.user_metadata ?? {};
   const fallbackName =
     meta.full_name ||
@@ -79,10 +87,12 @@ export async function login(formData: FormData) {
     userName: fallbackName,
     userRole: "USER",
     userOrganization: meta.organization || "",
-    licenseStartString: new Date().toISOString(),
+    licenseStartString: new Date().toISOString().slice(0, 10),
     licenseEndString: new Date(
-      Date.now() + 365 * 24 * 60 * 60 * 1000
-    ).toISOString(),
+      Date.now() + 14 * 24 * 60 * 60 * 1000
+    )
+      .toISOString()
+      .slice(0, 10),
   };
 }
 

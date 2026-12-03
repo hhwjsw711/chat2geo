@@ -7,11 +7,31 @@ import type {
   RichChatMessage,
 } from "@/stores/use-chat-analysis-store";
 
+export const ALLOWED_API_KEY_SCOPES = [
+  "read",
+  "write",
+  "analyses",
+  "mcp",
+  "chats:read",
+  "chats:write",
+  "analyses:read",
+  "analyses:write",
+  "jobs:read",
+  "vectors:read",
+  "vectors:write",
+  "roi:read",
+  "roi:write",
+  "usage:read",
+] as const;
+
+export type ApiKeyScope = (typeof ALLOWED_API_KEY_SCOPES)[number];
+
 export interface BackendProject {
   id: string;
   userId: string;
   name: string;
   description: string;
+  icon?: string;
   visibility: "private" | "shared";
   isSystemDefault: boolean;
   createdAt: string;
@@ -54,7 +74,12 @@ export interface BackendRoiGeometry {
   createdAt: string;
 }
 
-export type AnalysisJobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+export type AnalysisJobStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
 
 export interface BackendAnalysisJob {
   id: string;
@@ -64,7 +89,13 @@ export interface BackendAnalysisJob {
   title: string;
   status: AnalysisJobStatus;
   progress: number;
-  engine: "gee" | "open-meteo-era5" | "open-meteo-cams" | "osm-turf" | "hybrid";
+  engine:
+    | "gee"
+    | "open-meteo-era5"
+    | "open-meteo-cams"
+    | "open-meteo-forecast"
+    | "osm-turf"
+    | "hybrid";
   params: Record<string, unknown>;
   stats?: {
     summary: string;
@@ -84,6 +115,7 @@ export interface BackendTask {
   id: string;
   userId: string;
   projectId?: string | null;
+  projectName?: string | null;
   title: string;
   prompt: string;
   analysisType: string;
@@ -92,16 +124,20 @@ export interface BackendTask {
   cronExpression?: string | null;
   status: "active" | "completed" | "paused";
   outcome?: "succeeded" | "failed" | "cancelled" | null;
+  durationSeconds?: number | null;
   lastRunAt?: string | null;
   nextRunAt?: string | null;
   lastResultSummary?: string | null;
   lastJobId?: string | null;
+  lastChatId?: string | null;
   createdAt: string;
 }
 
 export interface BackendApiKey {
   id: string;
   userId: string;
+  ownerRole?: "ADMIN" | "USER" | "TRIAL" | "VIEWER";
+  ownerTier?: "Essentials" | "Pro" | "Enterprise";
   name: string;
   keyPrefix: string;
   keyHash: string;
@@ -141,6 +177,20 @@ export interface BackendDocument {
   updatedAt: string;
 }
 
+export interface BackendIntegrationRecord {
+  provider: "google_drive" | "onedrive" | "arcgis_online";
+  connected: boolean;
+  accountLabel?: string | null;
+  connectedAt?: string | null;
+  updatedAt: string;
+}
+
+export type StorageRuntimeMode =
+  | "supabase"
+  | "supabase-partial"
+  | "local-json"
+  | "ephemeral-tmp";
+
 export interface BackendUsageSummary {
   plan: string;
   role: string;
@@ -152,12 +202,17 @@ export interface BackendUsageSummary {
   exportCreditsLimit: number;
   knowledgeBaseDocsCount: number;
   knowledgeBaseDocsLimit: number;
+  storageBytesUsed: number;
+  storageLimitBytes: number;
+  chatSharesCount: number;
+  chatSharesLimit: number;
   apiRequestsCount: number;
   apiKeysCount: number;
   maxAreaSqKm: number;
   licenseStart: string;
   licenseEnd: string;
-  storageMode: "supabase" | "local";
+  storageMode: StorageRuntimeMode;
+  supabaseMigrationNeeded?: boolean;
 }
 
 export interface RequestAuthContext {
@@ -168,4 +223,7 @@ export interface RequestAuthContext {
   tier: "Essentials" | "Pro" | "Enterprise";
   authMethod: "supabase" | "api-key" | "local-dev";
   apiKeyId?: string;
+  scopes?: string[];
+  licenseStart?: string;
+  licenseEnd?: string;
 }

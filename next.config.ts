@@ -94,19 +94,23 @@ const nextConfig: NextConfig = {
     "google-auth-library",
     "googleapis",
     "xmlhttprequest",
+    "pdf-parse",
   ],
 
   // The GEE package is loaded dynamically at runtime (see
   // lib/geospatial/gee/load-ee.ts), so the bundler's automatic output
   // tracing cannot see the dependency. Explicitly include the full
-  // runtime dependency closure in the serverless deployment files.
-  // Coverage: the GEE API routes, the chat route (LLM tools authenticate
-  // GEE), and all pages (Next broadcasts "/" to every route trace).
+  // runtime dependency closure in every serverless route that invokes GEE.
   outputFileTracingIncludes: {
     "/api/gee/**": geeClosure,
     "/api/chat": geeClosure,
+    "/api/v2/chat": geeClosure,
+    "/api/v1/analyses": geeClosure,
+    "/api/tasks/[id]/run": geeClosure,
+    "/api/mcp": geeClosure,
     "/": geeClosure,
     "/chat/[id]": geeClosure,
+    "/api/knowledge-base/documents": ["./node_modules/pdf-parse/**"],
   },
 
   // 2) Put it in NEXT_PUBLIC_APP_VERSION

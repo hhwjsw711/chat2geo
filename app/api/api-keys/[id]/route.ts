@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
 import { revokeApiKey } from "@/lib/backend/store";
 
 export async function DELETE(
@@ -10,10 +10,20 @@ export async function DELETE(
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!isSessionAuth(ctx)) {
+    return NextResponse.json(
+      { error: "API keys cannot be revoked using an API key" },
+      { status: 403 }
+    );
+  }
   const { id } = await context.params;
   const revoked = revokeApiKey(ctx.userId, id);
   if (!revoked) {
     return NextResponse.json({ error: "API key not found" }, { status: 404 });
   }
-  return NextResponse.json({ revoked: true, id: revoked.id, revokedAt: revoked.revokedAt });
+  return NextResponse.json({
+    revoked: true,
+    id: revoked.id,
+    revokedAt: revoked.revokedAt,
+  });
 }

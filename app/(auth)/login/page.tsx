@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, FormEvent, useTransition } from "react";
+import { useState, useEffect, FormEvent, useTransition } from "react";
 
 import { login, signInWithGoogle } from "@/app/(auth)/login/actions";
 import { useUserStore } from "@/stores/use-user-profile-store";
@@ -31,6 +31,20 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const router = useRouter();
   const { setUserData } = useUserStore();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlError = params.get("error");
+    if (urlError) {
+      if (urlError === "oauth_callback_failed") {
+        setError("Authentication callback failed. Please try signing in again.");
+      } else if (urlError === "email_verification_failed") {
+        setError("Email verification link is invalid or has expired.");
+      } else {
+        setError(urlError);
+      }
+    }
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,7 +78,7 @@ export default function Login() {
       <AuthBrandingPanel />
 
       <div className="relative flex w-full items-center pb-20 md:min-h-screen lg:px-8 lg:pt-8 lg:pb-20">
-        <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center gap-6">
+        <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center space-y-6">
           <div className="flex justify-center lg:hidden">
             <img
               alt="GeoRetina AI logo"

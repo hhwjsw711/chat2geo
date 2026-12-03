@@ -1,29 +1,44 @@
 import { NextResponse } from "next/server";
+import { resolveRequestContext } from "@/lib/backend/auth";
 import { geocodeLocation } from "@/lib/geospatial/geocoder";
 
+export const maxDuration = 20;
+
 export async function POST(request: Request) {
+  const ctx = await resolveRequestContext(request);
+  if (!ctx) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let address = "";
   let limit = 5;
   try {
     const body = (await request.json()) as { address?: string; limit?: number };
     address = body.address?.trim() ?? "";
-    if (typeof body.limit === "number") limit = body.limit;
+    if (typeof body.limit === "number") {
+      limit = Math.min(10, Math.max(1, Math.floor(body.limit)));
+    }
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  if (!address) {
-    return NextResponse.json({ error: "Address is required" }, { status: 400 });
+  if (!address || address.length > 240) {
+    return NextResponse.json(
+      { error: "Address is required (max 240 chars)" },
+      { status: 400 }
+    );
   }
 
-  const origin =
-    request.headers.get("origin") ||
-    (process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.BASE_URL || "http://localhost:3000");
+  // Always derive Origin from trusted server configuration (never forward untrusted client Origin header)
+  const trustedOrigin = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : process.env.BASE_URL || "http://localhost:3000";
 
   try {
-    const places = await geocodeLocation(address, { origin, limit });
+    const places = await geocodeLocation(address, {
+      origin: trustedOrigin,
+      limit,
+    });
     if (places.length === 0) {
       return NextResponse.json(
         { error: "No geocoding results found", results: [] },
