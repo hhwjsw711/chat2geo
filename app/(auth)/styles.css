@@ -1,87 +1,8 @@
+@import "../../styles/georetina-tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 47.4% 11.2%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 47.4% 11.2%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --primary-blue: 220 90% 56%;
-    --primary-blue-foreground: 210 40% 98%;
-    --primary-green: 145 63% 42%;
-    --primary-green-foreground: 210 40% 98%;
-    --secondary: 220 13% 92%; /* Neutral light gray */
-    --secondary-foreground: 220 10% 40%; /* Neutral medium gray */
-    --accent: 220 15% 85%; /* Neutral soft gray */
-    --accent-foreground: 220 20% 12%; /* Neutral deep gray */
-    --destructive: 0 100% 50%;
-    --destructive-foreground: 210 40% 98%;
-    --warning: 45 100% 50%;
-    --warning-foreground: 45 100% 15%;
-    --info: 200 98% 48%;
-    --info-foreground: 210 40% 98%;
-    --ring: 215 20.2% 65.1%;
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    /* Base */
-    --background: 240 2% 12%; /* #1f1f21 */
-    --foreground: 0 0% 95%; /* Very light neutral */
-
-    /* Darker variant for cards/popovers */
-    --card: 220 3% 10%; /* #18191a */
-    --card-foreground: 0 0% 95%;
-    --popover: 220 3% 10%; /* #18191a */
-    --popover-foreground: 0 0% 95%;
-
-    /* Muted */
-    --muted: 240 2% 16%; /* Slightly lighter than background */
-    --muted-foreground: 0 0% 60%; /* Subdued text */
-
-    /* Interactive elements */
-    --accent: 240 2% 18%; /* Subtle highlight */
-    --accent-foreground: 0 0% 98%;
-
-    /* Borders and rings */
-    --border: 240 2% 20%; /* Visible but subtle */
-    --input: 240 2% 20%;
-    --ring: 240 2% 20%;
-
-    /* Primary */
-    --primary: 0 0% 98%; /* Almost white */
-    --primary-foreground: 240 2% 12%; /* Same as background */
-
-    /* Secondary */
-    --secondary: 240 2% 22%; /* Lighter than accent */
-    --secondary-foreground: 0 0% 98%;
-
-    /* Semantic colors - coordinated with our neutral theme */
-    --primary-blue: 220 90% 56%;
-    --primary-blue-foreground: 210 40% 98%;
-
-    --primary-green: 145 63% 42%;
-    --primary-green-foreground: 210 40% 98%;
-
-    --destructive: 0 50% 35%; /* More muted red */
-    --destructive-foreground: 0 0% 98%;
-
-    --warning: 45 100% 50%;
-    --warning-foreground: 45 100% 15%;
-    --info: 200 98% 48%;
-    --info-foreground: 210 40% 98%;
-  }
-}
 
 @layer base {
   * {
@@ -90,4 +11,638 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+}
+
+/* -------------------------------------------
+   GeoRetina AI Auth Panel Animations (1:1)
+------------------------------------------- */
+@keyframes flowAnimation {
+  0% {
+    stroke-dashoffset: 1000px;
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.2;
+  }
+}
+
+@keyframes flowAnimationReverse {
+  0% {
+    stroke-dashoffset: -1000px;
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.2;
+  }
+}
+
+@keyframes flowAnimationFast {
+  0% {
+    stroke-dashoffset: 500px;
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.2;
+  }
+}
+
+@keyframes pulseAnimation {
+  0% {
+    opacity: 0.2;
+    stroke-width: 1px;
+  }
+  50% {
+    opacity: 1;
+    stroke-width: 2px;
+  }
+  to {
+    opacity: 0.2;
+    stroke-width: 1px;
+  }
+}
+
+@keyframes textFlow1 {
+  0% {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+  5% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  15% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  19% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  21% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(70px);
+  }
+  21.1%,
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+}
+
+@keyframes textFlow2 {
+  0% {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+  5% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  15% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  19% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  21% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(70px);
+  }
+  21.1%,
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+}
+
+@keyframes textFlow3 {
+  0% {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+  5% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  15% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  19% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  21% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(70px);
+  }
+  21.1%,
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+}
+
+@keyframes textFlow4 {
+  0% {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+  5% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  15% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  19% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  21% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(70px);
+  }
+  21.1%,
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(-30px);
+  }
+}
+
+@keyframes textFlowOut1 {
+  0%,
+  63% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50px);
+  }
+  65% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  70% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  93% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(30px);
+  }
+}
+
+@keyframes textFlowOut2 {
+  0%,
+  63% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50px);
+  }
+  65% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  70% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  93% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(30px);
+  }
+}
+
+@keyframes textFlowOut3 {
+  0%,
+  63% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50px);
+  }
+  65% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  70% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  93% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(30px);
+  }
+}
+
+@keyframes textFlowOut4 {
+  0%,
+  63% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(-50px);
+  }
+  65% {
+    opacity: 0.7;
+    filter: blur(2px);
+  }
+  70% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  93% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    filter: blur(0px);
+    transform: translate(30px);
+  }
+}
+
+@keyframes digitPulse {
+  0%,
+  to {
+    color: #10b98133;
+  }
+  50% {
+    color: #10b981e6;
+    text-shadow: 0 0 5px #10b981b3;
+  }
+}
+
+@keyframes chartBar1 {
+  0%,
+  63% {
+    opacity: 0;
+    height: 0%;
+  }
+  70% {
+    opacity: 1;
+    height: 30%;
+  }
+  85% {
+    opacity: 1;
+    height: 38%;
+  }
+  95% {
+    opacity: 0.7;
+    height: 25%;
+  }
+  to {
+    opacity: 0;
+    height: 0%;
+  }
+}
+
+@keyframes chartBar2 {
+  0%,
+  64% {
+    opacity: 0;
+    height: 0%;
+  }
+  71% {
+    opacity: 1;
+    height: 65%;
+  }
+  85% {
+    opacity: 1;
+    height: 72%;
+  }
+  95% {
+    opacity: 0.7;
+    height: 50%;
+  }
+  to {
+    opacity: 0;
+    height: 0%;
+  }
+}
+
+@keyframes chartBar3 {
+  0%,
+  65% {
+    opacity: 0;
+    height: 0%;
+  }
+  72% {
+    opacity: 1;
+    height: 45%;
+  }
+  85% {
+    opacity: 1;
+    height: 40%;
+  }
+  95% {
+    opacity: 0.7;
+    height: 35%;
+  }
+  to {
+    opacity: 0;
+    height: 0%;
+  }
+}
+
+@keyframes chartBar4 {
+  0%,
+  66% {
+    opacity: 0;
+    height: 0%;
+  }
+  73% {
+    opacity: 1;
+    height: 80%;
+  }
+  85% {
+    opacity: 1;
+    height: 75%;
+  }
+  95% {
+    opacity: 0.7;
+    height: 60%;
+  }
+  to {
+    opacity: 0;
+    height: 0%;
+  }
+}
+
+@keyframes chartBar5 {
+  0%,
+  67% {
+    opacity: 0;
+    height: 0%;
+  }
+  74% {
+    opacity: 1;
+    height: 25%;
+  }
+  85% {
+    opacity: 1;
+    height: 35%;
+  }
+  95% {
+    opacity: 0.7;
+    height: 20%;
+  }
+  to {
+    opacity: 0;
+    height: 0%;
+  }
+}
+
+@keyframes processingLineMove {
+  0%,
+  20% {
+    opacity: 0;
+    filter: drop-shadow(0 0 8px #6366f1e6) blur(0.5px);
+    left: 0;
+  }
+  21% {
+    opacity: 1;
+    filter: drop-shadow(0 0 12px #6366f1) blur(0.5px);
+    left: 0;
+  }
+  35% {
+    filter: drop-shadow(0 0 12px #6366f1) blur(0.5px);
+  }
+  43% {
+    filter: drop-shadow(0 0 12px #a855f7) blur(0.5px);
+  }
+  55% {
+    filter: drop-shadow(0 0 12px #ec4899) blur(0.5px);
+  }
+  63% {
+    opacity: 1;
+    filter: drop-shadow(0 0 8px #ec4899e6) blur(0.5px);
+    left: calc(100% - 3px);
+  }
+  64% {
+    opacity: 0;
+    left: calc(100% - 3px);
+  }
+  to {
+    opacity: 0;
+    left: 0;
+  }
+}
+
+@keyframes data-pulse {
+  0%,
+  62% {
+    opacity: 0;
+    stroke-dashoffset: 190px;
+  }
+  64% {
+    opacity: 0.9;
+    stroke-width: 2px;
+    stroke-dashoffset: 190px;
+  }
+  75% {
+    stroke-width: 1px;
+    opacity: 0.7;
+    stroke-dashoffset: 0;
+  }
+  85% {
+    opacity: 0.2;
+    stroke-dashoffset: 0;
+  }
+  90%,
+  to {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes edge-highlight {
+  0%,
+  62% {
+    opacity: 0;
+    stroke-width: 1px;
+  }
+  63%,
+  65% {
+    opacity: 1;
+    stroke-width: 2.5px;
+  }
+  70% {
+    opacity: 0.5;
+    stroke-width: 1.5px;
+  }
+  75%,
+  to {
+    opacity: 0;
+    stroke-width: 1px;
+  }
+}
+
+@keyframes particle-movement {
+  0%,
+  63% {
+    opacity: 0;
+    transform: translate(0);
+  }
+  65%,
+  80% {
+    opacity: 0.9;
+  }
+  90%,
+  to {
+    opacity: 0;
+    transform: translate(190px);
+  }
+}
+
+@keyframes text-movement {
+  0%,
+  63% {
+    opacity: 0;
+    transform: translate(0);
+  }
+  66%,
+  80% {
+    opacity: 0.9;
+  }
+  90%,
+  to {
+    opacity: 0;
+    transform: translate(170px);
+  }
+}
+
+.animate-text-flow-1 {
+  animation: 10s linear infinite textFlow1;
+}
+.animate-text-flow-2 {
+  animation: 10s linear 0.1s infinite textFlow2;
+}
+.animate-text-flow-3 {
+  animation: 10s linear 0.2s infinite textFlow3;
+}
+.animate-text-flow-4 {
+  animation: 10s linear 0.3s infinite textFlow4;
+}
+.animate-text-flow-out-1 {
+  animation: 10s linear infinite textFlowOut1;
+}
+.animate-text-flow-out-2 {
+  animation: 10s linear 0.1s infinite textFlowOut2;
+}
+.animate-text-flow-out-3 {
+  animation: 10s linear 0.2s infinite textFlowOut3;
+}
+.animate-text-flow-out-4 {
+  animation: 10s linear 0.3s infinite textFlowOut4;
+}
+.digit-animate {
+  animation: ease-in-out infinite digitPulse;
+}
+.animate-chart-bar-1 {
+  animation: 10s ease-in-out infinite chartBar1;
+}
+.animate-chart-bar-2 {
+  animation: 10s ease-in-out infinite chartBar2;
+}
+.animate-chart-bar-3 {
+  animation: 10s ease-in-out infinite chartBar3;
+}
+.animate-chart-bar-4 {
+  animation: 10s ease-in-out infinite chartBar4;
+}
+.animate-chart-bar-5 {
+  animation: 10s ease-in-out infinite chartBar5;
+}
+.processing-line-container {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+}
+.processing-scan-line {
+  filter: blur(0.5px);
+  will-change: left, filter, opacity;
+  background: linear-gradient(#6366f1e6 0%, #a855f7e6 50%, #ec4899e6 100%);
+  width: 3px;
+  height: 100%;
+  animation: 10s cubic-bezier(0.4, 0, 0.2, 1) infinite processingLineMove;
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-shadow: 0 0 20px #a855f7cc;
+}
+.data-transfer-pulse {
+  opacity: 0;
+  animation: 10s cubic-bezier(0.4, 0, 0.2, 1) infinite data-pulse;
+}
+.edge-highlight {
+  opacity: 0;
+  animation: 10s cubic-bezier(0.4, 0, 0.2, 1) infinite edge-highlight;
+}
+.data-particle {
+  opacity: 0;
+  animation: 10s cubic-bezier(0.4, 0, 0.2, 1) infinite particle-movement;
+}
+.particle-2 {
+  display: none;
+  animation-delay: 0.1s;
+}
+.particle-3 {
+  display: none;
+  animation-delay: 0.15s;
+}
+.data-text {
+  opacity: 0;
+  animation: 10s cubic-bezier(0.4, 0, 0.2, 1) infinite text-movement;
+}
+.text-1 {
+  animation-delay: 0s;
+}
+.text-2 {
+  animation-delay: 0.1s;
+}
+.text-3 {
+  animation-delay: 0.2s;
 }

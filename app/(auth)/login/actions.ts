@@ -3,19 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 
-// Define the validation schema using Zod
 const loginSchema = z.object({
   email: z.string().email("Invalid email format."),
-  password: z.string(),
+  password: z.string().min(1, "Password is required."),
 });
 
 export async function login(formData: FormData) {
   const supabase = await createClient();
 
-  // Parse and validate the input data
   const formDataObject = {
     email: formData.get("email") as string,
     password: formData.get("password") as string,
@@ -23,7 +21,6 @@ export async function login(formData: FormData) {
 
   const validation = loginSchema.safeParse(formDataObject);
   if (!validation.success) {
-    // Return validation errors
     return {
       error: validation.error.errors.map((err) => err.message).join(", "),
     };
@@ -44,34 +41,71 @@ export async function login(formData: FormData) {
     .eq("email", email)
     .single();
 
-  if (roleError || !userRoles) {
-    return { error: "User not found or error occurred." };
-  }
+  if (userRoles && !roleError) {
+    const { name, role, organization, license_start, license_end } = userRoles;
 
-  const { name, role, organization, license_start, license_end } = userRoles;
+    const currentDate = new Date();
+    const licenseStartDate = new Date(license_start);
+    const licenseEndDate = new Date(license_end);
 
-  const licenseStartString = license_start;
-  const licenseEndString = license_end;
-  const currentDate = new Date();
-  const licenseStartDate = new Date(license_start);
-  const licenseEndDate = new Date(license_end);
+    if (currentDate < licenseStartDate || currentDate > licenseEndDate) {
+      return {
+        error:
+          "Your license has expired or not yet started. Please contact support.",
+      };
+    }
 
-  if (currentDate < licenseStartDate || currentDate > licenseEndDate) {
     return {
-      error:
-        "Your license has expired or not yet started. Please contact support.",
+      success: true,
+      userEmail: email,
+      userName: name,
+      userRole: role,
+      userOrganization: organization,
+      licenseStartString: license_start,
+      licenseEndString: license_end,
     };
   }
+
+  // Fallback for self-registered users who exist in Supabase Auth metadata
+  const meta = authData.user?.user_metadata ?? {};
+  const fallbackName =
+    meta.full_name ||
+    [meta.first_name, meta.last_name].filter(Boolean).join(" ") ||
+    email.split("@")[0];
 
   return {
     success: true,
     userEmail: email,
-    userName: name,
-    userRole: role,
-    userOrganization: organization,
-    licenseStartString,
-    licenseEndString,
+    userName: fallbackName,
+    userRole: "USER",
+    userOrganization: meta.organization || "",
+    licenseStartString: new Date().toISOString(),
+    licenseEndString: new Date(
+      Date.now() + 365 * 24 * 60 * 60 * 1000
+    ).toISOString(),
   };
+}
+
+export async function signInWithGoogle() {
+  const supabase = await createClient();
+  const headerList = await headers();
+  const origin =
+    headerList.get("origin") ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "http://localhost:3000";
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${origin}/auth/callback`,
+    },
+  });
+
+  if (error || !data.url) {
+    redirect(`/login?error=${encodeURIComponent(error?.message || "Google sign-in failed")}`);
+  }
+
+  redirect(data.url);
 }
 
 export async function logout() {
