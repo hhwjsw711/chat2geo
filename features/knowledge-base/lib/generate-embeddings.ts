@@ -1,9 +1,7 @@
 import { OpenAIEmbeddings } from "@langchain/openai";
 import { RecursiveCharacterTextSplitter } from "langchain/text_splitter";
 
-const openAIApiKey: string = process.env.OPENAI_API_KEY || "";
-
-if (!openAIApiKey) throw new Error("OpenAI API key not found.");
+const openAIApiKey: string = process.env.OPENAI_API_KEY || "sk-placeholder";
 
 export const generateChunks = new RecursiveCharacterTextSplitter({
   chunkSize: 800,

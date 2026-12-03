@@ -1,0 +1,442 @@
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import maplibregl from "maplibre-gl";
+import { useStudioStore } from "@/stores/use-studio-store";
+import type { StudioMapActions } from "./studio-ribbon";
+
+interface StudioMapCanvasProps {
+  mapActionsRef: React.MutableRefObject<StudioMapActions | null>;
+}
+
+const DEFAULT_CENTER: [number, number] = [0, 20];
+const DEFAULT_ZOOM = 1.6;
+
+function formatMapScale(lat: number, zoom: number): string {
+  // 512px tile scale formula at 96 DPI (matches 1:91,700,000 at lat=20, z=1.6)
+  const metersPerPixel =
+    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, zoom + 1);
+  const rawScale = metersPerPixel / (0.0254 / 96);
+  if (!Number.isFinite(rawScale) || rawScale <= 0) return "1:91,700,000";
+  const rounded = Number(rawScale.toPrecision(3));
+  return `1:${Math.round(rounded).toLocaleString("en-US")}`;
+}
+
+export default function StudioMapCanvas({
+  mapActionsRef,
+}: StudioMapCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const syncedLayerIdsRef = useRef<string[]>([]);
+
+  const basemap = useStudioStore((s) => s.basemap);
+  const basemapVisible = useStudioStore((s) => s.basemapVisible);
+  const mapTool = useStudioStore((s) => s.mapTool);
+  const layers = useStudioStore((s) => s.layers);
+  const selectedLayerId = useStudioStore((s) => s.selectedLayerId);
+  const attributeTableOpen = useStudioStore((s) => s.attributeTableOpen);
+  const identifiedFeature = useStudioStore((s) => s.identifiedFeature);
+
+  const setMapReady = useStudioStore((s) => s.setMapReady);
+  const setPointerCoords = useStudioStore((s) => s.setPointerCoords);
+  const setScaleText = useStudioStore((s) => s.setScaleText);
+  const setIdentifiedFeature = useStudioStore((s) => s.setIdentifiedFeature);
+  const setAttributeTableOpen = useStudioStore((s) => s.setAttributeTableOpen);
+
+  const selectedLayer = layers.find((l) => l.id === selectedLayerId) ?? null;
+
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      attributionControl: false,
+      style: {
+        version: 8,
+        sources: {
+          "studio-satellite": {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            ],
+            tileSize: 256,
+          },
+          "studio-streets": {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+          },
+          "studio-hybrid-labels": {
+            type: "raster",
+            tiles: [
+              "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+            ],
+            tileSize: 256,
+          },
+        },
+        layers: [
+          {
+            id: "studio-satellite-layer",
+            type: "raster",
+            source: "studio-satellite",
+            layout: { visibility: "visible" },
+          },
+          {
+            id: "studio-streets-layer",
+            type: "raster",
+            source: "studio-streets",
+            layout: { visibility: "none" },
+          },
+          {
+            id: "studio-hybrid-labels-layer",
+            type: "raster",
+            source: "studio-hybrid-labels",
+            layout: { visibility: "none" },
+          },
+        ],
+      },
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
+      pitch: 0,
+      bearing: 0,
+    });
+
+    map.addControl(
+      new maplibregl.AttributionControl({
+        compact: false,
+        customAttribution: '<span style="font-weight: 500;">Google Maps</span>',
+      }),
+      "bottom-right"
+    );
+
+    const updateScale = () => {
+      const c = map.getCenter();
+      setScaleText(formatMapScale(c.lat, map.getZoom()));
+    };
+
+    map.on("load", () => {
+      setMapReady(true);
+      updateScale();
+    });
+
+    map.on("move", updateScale);
+    map.on("zoom", updateScale);
+
+    map.on("mousemove", (e) => {
+      setPointerCoords({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+    });
+
+    map.on("mouseout", () => {
+      setPointerCoords(null);
+    });
+
+    map.on("click", (e) => {
+      const state = useStudioStore.getState();
+      if (state.mapTool !== "identify") return;
+      const queryLayerIds = syncedLayerIdsRef.current.filter((lid) =>
+        Boolean(map.getLayer(lid))
+      );
+      if (queryLayerIds.length === 0) {
+        setIdentifiedFeature({
+          lngLat: [e.lngLat.lng, e.lngLat.lat],
+          layerId: "basemap",
+          layerName: "Basemap",
+          properties: {
+            Latitude: Number(e.lngLat.lat.toFixed(5)),
+            Longitude: Number(e.lngLat.lng.toFixed(5)),
+          },
+        });
+        return;
+      }
+      const hits = map.queryRenderedFeatures(e.point, {
+        layers: queryLayerIds,
+      });
+      if (hits.length > 0) {
+        const hit = hits[0];
+        const parentId = (hit.layer.id || "").replace(/-(fill|line|circle)$/, "");
+        const matchedLayer = state.layers.find((l) => l.id === parentId);
+        setIdentifiedFeature({
+          lngLat: [e.lngLat.lng, e.lngLat.lat],
+          layerId: parentId,
+          layerName: matchedLayer?.name ?? parentId,
+          properties: (hit.properties as Record<string, unknown>) ?? {},
+        });
+      } else {
+        setIdentifiedFeature(null);
+      }
+    });
+
+    mapRef.current = map;
+
+    mapActionsRef.current = {
+      zoomIn: () => map.zoomIn({ duration: 250 }),
+      zoomOut: () => map.zoomOut({ duration: 250 }),
+      fullExtent: () =>
+        map.flyTo({
+          center: DEFAULT_CENTER,
+          zoom: DEFAULT_ZOOM,
+          duration: 450,
+        }),
+      zoomToLayer: (bbox) => {
+        if (!bbox) return;
+        map.fitBounds(
+          [
+            [bbox[0], bbox[1]],
+            [bbox[2], bbox[3]],
+          ],
+          { padding: 48, duration: 450 }
+        );
+      },
+    };
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      mapActionsRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      setMapReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync basemap & basemap visibility
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    try {
+      map.setLayoutProperty(
+        "studio-satellite-layer",
+        "visibility",
+        basemapVisible && basemap !== "roadmap" ? "visible" : "none"
+      );
+      map.setLayoutProperty(
+        "studio-streets-layer",
+        "visibility",
+        basemapVisible && basemap === "roadmap" ? "visible" : "none"
+      );
+      map.setLayoutProperty(
+        "studio-hybrid-labels-layer",
+        "visibility",
+        basemapVisible && basemap === "hybrid" ? "visible" : "none"
+      );
+    } catch {
+      // style hydrating
+    }
+  }, [basemap, basemapVisible]);
+
+  // Sync cursor style for Identify tool
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.getCanvas().style.cursor = mapTool === "identify" ? "crosshair" : "";
+  }, [mapTool]);
+
+  // Sync user vector layers to MapLibre in drawing order
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+
+    // Remove previously synced vector layers/sources
+    for (const lid of syncedLayerIdsRef.current) {
+      if (map.getLayer(lid)) map.removeLayer(lid);
+    }
+    const existingSources = new Set(
+      syncedLayerIdsRef.current.map((lid) =>
+        lid.replace(/-(fill|line|circle)$/, "")
+      )
+    );
+    existingSources.forEach((sid) => {
+      if (map.getSource(sid)) map.removeSource(sid);
+    });
+
+    const nextLayerIds: string[] = [];
+    // Draw bottom-to-top so layers[0] renders on top
+    const ordered = [...layers].reverse();
+    for (const layer of ordered) {
+      if (layer.kind !== "vector" || !layer.geojson) continue;
+      map.addSource(layer.id, {
+        type: "geojson",
+        data: layer.geojson,
+      });
+
+      const visibility = layer.visible ? "visible" : "none";
+      const fillId = `${layer.id}-fill`;
+      const lineId = `${layer.id}-line`;
+      const circleId = `${layer.id}-circle`;
+
+      map.addLayer({
+        id: fillId,
+        type: "fill",
+        source: layer.id,
+        filter: ["==", ["geometry-type"], "Polygon"],
+        layout: { visibility },
+        paint: {
+          "fill-color": layer.color,
+          "fill-opacity": 0.35,
+        },
+      });
+      map.addLayer({
+        id: lineId,
+        type: "line",
+        source: layer.id,
+        filter: ["any", ["==", ["geometry-type"], "Polygon"], ["==", ["geometry-type"], "LineString"]],
+        layout: { visibility },
+        paint: {
+          "line-color": layer.color,
+          "line-width": 2,
+        },
+      });
+      map.addLayer({
+        id: circleId,
+        type: "circle",
+        source: layer.id,
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: { visibility },
+        paint: {
+          "circle-radius": 5,
+          "circle-color": layer.color,
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+
+      nextLayerIds.push(fillId, lineId, circleId);
+    }
+
+    syncedLayerIdsRef.current = nextLayerIds;
+  }, [layers]);
+
+  const tableRows =
+    selectedLayer?.rows ??
+    selectedLayer?.geojson?.features.map((f) => f.properties ?? {}) ??
+    [];
+
+  return (
+    <div className="flex h-full w-full flex-col overflow-hidden">
+      {/* Map Viewport */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="h-full w-full bg-muted">
+          <div id="studio-map" ref={containerRef} className="h-full w-full" />
+        </div>
+
+        {/* Live status toast region */}
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-3 left-1/2 z-10 max-w-[calc(100%-2rem)] -translate-x-1/2"
+        />
+
+        {/* Identify Feature Card */}
+        {identifiedFeature && (
+          <div className="absolute top-3 left-3 z-20 w-72 max-w-[calc(100%-1.5rem)] rounded-md border border-border bg-background/95 shadow-lg backdrop-blur-sm">
+            <div className="flex items-center justify-between border-b border-border px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold">
+                  {identifiedFeature.layerName}
+                </p>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {identifiedFeature.lngLat[1].toFixed(4)}°,{" "}
+                  {identifiedFeature.lngLat[0].toFixed(4)}°
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIdentifiedFeature(null)}
+                aria-label="Close identify"
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground"
+              >
+                ×
+              </button>
+            </div>
+            <div className="max-h-56 overflow-y-auto p-2 text-xs">
+              {Object.keys(identifiedFeature.properties).length === 0 ? (
+                <p className="py-2 text-center text-muted-foreground">
+                  No attributes
+                </p>
+              ) : (
+                <dl className="divide-y divide-border/60">
+                  {Object.entries(identifiedFeature.properties).map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-3 py-1">
+                      <dt className="truncate font-medium text-muted-foreground">
+                        {k}
+                      </dt>
+                      <dd className="truncate text-right text-foreground">
+                        {String(v ?? "")}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Collapsible Bottom Attribute Table Split Pane */}
+      {attributeTableOpen && selectedLayer && (
+        <div className="flex h-52 shrink-0 flex-col border-t border-border bg-background">
+          <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/50 px-3">
+            <span className="text-xs font-semibold">
+              Attribute Table — {selectedLayer.name} ({tableRows.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setAttributeTableOpen(false)}
+              aria-label="Close attribute table"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground"
+            >
+              ×
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto">
+            {selectedLayer.fields.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                No attributes available for this layer.
+              </div>
+            ) : (
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="sticky top-0 bg-muted/80 backdrop-blur-sm">
+                  <tr className="border-b border-border">
+                    <th className="w-10 px-2 py-1.5 font-medium text-muted-foreground">
+                      #
+                    </th>
+                    {selectedLayer.fields.map((f) => (
+                      <th
+                        key={f}
+                        className="whitespace-nowrap px-2.5 py-1.5 font-medium text-muted-foreground"
+                      >
+                        {f}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {tableRows.slice(0, 200).map((row, idx) => (
+                    <tr key={idx} className="hover:bg-hover/60">
+                      <td className="px-2 py-1 text-muted-foreground tabular-nums">
+                        {idx + 1}
+                      </td>
+                      {selectedLayer.fields.map((f) => (
+                        <td
+                          key={f}
+                          className="max-w-[200px] truncate px-2.5 py-1 text-foreground"
+                        >
+                          {String(row[f] ?? "")}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

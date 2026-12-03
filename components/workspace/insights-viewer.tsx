@@ -22,6 +22,7 @@ import { BasemapOption, useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
+import StudioWorkbench from "@/components/studio/studio-workbench";
 
 interface InsightsViewerProps {
   onClose: () => void;
@@ -305,8 +306,18 @@ export default function InsightsViewer({ onClose }: InsightsViewerProps) {
           </label>
         </div>
 
-        {/* Collapse Insights Viewer Button */}
+        {/* Right Actions: Maximize Studio (when in Studio layout) + Collapse Insights Viewer */}
         <div className="flex shrink-0 items-center gap-1">
+          {isStudioLayout && (
+            <button
+              type="button"
+              onClick={() => setIsMaximized(!isMaximized)}
+              aria-label="Maximize Studio"
+              className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-colors h-8 w-8 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+            >
+              <MaximizeMapIcon size={16} strokeWidth={1.6} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -318,9 +329,18 @@ export default function InsightsViewer({ onClose }: InsightsViewerProps) {
         </div>
       </div>
 
-      {/* Main Map / 3D Canvas Area */}
+      {/* Main Map / 3D / Embedded Studio Canvas Area */}
       <div className="flex-1 overflow-hidden relative">
-        <div className="relative isolate h-full w-full">
+        {isStudioLayout && (
+          <div className="absolute inset-0 z-[2000] bg-background">
+            <StudioWorkbench mode="embedded" />
+          </div>
+        )}
+        <div
+          className={`relative isolate h-full w-full ${
+            isStudioLayout ? "invisible pointer-events-none" : ""
+          }`}
+        >
           <div className="flex w-full h-full justify-center items-center z-[1000]">
             <div className="relative w-full h-full overflow-hidden">
               {/* Actual MapLibre container */}

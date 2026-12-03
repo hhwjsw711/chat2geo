@@ -58,6 +58,33 @@
     --shimmer-text-opacity: 0.6;
     --shimmer-text-color: var(--foreground);
     --skeleton-highlight: 255 255 255 / 0.85;
+    --studio-icon-raster-line: #05576b;
+    --studio-icon-raster-fill: #d7edf3;
+    --studio-icon-raster-accent: #0891b2;
+    --studio-icon-vector-line: #035a3f;
+    --studio-icon-vector-fill: #d7eee7;
+    --studio-icon-vector-accent: #059669;
+    --studio-icon-table-line: #0d622c;
+    --studio-icon-table-fill: #daf0e2;
+    --studio-icon-table-accent: #16a34a;
+    --studio-icon-map-line: #163b8d;
+    --studio-icon-map-fill: #dce6fc;
+    --studio-icon-map-accent: #2563eb;
+    --studio-icon-analysis-line: #8c3507;
+    --studio-icon-analysis-fill: #fce4d8;
+    --studio-icon-analysis-accent: #ea580c;
+    --studio-icon-create-line: #935f07;
+    --studio-icon-create-fill: #fdefd8;
+    --studio-icon-create-accent: #f59e0b;
+    --studio-icon-share-line: #4a238e;
+    --studio-icon-share-fill: #eadffc;
+    --studio-icon-share-accent: #7c3aed;
+    --studio-icon-remove-line: #841717;
+    --studio-icon-remove-fill: #f9dcdc;
+    --studio-icon-remove-accent: #dc2626;
+    --studio-icon-neutral-line: #334155;
+    --studio-icon-neutral-fill: #ffffff;
+    --studio-icon-neutral-accent: #64748b;
   }
 
   .dark {
@@ -118,6 +145,33 @@
     --chart-4: 200 98% 48%;
     --chart-5: 280 65% 65%;
     --hover: 240 2% 24%;
+    --studio-icon-raster-line: #7ae5f5;
+    --studio-icon-raster-fill: #1a4149;
+    --studio-icon-raster-accent: #22d3ee;
+    --studio-icon-vector-line: #85e5c2;
+    --studio-icon-vector-fill: #1e4137;
+    --studio-icon-vector-accent: #34d399;
+    --studio-icon-table-line: #92ebb3;
+    --studio-icon-table-fill: #234431;
+    --studio-icon-table-accent: #4ade80;
+    --studio-icon-map-line: #a0c9fc;
+    --studio-icon-map-fill: #28374c;
+    --studio-icon-map-accent: #60a5fa;
+    --studio-icon-analysis-line: #fdbe8a;
+    --studio-icon-analysis-fill: #4a3322;
+    --studio-icon-analysis-accent: #fb923c;
+    --studio-icon-create-line: #fdd97c;
+    --studio-icon-create-fill: #4a3d1d;
+    --studio-icon-create-accent: #fbbf24;
+    --studio-icon-share-line: #cab9fc;
+    --studio-icon-share-fill: #37314c;
+    --studio-icon-share-accent: #a78bfa;
+    --studio-icon-remove-line: #fbaaaa;
+    --studio-icon-remove-fill: #492c2e;
+    --studio-icon-remove-accent: #f87171;
+    --studio-icon-neutral-line: #cbd5e1;
+    --studio-icon-neutral-fill: #1e293b;
+    --studio-icon-neutral-accent: #94a3b8;
 }
 
 /* Verbatim GeoRetina AI 2.0 UI Utilities (from 2ghr7kp-ahh1q.css & 2e3-jie98usa6.css) */

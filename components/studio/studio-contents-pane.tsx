@@ -1,0 +1,273 @@
+"use client";
+
+import React, { useState } from "react";
+import { StudioBasemap16Icon } from "./studio-icons";
+import { StudioBasemapId, useStudioStore } from "@/stores/use-studio-store";
+import type { StudioMapActions } from "./studio-ribbon";
+
+interface StudioContentsPaneProps {
+  mapActionsRef: React.MutableRefObject<StudioMapActions | null>;
+}
+
+const BASEMAP_LABELS: Record<StudioBasemapId, string> = {
+  satellite: "Satellite",
+  roadmap: "Streets",
+  hybrid: "Hybrid",
+};
+
+function LayerCheckbox({
+  id,
+  checked,
+  ariaLabel,
+  onChange,
+}: {
+  id: string;
+  checked: boolean;
+  ariaLabel: string;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      id={id}
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      data-state={checked ? "checked" : "unchecked"}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange();
+      }}
+      className="grid place-content-center peer shrink-0 cursor-pointer rounded-sm border border-foreground/40 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-foreground data-[state=checked]:text-background h-3 w-3 [&_svg]:h-2 [&_svg]:w-2"
+    >
+      {checked && (
+        <span
+          data-state="checked"
+          className="grid place-content-center text-current"
+          style={{ pointerEvents: "none" }}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            color="currentColor"
+            className="h-2 w-2"
+          >
+            <path
+              d="M5 14.5C5 14.5 6.5 14.5 8.5 18C8.5 18 14.0588 8.83333 19 7"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2.2"
+            />
+          </svg>
+        </span>
+      )}
+    </button>
+  );
+}
+
+export default function StudioContentsPane({
+  mapActionsRef,
+}: StudioContentsPaneProps) {
+  const [mapExpanded, setMapExpanded] = useState(true);
+
+  const setContentsOpen = useStudioStore((s) => s.setContentsOpen);
+  const basemap = useStudioStore((s) => s.basemap);
+  const basemapVisible = useStudioStore((s) => s.basemapVisible);
+  const setBasemapVisible = useStudioStore((s) => s.setBasemapVisible);
+
+  const layers = useStudioStore((s) => s.layers);
+  const selectedLayerId = useStudioStore((s) => s.selectedLayerId);
+  const setSelectedLayerId = useStudioStore((s) => s.setSelectedLayerId);
+  const toggleLayerVisibility = useStudioStore((s) => s.toggleLayerVisibility);
+  const removeLayer = useStudioStore((s) => s.removeLayer);
+  const moveLayer = useStudioStore((s) => s.moveLayer);
+
+  return (
+    <section
+      aria-label="Contents"
+      className="flex h-full min-h-0 flex-col bg-background"
+    >
+      <header className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-muted/50 pr-1 pl-3">
+        <h2 className="text-[13px] font-semibold">Contents</h2>
+        <div className="ml-auto flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => setContentsOpen(false)}
+            aria-label="Close Contents"
+            className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none hover:bg-hover h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              color="currentColor"
+              strokeWidth="2"
+              stroke="currentColor"
+            >
+              <path
+                d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="px-2 pt-2 pb-3">
+          <p className="px-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            Drawing order
+          </p>
+
+          <button
+            type="button"
+            aria-expanded={mapExpanded}
+            aria-controls="studio-contents-layers"
+            onClick={() => setMapExpanded(!mapExpanded)}
+            className="flex h-7 w-full cursor-pointer items-center gap-1 rounded-sm px-1.5 text-left text-[13px] font-medium outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              color="currentColor"
+              className={`text-muted-foreground transition-transform duration-150 ${
+                mapExpanded ? "" : "-rotate-90"
+              }`}
+              strokeWidth="2.2"
+              stroke="currentColor"
+            >
+              <path
+                d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2.2"
+              />
+            </svg>
+            Map
+          </button>
+
+          {mapExpanded && (
+            <ul
+              id="studio-contents-layers"
+              aria-label="Layers"
+              className="mt-0.5 space-y-px"
+            >
+              {layers.map((layer, idx) => {
+                const selected = selectedLayerId === layer.id;
+                return (
+                  <li
+                    key={layer.id}
+                    onClick={() => setSelectedLayerId(layer.id)}
+                    onDoubleClick={() => {
+                      if (layer.bbox) {
+                        mapActionsRef.current?.zoomToLayer(layer.bbox);
+                      }
+                    }}
+                    className={`group flex h-7 cursor-pointer items-center gap-1.5 rounded-sm pr-1 pl-0.5 ${
+                      selected
+                        ? "bg-foreground/10 font-medium"
+                        : "hover:bg-hover"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="w-3 shrink-0" />
+                    <span aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <LayerCheckbox
+                      id={`studio-layer-${layer.id}`}
+                      checked={layer.visible}
+                      ariaLabel={`Show ${layer.name}`}
+                      onChange={() => toggleLayerVisibility(layer.id)}
+                    />
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-[3px] border border-foreground/20"
+                      style={{ backgroundColor: layer.color }}
+                    />
+                    <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px]">
+                      <span className="truncate">{layer.name}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                        {layer.featureCount}
+                      </span>
+                    </span>
+                    <span className="hidden items-center gap-0.5 group-hover:flex">
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          title="Move up"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveLayer(layer.id, "up");
+                          }}
+                          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                        >
+                          ↑
+                        </button>
+                      )}
+                      {idx < layers.length - 1 && (
+                        <button
+                          type="button"
+                          title="Move down"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            moveLayer(layer.id, "down");
+                          }}
+                          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                        >
+                          ↓
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Remove layer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeLayer(layer.id);
+                        }}
+                        className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+
+              {/* Verbatim Basemap row */}
+              <li className="flex h-7 items-center gap-1.5 rounded-sm pr-1 pl-0.5 hover:bg-hover">
+                <span aria-hidden="true" className="w-3 shrink-0" />
+                <span aria-hidden="true" className="h-4 w-4 shrink-0" />
+                <LayerCheckbox
+                  id="studio-basemap-checkbox"
+                  checked={basemapVisible}
+                  ariaLabel="Show the basemap"
+                  onChange={() => setBasemapVisible(!basemapVisible)}
+                />
+                <StudioBasemap16Icon />
+                <label
+                  htmlFor="studio-basemap-checkbox"
+                  className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 text-[13px]"
+                >
+                  <span>Basemap</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {BASEMAP_LABELS[basemap]}
+                  </span>
+                </label>
+              </li>
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
