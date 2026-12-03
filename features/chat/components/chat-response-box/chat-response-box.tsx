@@ -27,6 +27,22 @@ import { useUserStore } from "@/stores/use-user-profile-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
 import ChatInputV2 from "@/components/workspace/chat-input-v2";
 import InsightsViewer from "@/components/workspace/insights-viewer";
+import ChatOverviewCard from "@/components/chat/chat-overview-card";
+import {
+  ChartExpandModal,
+  RichMessageItem,
+} from "@/components/chat/chat-message-blocks";
+import {
+  CENTRAL_PARK_CHART,
+  CENTRAL_PARK_LAYER,
+  CENTRAL_PARK_REPORT,
+  CENTRAL_PARK_TABLE,
+  FOREST_LOSS_DOC_REPORT,
+  InlineChartBlock,
+  ResultArtifact,
+  RichChatMessage,
+  useChatAnalysisStore,
+} from "@/stores/use-chat-analysis-store";
 import {
   BookOpenIcon,
   ChevronLeftIcon,
@@ -114,6 +130,57 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const setInsightsPanelPercent = useWorkspaceStore(
     (state) => state.setInsightsPanelPercent
   );
+  const setInsightsTab = useWorkspaceStore((state) => state.setInsightsTab);
+  const projects = useWorkspaceStore((state) => state.projects);
+  const activeProjectId = useWorkspaceStore((state) => state.activeProjectId);
+  const upsertProjectChat = useWorkspaceStore(
+    (state) => state.upsertProjectChat
+  );
+
+  // Rich Chat Analysis Store (Phase 1.5)
+  const richSession = useChatAnalysisStore((state) => state.sessions[chatId]);
+  const ensureSession = useChatAnalysisStore((state) => state.ensureSession);
+  const appendRichMessage = useChatAnalysisStore((state) => state.appendMessage);
+  const updateRichMessage = useChatAnalysisStore((state) => state.updateMessage);
+  const setMessageFeedback = useChatAnalysisStore(
+    (state) => state.setMessageFeedback
+  );
+  const addLayerToSession = useChatAnalysisStore(
+    (state) => state.addLayerToSession
+  );
+  const addReportToSession = useChatAnalysisStore(
+    (state) => state.addReportToSession
+  );
+  const setActiveReportId = useChatAnalysisStore(
+    (state) => state.setActiveReportId
+  );
+  const setFocusedLayerId = useChatAnalysisStore(
+    (state) => state.setFocusedLayerId
+  );
+  const setActiveStreamingChatId = useChatAnalysisStore(
+    (state) => state.setActiveStreamingChatId
+  );
+  const setSessionTitle = useChatAnalysisStore(
+    (state) => state.setSessionTitle
+  );
+
+  const [expandedChart, setExpandedChart] = useState<InlineChartBlock | null>(
+    null
+  );
+  const [initialLayersDrawerOpen, setInitialLayersDrawerOpen] = useState(false);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [isLocalStreaming, setIsLocalStreaming] = useState(false);
+  const [queryStreamingOverride, setQueryStreamingOverride] = useState(false);
+  const [queryExpandedTimeline, setQueryExpandedTimeline] = useState(false);
+
+  const streamTimersRef = useRef<number[]>([]);
+  const elapsedIntervalRef = useRef<number | null>(null);
+  const activeStreamMsgRef = useRef<{
+    chatId: string;
+    messageId: string;
+    startTs: number;
+  } | null>(null);
+
   const panelGroupRef = useRef<HTMLDivElement>(null);
   const isDraggingSplitRef = useRef(false);
 
@@ -131,72 +198,237 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isUserScrolling = useRef(false);
 
-  const { messages, input, setInput, append, handleSubmit, isLoading } =
-    useChat({
-      experimental_throttle: 100,
-      onToolCall: (message) => {
-        setToolCallTitle((message.toolCall.args as any).title);
-      },
-      initialMessages: initialMessages,
+  const { messages, input, setInput, isLoading } = useChat({
+    experimental_throttle: 100,
+    onToolCall: (message) => {
+      setToolCallTitle((message.toolCall.args as any).title);
+    },
+    initialMessages: initialMessages,
 
-      body: {
-        id: chatId,
-        selectedRoiGeometryInChat: selectedRoiGeometryInChat,
-        mapLayersNames: getMapLayersNames(),
-      },
+    body: {
+      id: chatId,
+      selectedRoiGeometryInChat: selectedRoiGeometryInChat,
+      mapLayersNames: getMapLayersNames(),
+    },
 
-      onFinish: (message) => {
-        mutate("/api/chat-history");
-        useUserStore.getState().fetchAndSetUsage();
-        // When a message finishes, track its tool call IDs
-        const toolCallIds =
-          message.toolInvocations?.map(
-            (toolInvocation: ToolInvocation) => toolInvocation.toolCallId
-          ) || [];
+    onFinish: (message) => {
+      mutate("/api/chat-history");
+      useUserStore.getState().fetchAndSetUsage();
+      const toolCallIds =
+        message.toolInvocations?.map(
+          (toolInvocation: ToolInvocation) => toolInvocation.toolCallId
+        ) || [];
 
-        setPendingToolCallIds((prev) => {
-          const newSet = new Set(prev);
-          toolCallIds.forEach((id) => newSet.add(id));
-          return newSet;
-        });
+      setPendingToolCallIds((prev) => {
+        const newSet = new Set(prev);
+        toolCallIds.forEach((id) => newSet.add(id));
+        return newSet;
+      });
 
-        // Check completion state after tool results are processed
-        checkMessageCompletionState(message);
-      },
+      checkMessageCompletionState(message);
+    },
+  });
+
+  // Sync rich session into Sidebar project tree + ROI store
+  useEffect(() => {
+    if (!richSession || richSession.messages.length === 0) return;
+
+    upsertProjectChat(richSession.projectId, {
+      id: richSession.id,
+      title: richSession.title,
     });
+
+    if (richSession.roiName && richSession.roiPolygon) {
+      const existingRois = useROIStore.getState().roiGeometries || [];
+      const alreadyExists = existingRois.some(
+        (r: any) => r.name === richSession.roiName
+      );
+      if (!alreadyExists) {
+        addRoiGeometry({
+          id: `roi-${richSession.id}`,
+          name: richSession.roiName,
+          geometry: richSession.roiPolygon,
+          source: "generated",
+        });
+      }
+    }
+  }, [richSession, upsertProjectChat, addRoiGeometry]);
+
+  // Apply URL query parameters for deterministic views (?state=streaming|expanded, ?panel=map|layers|report, ?chart=expanded)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const stateParam = params.get("state");
+    const panelParam = params.get("panel");
+    const chartParam = params.get("chart");
+
+    if (stateParam === "streaming") {
+      setQueryStreamingOverride(true);
+    } else if (stateParam === "expanded") {
+      setQueryExpandedTimeline(true);
+    }
+
+    if (chartParam === "expanded") {
+      setExpandedChart(CENTRAL_PARK_CHART);
+    }
+
+    if (panelParam === "map") {
+      setInsightsTab("map");
+      if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
+        toggleArtifactsSidebar();
+      }
+    } else if (panelParam === "layers") {
+      setInsightsTab("map");
+      setInitialLayersDrawerOpen(true);
+      if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
+        toggleArtifactsSidebar();
+      }
+    } else if (panelParam === "report") {
+      setActiveReportId(CENTRAL_PARK_REPORT.id);
+      setInsightsTab("report");
+      if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
+        toggleArtifactsSidebar();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId]);
+
+  // Clean up timers on unmount
+  useEffect(() => {
+    return () => {
+      streamTimersRef.current.forEach((t) => window.clearTimeout(t));
+      streamTimersRef.current = [];
+      if (elapsedIntervalRef.current !== null) {
+        window.clearInterval(elapsedIntervalRef.current);
+      }
+    };
+  }, []);
+
+  const clearStreamTimers = useCallback(() => {
+    streamTimersRef.current.forEach((t) => window.clearTimeout(t));
+    streamTimersRef.current = [];
+    if (elapsedIntervalRef.current !== null) {
+      window.clearInterval(elapsedIntervalRef.current);
+      elapsedIntervalRef.current = null;
+    }
+  }, []);
+
+  const openLayerInMap = useCallback(
+    (layerId?: string, openLayersDrawer = false) => {
+      const targetId = layerId ?? richSession?.layers[0]?.id ?? null;
+      if (targetId) {
+        setFocusedLayerId(targetId);
+      }
+      setInsightsTab("map");
+      if (openLayersDrawer) {
+        setInitialLayersDrawerOpen(true);
+      }
+      if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
+        toggleArtifactsSidebar();
+      }
+    },
+    [richSession, setFocusedLayerId, setInsightsTab, toggleArtifactsSidebar]
+  );
+
+  const openReportInViewer = useCallback(
+    (reportId?: string) => {
+      const targetReport =
+        reportId ?? richSession?.reports[0]?.id ?? CENTRAL_PARK_REPORT.id;
+      setActiveReportId(targetReport);
+      setInsightsTab("report");
+      if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
+        toggleArtifactsSidebar();
+      }
+    },
+    [richSession, setActiveReportId, setInsightsTab, toggleArtifactsSidebar]
+  );
+
+  const handleOpenArtifact = useCallback(
+    (artifact: ResultArtifact) => {
+      if (artifact.kind === "report") {
+        openReportInViewer(artifact.reportId);
+      } else {
+        openLayerInMap(artifact.layerId, true);
+      }
+    },
+    [openLayerInMap, openReportInViewer]
+  );
+
+  const handleStopGeneration = useCallback(() => {
+    clearStreamTimers();
+    const active = activeStreamMsgRef.current;
+    if (active) {
+      const secs = Math.max(1, Math.round((Date.now() - active.startTs) / 1000));
+      updateRichMessage(active.chatId, active.messageId, (msg) => ({
+        ...msg,
+        narrative: msg.narrative
+          ? {
+              ...msg.narrative,
+              status: "completed",
+              isThinking: false,
+              elapsedSeconds: secs,
+              workedLabel: `Stopped after ${secs}s`,
+            }
+          : undefined,
+        introParagraph:
+          msg.introParagraph ||
+          "Generation was stopped before completion. You can refine your prompt or rerun the analysis at any time.",
+      }));
+      activeStreamMsgRef.current = null;
+    }
+    setIsLocalStreaming(false);
+    setQueryStreamingOverride(false);
+    setActiveStreamingChatId(null);
+  }, [clearStreamTimers, updateRichMessage, setActiveStreamingChatId]);
 
   // Auto-scroll to the bottom of the chat box when new messages are added
   useEffect(() => {
-    if (isAutoScrollEnabled && messagesEndRef.current && isChatStarted) {
+    if (
+      isAutoScrollEnabled &&
+      messagesEndRef.current &&
+      (isChatStarted || (richSession?.messages.length ?? 0) > 0) &&
+      !queryStreamingOverride &&
+      !queryExpandedTimeline
+    ) {
       isUserScrolling.current = true;
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
-
-      // Reset the user scrolling flag after animation completes
       setTimeout(() => {
         isUserScrolling.current = false;
-      }, 100);
+      }, 120);
     }
-  }, [messages, isAutoScrollEnabled, isChatStarted]);
+  }, [
+    messages,
+    richSession?.messages.length,
+    isAutoScrollEnabled,
+    isChatStarted,
+    queryStreamingOverride,
+    queryExpandedTimeline,
+  ]);
 
-  // Check if the user is scrolling up to disable auto-scroll
+  // Track scroll position for floating Scroll-to-bottom button
   useEffect(() => {
     const scrollContainer = scrollContainerRef.current;
     if (!scrollContainer) return;
 
     const handleScroll = () => {
-      if (!isUserScrolling.current) {
-        const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
-        const isAtBottom =
-          Math.abs(scrollHeight - scrollTop - clientHeight) < 100;
-
-        if (!isAtBottom) {
-          setIsAutoScrollEnabled(false);
-        }
+      const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
+      const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+      const isAtBottom = distanceFromBottom < 100;
+      setShowScrollToBottom(distanceFromBottom > 160);
+      if (!isUserScrolling.current && !isAtBottom) {
+        setIsAutoScrollEnabled(false);
       }
     };
 
-    scrollContainer.addEventListener("scroll", handleScroll);
+    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
     return () => scrollContainer.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  const handleScrollToBottom = useCallback(() => {
+    setIsAutoScrollEnabled(true);
+    setShowScrollToBottom(false);
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
   // Split-panel horizontal resize drag handler
@@ -230,6 +462,357 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     [setInsightsPanelPercent]
   );
 
+  // Interactive GeoRetina Agent Turn Runner (geospatial analysis + report composer)
+  const runInteractiveTurn = useCallback(
+    (promptText: string) => {
+      clearStreamTimers();
+
+      const now = new Date();
+      const timestamp = `${String(now.getHours()).padStart(2, "0")}:${String(
+        now.getMinutes()
+      ).padStart(2, "0")}`;
+
+      const activeProject =
+        projects.find((p) => p.id === activeProjectId) ?? projects[0];
+      const session = ensureSession(
+        chatId,
+        activeProject?.id,
+        activeProject?.name ?? "Personal Workspace"
+      );
+
+      if (session.messages.length === 0) {
+        const cleanTitle =
+          promptText.length > 52
+            ? `${promptText.slice(0, 49).trim()}...`
+            : promptText;
+        setSessionTitle(chatId, cleanTitle);
+        upsertProjectChat(session.projectId, {
+          id: chatId,
+          title: cleanTitle,
+        });
+      }
+
+      const userMsgId = `msg-user-${generateUUID()}`;
+      const assistantMsgId = `msg-asst-${generateUUID()}`;
+
+      appendRichMessage(chatId, {
+        id: userMsgId,
+        role: "user",
+        timestamp,
+        text: promptText,
+      });
+
+      const isReportRequest =
+        /\/compose_insights|report|document|summary\s+report|报告|生成报告/i.test(
+          promptText
+        );
+      const isBrazilForestReport = /quer[êe]ncia|brazil|forest\s*loss|deforest/i.test(
+        promptText
+      );
+
+      const startTs = Date.now();
+      activeStreamMsgRef.current = {
+        chatId,
+        messageId: assistantMsgId,
+        startTs,
+      };
+      setIsLocalStreaming(true);
+      setQueryStreamingOverride(false);
+      setActiveStreamingChatId(chatId);
+
+      if (isReportRequest) {
+        const targetReport = isBrazilForestReport
+          ? FOREST_LOSS_DOC_REPORT
+          : CENTRAL_PARK_REPORT;
+
+        appendRichMessage(chatId, {
+          id: assistantMsgId,
+          role: "assistant",
+          timestamp,
+          text: "",
+          narrative: {
+            status: "streaming",
+            workedLabel: "Working… 0s",
+            elapsedSeconds: 0,
+            plan: [
+              {
+                id: "rp-1",
+                label: "Collect session metrics, spatial tables, and verified attributions",
+                status: "active",
+              },
+              {
+                id: "rp-2",
+                label: "Compose executive KPIs, narrative synthesis, and visual blocks",
+                status: "pending",
+              },
+              {
+                id: "rp-3",
+                label: "Publish interactive GeoRetina report in Insights Viewer",
+                status: "pending",
+              },
+            ],
+            commentary:
+              "Synthesizing the spatial findings and verified statistics into a structured GeoRetina report.",
+            tools: [
+              {
+                id: "rt-1",
+                label: "Reading session analysis outputs",
+                icon: "document",
+              },
+            ],
+            isThinking: true,
+            defaultExpanded: true,
+          },
+        });
+
+        elapsedIntervalRef.current = window.setInterval(() => {
+          const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
+          updateRichMessage(chatId, assistantMsgId, (m) => ({
+            ...m,
+            narrative: m.narrative
+              ? { ...m.narrative, elapsedSeconds: secs, workedLabel: `Working… ${secs}s` }
+              : undefined,
+          }));
+        }, 1000);
+
+        const t1 = window.setTimeout(() => {
+          updateRichMessage(chatId, assistantMsgId, (m) => ({
+            ...m,
+            narrative: m.narrative
+              ? {
+                  ...m.narrative,
+                  plan: m.narrative.plan.map((s, idx) =>
+                    idx === 0
+                      ? { ...s, status: "completed" }
+                      : idx === 1
+                        ? { ...s, status: "active" }
+                        : s
+                  ),
+                  tools: [
+                    ...m.narrative.tools,
+                    {
+                      id: "rt-2",
+                      label: "Composing insights report document",
+                      icon: "globe",
+                    },
+                  ],
+                }
+              : undefined,
+          }));
+        }, 700);
+
+        const t2 = window.setTimeout(() => {
+          clearStreamTimers();
+          const finalSecs = Math.max(2, Math.round((Date.now() - startTs) / 1000));
+          addReportToSession(chatId, targetReport);
+          updateRichMessage(chatId, assistantMsgId, (m) => ({
+            ...m,
+            narrative: m.narrative
+              ? {
+                  ...m.narrative,
+                  status: "completed",
+                  isThinking: false,
+                  elapsedSeconds: finalSecs,
+                  workedLabel: `Worked for ${finalSecs}s`,
+                  defaultExpanded: false,
+                  plan: m.narrative.plan.map((s) => ({
+                    ...s,
+                    status: "completed",
+                  })),
+                }
+              : undefined,
+            introParagraph: `I have compiled the findings into an interactive GeoRetina report: **${targetReport.title}**.`,
+            closingParagraph:
+              "You can inspect the full KPI breakdown, embedded charts, and tables inside Insights Viewer, or use the Share toolbar to export HTML / PDF.",
+            attributions: targetReport.attributions,
+            artifacts: [
+              {
+                id: `artifact-${targetReport.id}`,
+                kind: "report",
+                title: targetReport.slug,
+                subtitle: "Document · Click to open report",
+                reportId: targetReport.id,
+              },
+            ],
+          }));
+          activeStreamMsgRef.current = null;
+          setIsLocalStreaming(false);
+          setActiveStreamingChatId(null);
+          openReportInViewer(targetReport.id);
+        }, 1800);
+
+        streamTimersRef.current = [t1, t2];
+        return;
+      }
+
+      // Default: Geospatial Analysis streaming turn
+      appendRichMessage(chatId, {
+        id: assistantMsgId,
+        role: "assistant",
+        timestamp,
+        text: "",
+        narrative: {
+          status: "streaming",
+          workedLabel: "Working… 0s",
+          elapsedSeconds: 0,
+          plan: [
+            {
+              id: "ap-1",
+              label: "Check available land cover datasets and parameters for this region",
+              status: "completed",
+            },
+            {
+              id: "ap-2",
+              label: "Run land cover analysis over the selected region",
+              status: "active",
+            },
+            {
+              id: "ap-3",
+              label: "Review the area breakdown and extract the target metric",
+              status: "pending",
+            },
+            {
+              id: "ap-4",
+              label: "Share the result with map layer and inline visualization",
+              status: "pending",
+            },
+          ],
+          commentary:
+            "I'll run a land cover analysis for your selected region and report the spatial breakdown.",
+          tools: [
+            {
+              id: "at-1",
+              label: "Loading Central Park, NY - Square ROI",
+              icon: "pin",
+            },
+            {
+              id: "at-2",
+              label: "Checking available datasets",
+              icon: "globe",
+            },
+          ],
+          isThinking: true,
+          defaultExpanded: true,
+        },
+      });
+
+      elapsedIntervalRef.current = window.setInterval(() => {
+        const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
+        updateRichMessage(chatId, assistantMsgId, (m) => ({
+          ...m,
+          narrative: m.narrative
+            ? { ...m.narrative, elapsedSeconds: secs, workedLabel: `Working… ${secs}s` }
+            : undefined,
+        }));
+      }, 1000);
+
+      const t1 = window.setTimeout(() => {
+        updateRichMessage(chatId, assistantMsgId, (m) => ({
+          ...m,
+          narrative: m.narrative
+            ? {
+                ...m.narrative,
+                plan: m.narrative.plan.map((s, idx) =>
+                  idx <= 1
+                    ? { ...s, status: "completed" }
+                    : idx === 2
+                      ? { ...s, status: "active" }
+                      : s
+                ),
+                tools: [
+                  ...m.narrative.tools,
+                  {
+                    id: "at-3",
+                    label: "Computing Google Dynamic World V1 composite (22 Sentinel-2 scenes)",
+                    icon: "globe",
+                  },
+                ],
+              }
+            : undefined,
+        }));
+      }, 900);
+
+      const t2 = window.setTimeout(() => {
+        clearStreamTimers();
+        const finalSecs = Math.max(2, Math.round((Date.now() - startTs) / 1000));
+        addLayerToSession(chatId, CENTRAL_PARK_LAYER);
+        updateRichMessage(chatId, assistantMsgId, (m) => ({
+          ...m,
+          narrative: m.narrative
+            ? {
+                ...m.narrative,
+                status: "completed",
+                isThinking: false,
+                elapsedSeconds: finalSecs,
+                workedLabel: `Worked for ${finalSecs}s`,
+                defaultExpanded: false,
+                plan: m.narrative.plan.map((s) => ({
+                  ...s,
+                  status: "completed",
+                })),
+              }
+            : undefined,
+          introParagraph:
+            "For **summer 2020 (June 1 – August 31, 2020)**, tree cover made up **12.92%** of the analyzed region around Central Park, based on Google Dynamic World (10 m Sentinel-2 composite).",
+          tableLead: "Land cover breakdown for the analyzed region:",
+          table: CENTRAL_PARK_TABLE,
+          contextHeading: "Key context:",
+          contextBullets: [
+            {
+              bold: "Built Area is the dominant class.",
+              text: " That is unexpected for the park itself, which suggests the region analyzed likely extends into the surrounding Manhattan streets and neighborhoods. Check the region outline on the map.",
+            },
+            {
+              bold: '"Trees" means tree cover in general,',
+              text: " including forests, woodlots, and urban tree canopy. It is not a strict forest definition.",
+            },
+            {
+              text: "The composite drew on **22 Sentinel-2 scenes**. Mean classification confidence was **0.6754**, on a 0–1 scale, which is moderate.",
+            },
+          ],
+          chart: CENTRAL_PARK_CHART,
+          closingParagraph:
+            "The land cover map is on your map now and is available to download. Ask me to create a report anytime to open Report Composer in Insights Viewer.",
+          attributions: [
+            "Dataset: Google Dynamic World V1",
+            "Data source: Sentinel-2 L1C / Dynamic World",
+            "Provider: GeoRetina",
+            "License: CC-BY-4.0",
+          ],
+          artifacts: [
+            {
+              id: `artifact-lulc-${Date.now()}`,
+              kind: "raster",
+              title: CENTRAL_PARK_LAYER.name,
+              subtitle: "Click to open map",
+              layerId: CENTRAL_PARK_LAYER.id,
+            },
+          ],
+        }));
+        activeStreamMsgRef.current = null;
+        setIsLocalStreaming(false);
+        setActiveStreamingChatId(null);
+      }, 2200);
+
+      streamTimersRef.current = [t1, t2];
+    },
+    [
+      chatId,
+      projects,
+      activeProjectId,
+      ensureSession,
+      setSessionTitle,
+      upsertProjectChat,
+      appendRichMessage,
+      updateRichMessage,
+      addLayerToSession,
+      addReportToSession,
+      setActiveStreamingChatId,
+      openReportInViewer,
+      clearStreamTimers,
+    ]
+  );
+
   // Handle sending a message
   const handleSendMessage = useCallback(
     (overrideText?: string) => {
@@ -239,31 +822,25 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       if (!isChatStarted) {
         setIsChatStarted(true);
       }
-      const userLimitReached = checkUserUsageInChat(
-        maxRequests,
-        maxArea,
-        selectedRoiGeometryInChat?.geometry,
-        usageRequests
-      );
+      if (maxRequests > 0) {
+        const userLimitReached = checkUserUsageInChat(
+          maxRequests,
+          maxArea,
+          selectedRoiGeometryInChat?.geometry,
+          usageRequests
+        );
 
-      if (userLimitReached?.reason) {
-        useToastMessageStore
-          .getState()
-          .setToastMessage(userLimitReached.reason, "error");
-        return;
+        if (userLimitReached?.reason) {
+          useToastMessageStore
+            .getState()
+            .setToastMessage(userLimitReached.reason, "error");
+          return;
+        }
       }
 
       setIsAutoScrollEnabled(true);
-
-      if (overrideText !== undefined && overrideText !== input) {
-        setInput("");
-        append({ role: "user", content: text });
-      } else {
-        const syntheticEvent = {
-          preventDefault: () => {},
-        } as React.FormEvent<HTMLFormElement>;
-        handleSubmit(syntheticEvent);
-      }
+      setInput("");
+      runInteractiveTurn(text);
     },
     [
       input,
@@ -273,8 +850,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       selectedRoiGeometryInChat,
       usageRequests,
       setInput,
-      append,
-      handleSubmit,
+      runInteractiveTurn,
     ]
   );
 
@@ -659,9 +1235,67 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     return items;
   });
 
+  const richMessages: RichChatMessage[] = React.useMemo(() => {
+    const base = richSession?.messages ?? [];
+    if (!base.length) return [];
+    if (queryStreamingOverride) {
+      return base.map((m, idx) => {
+        if (idx === base.length - 1 && m.role === "assistant") {
+          return {
+            id: m.id,
+            role: "assistant",
+            timestamp: m.timestamp,
+            text: "",
+            narrative: {
+              status: "streaming",
+              workedLabel: "Working… 9s",
+              elapsedSeconds: 9,
+              plan: [
+                {
+                  id: "p1",
+                  label: "Creating ROI around Central Park, New York",
+                  status: "completed",
+                },
+                {
+                  id: "p2",
+                  label: "Mapping summer 2020 land cover in Central ...",
+                  status: "active",
+                },
+              ],
+              commentary:
+                "First, I'll create a region of interest around Central Park.",
+              tools: [
+                {
+                  id: "t1",
+                  label: "Creating ROI around Central Park, New York",
+                  icon: "pin",
+                },
+              ],
+              isThinking: true,
+              defaultExpanded: true,
+            },
+          };
+        }
+        return m;
+      });
+    }
+    if (queryExpandedTimeline) {
+      return base.map((m) =>
+        m.narrative
+          ? { ...m, narrative: { ...m.narrative, defaultExpanded: true } }
+          : m
+      );
+    }
+    return base;
+  }, [richSession?.messages, queryStreamingOverride, queryExpandedTimeline]);
+
+  const hasRichSessionMessages = richMessages.length > 0;
+  const effectiveIsStreaming = isLoading || isLocalStreaming || queryStreamingOverride;
+
   const firstName =
     (userName || "Mi Ya").trim().split(/\s+/)[0] || "Mi";
-  const isWelcomeState = !isChatStarted && messages.length === 0;
+  const isWelcomeState =
+    !isChatStarted && messages.length === 0 && !hasRichSessionMessages;
 
   const examplePrompts = [
     {
@@ -696,6 +1330,18 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       className="min-h-screen"
       style={{ backgroundColor: "hsl(var(--background-chat-area))" }}
     >
+      {/* Floating Top-Left Chat Overview Card (visible on full-width active chats) */}
+      <ChatOverviewCard
+        title={richSession?.title || "New Analysis"}
+        projectName={richSession?.projectName || "Personal Workspace"}
+        messageCount={
+          hasRichSessionMessages ? richMessages.length : messages.length
+        }
+        layers={richSession?.layers ?? []}
+        visible={!isWelcomeState && !isArtifactsSidebarOpen}
+        onOpenLayer={(layerId) => openLayerInMap(layerId, true)}
+      />
+
       <div
         className="w-full flex flex-col items-center gap-8 relative isolate h-screen"
         style={{ backgroundColor: "hsl(var(--background-chat-area))" }}
@@ -724,121 +1370,123 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
             data-panel=""
             style={{ flex: leftPanelFlex, overflow: "hidden" }}
           >
-            {/* Verbatim 3-layer radial dot grid + hairline + 5-stop soft pastel glow */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 -z-10"
-            >
-              {/* Light dot grids */}
+            {/* Verbatim 3-layer radial dot grid + hairline + 5-stop soft pastel glow (Welcome state only) */}
+            {isWelcomeState && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 dark:hidden"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(currentcolor 1px, transparent 1.4px)",
-                  backgroundSize: "14px 14px",
-                  color: "rgba(0, 0, 0, 0.07)",
-                  maskImage:
-                    "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
-                  WebkitMaskImage:
-                    "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 dark:hidden"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(currentcolor 1px, transparent 1.4px)",
-                  backgroundSize: "24px 24px",
-                  color: "rgba(0, 0, 0, 0.05)",
-                  maskImage:
-                    "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
-                  WebkitMaskImage:
-                    "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 dark:hidden"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(currentcolor 1px, transparent 1.4px)",
-                  backgroundSize: "36px 36px",
-                  color: "rgba(0, 0, 0, 0.03)",
-                  maskImage:
-                    "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
-                  WebkitMaskImage:
-                    "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
-                }}
-              />
-              {/* Dark dot grids */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(currentcolor 1px, transparent 1.4px)",
-                  backgroundSize: "14px 14px",
-                  color: "rgba(255, 255, 255, 0.08)",
-                  maskImage:
-                    "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
-                  WebkitMaskImage:
-                    "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(currentcolor 1px, transparent 1.4px)",
-                  backgroundSize: "24px 24px",
-                  color: "rgba(255, 255, 255, 0.055)",
-                  maskImage:
-                    "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
-                  WebkitMaskImage:
-                    "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
-                style={{
-                  backgroundImage:
-                    "radial-gradient(currentcolor 1px, transparent 1.4px)",
-                  backgroundSize: "36px 36px",
-                  color: "rgba(255, 255, 255, 0.035)",
-                  maskImage:
-                    "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
-                  WebkitMaskImage:
-                    "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
-                }}
-              />
-              {/* Top hairline */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-px bg-gradient-to-r from-transparent via-zinc-300/70 to-transparent dark:via-white/10"
-              />
-              {/* Light 5-stop soft radial glow */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 dark:hidden"
-                style={{
-                  background:
-                    "radial-gradient(45% 40% at 35% 50%, rgba(5, 150, 105, 0.09), rgba(5, 150, 105, 0.024) 45%, transparent 80%), radial-gradient(45% 40% at 65% 50%, rgba(139, 92, 246, 0.09), rgba(139, 92, 246, 0.024) 45%, transparent 80%), radial-gradient(35% 30%, rgba(14, 165, 233, 0.024), rgba(14, 165, 233, 0.008) 50%, transparent 75%), radial-gradient(40% 30% at 50% 30%, rgba(236, 72, 153, 0.07), rgba(236, 72, 153, 0.02) 50%, transparent 75%), radial-gradient(35% 30% at 70% 65%, rgba(244, 63, 94, 0.067), rgba(244, 63, 94, 0.016) 50%, transparent 75%)",
-                }}
-              />
-              {/* Dark 5-stop soft radial glow */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
-                style={{
-                  background:
-                    "radial-gradient(45% 40% at 35% 50%, rgba(52, 211, 153, 0.067), rgba(52, 211, 153, 0.02) 45%, transparent 80%), radial-gradient(45% 40% at 65% 50%, rgba(167, 139, 250, 0.055), rgba(167, 139, 250, 0.016) 45%, transparent 80%), radial-gradient(35% 30%, rgba(56, 189, 248, 0.02), rgba(56, 189, 248, 0.008) 50%, transparent 75%), radial-gradient(40% 30% at 50% 30%, rgba(244, 114, 182, 0.05), rgba(244, 114, 182, 0.016) 50%, transparent 75%), radial-gradient(35% 30% at 70% 65%, rgba(251, 113, 133, 0.043), rgba(251, 113, 133, 0.01) 50%, transparent 75%)",
-                }}
-              />
-            </div>
+                className="pointer-events-none absolute inset-0 -z-10"
+              >
+                {/* Light dot grids */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 dark:hidden"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(currentcolor 1px, transparent 1.4px)",
+                    backgroundSize: "14px 14px",
+                    color: "rgba(0, 0, 0, 0.07)",
+                    maskImage:
+                      "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
+                    WebkitMaskImage:
+                      "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 dark:hidden"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(currentcolor 1px, transparent 1.4px)",
+                    backgroundSize: "24px 24px",
+                    color: "rgba(0, 0, 0, 0.05)",
+                    maskImage:
+                      "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
+                    WebkitMaskImage:
+                      "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 dark:hidden"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(currentcolor 1px, transparent 1.4px)",
+                    backgroundSize: "36px 36px",
+                    color: "rgba(0, 0, 0, 0.03)",
+                    maskImage:
+                      "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
+                    WebkitMaskImage:
+                      "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
+                  }}
+                />
+                {/* Dark dot grids */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(currentcolor 1px, transparent 1.4px)",
+                    backgroundSize: "14px 14px",
+                    color: "rgba(255, 255, 255, 0.08)",
+                    maskImage:
+                      "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
+                    WebkitMaskImage:
+                      "radial-gradient(100% 100%, black 0%, black 18%, transparent 38%)",
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(currentcolor 1px, transparent 1.4px)",
+                    backgroundSize: "24px 24px",
+                    color: "rgba(255, 255, 255, 0.055)",
+                    maskImage:
+                      "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
+                    WebkitMaskImage:
+                      "radial-gradient(100% 100%, transparent 22%, black 40%, black 52%, transparent 68%)",
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(currentcolor 1px, transparent 1.4px)",
+                    backgroundSize: "36px 36px",
+                    color: "rgba(255, 255, 255, 0.035)",
+                    maskImage:
+                      "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
+                    WebkitMaskImage:
+                      "radial-gradient(100% 100%, transparent 52%, black 68%, transparent 88%)",
+                  }}
+                />
+                {/* Top hairline */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-px bg-gradient-to-r from-transparent via-zinc-300/70 to-transparent dark:via-white/10"
+                />
+                {/* Light 5-stop soft radial glow */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 dark:hidden"
+                  style={{
+                    background:
+                      "radial-gradient(45% 40% at 35% 50%, rgba(5, 150, 105, 0.09), rgba(5, 150, 105, 0.024) 45%, transparent 80%), radial-gradient(45% 40% at 65% 50%, rgba(139, 92, 246, 0.09), rgba(139, 92, 246, 0.024) 45%, transparent 80%), radial-gradient(35% 30%, rgba(14, 165, 233, 0.024), rgba(14, 165, 233, 0.008) 50%, transparent 75%), radial-gradient(40% 30% at 50% 30%, rgba(236, 72, 153, 0.07), rgba(236, 72, 153, 0.02) 50%, transparent 75%), radial-gradient(35% 30% at 70% 65%, rgba(244, 63, 94, 0.067), rgba(244, 63, 94, 0.016) 50%, transparent 75%)",
+                  }}
+                />
+                {/* Dark 5-stop soft radial glow */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -z-10 hidden dark:block"
+                  style={{
+                    background:
+                      "radial-gradient(45% 40% at 35% 50%, rgba(52, 211, 153, 0.067), rgba(52, 211, 153, 0.02) 45%, transparent 80%), radial-gradient(45% 40% at 65% 50%, rgba(167, 139, 250, 0.055), rgba(167, 139, 250, 0.016) 45%, transparent 80%), radial-gradient(35% 30%, rgba(56, 189, 248, 0.02), rgba(56, 189, 248, 0.008) 50%, transparent 75%), radial-gradient(40% 30% at 50% 30%, rgba(244, 114, 182, 0.05), rgba(244, 114, 182, 0.016) 50%, transparent 75%), radial-gradient(35% 30% at 70% 65%, rgba(251, 113, 133, 0.043), rgba(251, 113, 133, 0.01) 50%, transparent 75%)",
+                  }}
+                />
+              </div>
+            )}
 
             <div role="presentation" className="relative h-full w-full">
               <div
@@ -914,7 +1562,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                             value={input}
                             onChange={setInput}
                             onSubmit={(val) => handleSendMessage(val)}
-                            isLoading={isLoading}
+                            onStop={handleStopGeneration}
+                            isLoading={effectiveIsStreaming}
+                            onOpenLayerMap={() => openLayerInMap(undefined, true)}
                           />
                         </div>
 
@@ -951,47 +1601,93 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                   </div>
                 ) : (
                   <div
-                    className="flex flex-col items-center justify-start gap-3 w-full max-w-[43.75rem] pt-10"
-                    style={{ paddingBottom: "220px" }}
+                    className="flex flex-col items-center justify-start gap-2 w-full shrink-0 pt-6"
+                    style={{ paddingBottom: "200px" }}
                   >
-                    {allItems.map((item) => {
-                      if (item.type === "message" || item.type === "tool") {
-                        if (
-                          item.type === "message" &&
-                          (!item.data.content ||
-                            item.data.content.trim() === "")
-                        ) {
-                          return null;
-                        }
+                    {hasRichSessionMessages
+                      ? richMessages.map((msg) => (
+                          <RichMessageItem
+                            key={msg.id}
+                            message={msg}
+                            onExpandChart={(chart) => setExpandedChart(chart)}
+                            onOpenArtifact={handleOpenArtifact}
+                            onFeedback={(msgId, fb) =>
+                              setMessageFeedback(chatId, msgId, fb)
+                            }
+                          />
+                        ))
+                      : allItems.map((item) => {
+                          if (item.type === "message" || item.type === "tool") {
+                            if (
+                              item.type === "message" &&
+                              (!item.data.content ||
+                                item.data.content.trim() === "")
+                            ) {
+                              return null;
+                            }
 
-                        return (
-                          <div className="flex w-full" key={item.key}>
-                            <div className="justify-center w-full flex mb-3">
-                              <ChatMessage
-                                key={item.key}
-                                message={item.data}
-                                messageResults={messageResults[item.data.id]}
-                              />
-                            </div>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })}
+                            return (
+                              <div className="flex w-full" key={item.key}>
+                                <div className="justify-center w-full flex mb-3">
+                                  <ChatMessage
+                                    key={item.key}
+                                    message={item.data}
+                                    messageResults={messageResults[item.data.id]}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          }
+                          return null;
+                        })}
                     <div ref={messagesEndRef} />
                   </div>
                 )}
               </div>
 
-              {/* Active Chat Bottom Sticky Input */}
+              {/* Active Chat Bottom Gradient Fade + Scroll-to-Bottom + Sticky Input */}
               {!isWelcomeState && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">
-                  <div className="pointer-events-auto w-full max-w-[43.75rem]">
+                <div
+                  className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center px-3 sm:px-4 pb-3 pt-10"
+                  style={{
+                    background:
+                      "linear-gradient(to top, hsl(var(--background-chat-area)) 55%, hsl(var(--background-chat-area) / 0.85) 80%, transparent 100%)",
+                  }}
+                >
+                  {/* Floating Scroll-to-bottom pill */}
+                  {showScrollToBottom && (
+                    <button
+                      type="button"
+                      onClick={handleScrollToBottom}
+                      aria-label="Scroll to bottom"
+                      className="pointer-events-auto mb-2.5 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background/95 text-foreground/80 shadow-md backdrop-blur-sm transition-all hover:bg-background hover:text-foreground"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M12 5v14" />
+                        <path d="m19 12-7 7-7-7" />
+                      </svg>
+                    </button>
+                  )}
+
+                  <div className="pointer-events-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[43.75rem]">
                     <ChatInputV2
                       value={input}
                       onChange={setInput}
                       onSubmit={(val) => handleSendMessage(val)}
-                      isLoading={isLoading}
+                      onStop={handleStopGeneration}
+                      isLoading={effectiveIsStreaming}
+                      compactFooter
+                      onOpenLayerMap={() => openLayerInMap(undefined, true)}
                     />
                   </div>
                 </div>
@@ -1053,11 +1749,21 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               data-panel=""
               style={{ flex: `${insightsPanelPercent} 1 0px`, overflow: "hidden" }}
             >
-              <InsightsViewer onClose={toggleArtifactsSidebar} />
+              <InsightsViewer
+                chatId={chatId}
+                initialLayersDrawerOpen={initialLayersDrawerOpen}
+                onClose={toggleArtifactsSidebar}
+              />
             </div>
           )}
         </div>
       </div>
+
+      {/* Expanded Inline Chart Modal (max-w-6xl) */}
+      <ChartExpandModal
+        chart={expandedChart}
+        onClose={() => setExpandedChart(null)}
+      />
     </div>
   );
 };

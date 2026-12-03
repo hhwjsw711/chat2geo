@@ -287,7 +287,7 @@ interface ROIGeometry {
   id: string;
   name: string;
   geometry: any;
-  source: "drawn" | "arcgis" | "attached";
+  source: "drawn" | "arcgis" | "attached" | "generated";
 }
 
 /**

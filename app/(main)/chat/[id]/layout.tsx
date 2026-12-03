@@ -7,13 +7,28 @@ export default async function ChatLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const hasSupabaseEnv = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
 
-  if (error || !user) {
+  if (hasSupabaseEnv) {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+
+      if ((error || !user) && process.env.NODE_ENV === "production") {
+        redirect("/login");
+      }
+    } catch {
+      if (process.env.NODE_ENV === "production") {
+        redirect("/login");
+      }
+    }
+  } else if (process.env.NODE_ENV === "production") {
     redirect("/login");
   }
 

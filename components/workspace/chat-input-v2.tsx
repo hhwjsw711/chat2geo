@@ -37,16 +37,22 @@ interface ChatInputV2Props {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
+  onStop?: () => void;
   isLoading?: boolean;
+  compactFooter?: boolean;
   onSelectRoiOnMap?: () => void;
+  onOpenLayerMap?: () => void;
 }
 
 export default function ChatInputV2({
   value,
   onChange,
   onSubmit,
+  onStop,
   isLoading = false,
+  compactFooter = false,
   onSelectRoiOnMap,
+  onOpenLayerMap,
 }: ChatInputV2Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -74,6 +80,18 @@ export default function ChatInputV2({
 
   const totalAssetsCount = (roiGeometries?.length ?? 0) + uploadedFiles.length;
   const showSlashPopup = value.trim() === "/" || value.endsWith(" /");
+  const atMatch = value.match(/(?:^|\s)@([^\s]*)$/);
+  const showAtPopup = Boolean(atMatch) && !showSlashPopup;
+  const atQuery = (atMatch?.[1] ?? "").toLowerCase();
+  const filteredRois = (roiGeometries ?? []).filter((g: any) =>
+    (g.name || "").toLowerCase().includes(atQuery)
+  );
+
+  const handleInsertRoiMention = (roiName: string) => {
+    const replaced = value.replace(/@[^\s]*$/, `@${roiName} `);
+    onChange(replaced);
+    textareaRef.current?.focus();
+  };
 
   const handleSelectRoi = () => {
     setAddOpen(false);
@@ -88,6 +106,11 @@ export default function ChatInputV2({
     if (showSlashPopup && e.key === "Enter") {
       e.preventDefault();
       onChange(value.replace(/\/$/, "/compose_insights "));
+      return;
+    }
+    if (showAtPopup && e.key === "Enter" && filteredRois.length > 0) {
+      e.preventDefault();
+      handleInsertRoiMention(filteredRois[0].name || "Region of Interest");
       return;
     }
     if (e.key === "Enter" && !e.shiftKey) {
@@ -111,6 +134,66 @@ export default function ChatInputV2({
   return (
     <div className="flex max-h-full min-h-0 w-full flex-col">
       <div className="mx-auto w-[calc(100%-2.5rem)] max-w-[25rem] md:max-w-[29.5rem] lg:max-w-[34.5rem] xl:max-w-[40rem] shrink-0" />
+
+      {/* @ Mention ROI Picker Popup */}
+      {showAtPopup && (
+        <div
+          data-testid="chat-at-mention-popup"
+          className="relative mx-auto mb-2 w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem] z-[1100]"
+        >
+          <div className="overflow-hidden rounded-xl border border-[hsl(var(--sidebar-border))] bg-popover text-popover-foreground shadow-lg">
+            <div className="px-3.5 py-2 border-b border-[hsl(var(--sidebar-border))] text-xs font-medium text-muted-foreground">
+              Regions of Interest
+            </div>
+            <div className="max-h-56 overflow-y-auto p-1">
+              {filteredRois.length > 0 ? (
+                filteredRois.map((roi: any, idx: number) => (
+                  <button
+                    key={roi.id ?? idx}
+                    type="button"
+                    onClick={() =>
+                      handleInsertRoiMention(
+                        roi.name || `Region of Interest ${idx + 1}`
+                      )
+                    }
+                    className="w-full px-3 py-2 cursor-pointer rounded-md transition-colors hover:bg-[hsl(var(--hover))] text-foreground text-sm flex items-center justify-between gap-2 text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <SelectRoiIcon
+                        size={15}
+                        className="shrink-0 text-muted-foreground"
+                      />
+                      <span className="truncate font-medium">
+                        {roi.name || `Region of Interest ${idx + 1}`}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 rounded bg-muted shrink-0">
+                      Vector · Polygon
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-2.5 text-xs text-muted-foreground">
+                  No matching regions yet.
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleSelectRoi}
+                className="w-full px-3 py-2 cursor-pointer rounded-md transition-colors hover:bg-[hsl(var(--hover))] text-xs font-medium text-foreground/80 flex items-center gap-2 text-left border-t border-border/50 mt-1 pt-2"
+              >
+                <PlusIcon size={14} strokeWidth={2} />
+                <span>Draw a new Region of Interest on the map</span>
+              </button>
+            </div>
+            <div className="px-4 py-1.5 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
+              <p className="text-xs text-muted-foreground">
+                Use ↑↓ to navigate, Enter to select
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Slash quick-action popup (verbatim from pass2/dom/chat-slash-command-popup.html) */}
       {showSlashPopup && (
@@ -142,19 +225,32 @@ export default function ChatInputV2({
 
       {/* Main 2-tier rounded-3xl container */}
       <div
-        className="relative mx-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem] shrink-0 rounded-3xl overflow-hidden border"
-        style={{
-          borderColor: "hsl(var(--chat-input-border))",
-          background: "hsl(var(--background-chat-input-footer))",
-        }}
+        className={`relative mx-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem] shrink-0 ${
+          compactFooter
+            ? "overflow-visible bg-transparent"
+            : "rounded-3xl overflow-hidden border"
+        }`}
+        style={
+          compactFooter
+            ? undefined
+            : {
+                borderColor: "hsl(var(--chat-input-border))",
+                background: "hsl(var(--background-chat-input-footer))",
+              }
+        }
       >
         {/* Upper Input Card */}
         <div
           data-chat-input-shell="true"
-          className="cq-container relative flex flex-col rounded-3xl items-center z-[1000] shadow-lg w-full"
+          className={`cq-container relative flex flex-col rounded-3xl items-center z-[1000] shadow-lg w-full ${
+            compactFooter ? "border" : ""
+          }`}
           style={{
             minHeight: "100px",
             background: "hsl(var(--background-chat-input))",
+            borderColor: compactFooter
+              ? "hsl(var(--chat-input-border))"
+              : undefined,
             borderBottom: "1px solid hsl(var(--chat-input-border))",
           }}
         >
@@ -386,7 +482,7 @@ export default function ChatInputV2({
                 </DropdownMenu>
               </div>
 
-              {/* Assets Pill */}
+              {/* Assets Pill (verbatim from pass4/dom/10-chat-assets-populated.html) */}
               <div className="z-[1000]">
                 <Popover open={assetsOpen} onOpenChange={setAssetsOpen}>
                   <PopoverTrigger asChild>
@@ -397,12 +493,12 @@ export default function ChatInputV2({
                       aria-label={
                         totalAssetsCount === 0
                           ? "No assets added"
-                          : `${totalAssetsCount} session assets`
+                          : "View your session assets"
                       }
                       className={`group relative inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm font-medium transition-all duration-300 border-foreground/10 bg-transparent ${
                         totalAssetsCount === 0
                           ? "opacity-50 cursor-not-allowed text-muted-foreground"
-                          : "cursor-pointer text-foreground/80 hover:bg-foreground/5 hover:text-foreground"
+                          : "cursor-pointer text-foreground/80 hover:bg-foreground/5 hover:border-primary/20 hover:text-foreground"
                       }`}
                     >
                       <div className="relative">
@@ -410,7 +506,7 @@ export default function ChatInputV2({
                       </div>
                       <span className="cq-480-inline">Assets</span>
                       {totalAssetsCount > 0 && (
-                        <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground/15 px-1 text-[10px] font-semibold">
+                        <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foreground text-background px-1 text-[11px] font-semibold leading-none">
                           {totalAssetsCount}
                         </span>
                       )}
@@ -420,124 +516,198 @@ export default function ChatInputV2({
                     side="top"
                     align="start"
                     sideOffset={8}
-                    className="z-[13000] w-72 p-3 rounded-xl border border-border bg-popover shadow-lg"
+                    className="z-[13000] w-96 max-w-[calc(100vw-2rem)] p-0 shadow-xl border border-[hsl(var(--chat-input-border))] rounded-3xl overflow-hidden bg-popover"
                   >
-                    <div className="text-xs font-semibold text-foreground mb-2">
-                      Session Assets
-                    </div>
-                    <div className="space-y-1.5">
-                      {roiGeometries?.map((g: any, idx: number) => (
-                        <div
-                          key={g.id ?? idx}
-                          className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5 text-xs"
-                        >
-                          <span className="truncate font-medium">
-                            {g.name || `Region of Interest ${idx + 1}`}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">ROI</span>
+                    <div className="text-card-foreground border-0 shadow-none rounded-none bg-popover">
+                      <div className="p-3 pb-2 flex flex-row items-center justify-between space-y-0">
+                        <div className="tracking-tight text-sm font-medium text-foreground/80">
+                          Session Assets
                         </div>
-                      ))}
-                      {uploadedFiles.map((fname, idx) => (
-                        <div
-                          key={`${fname}-${idx}`}
-                          className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5 text-xs"
+                        <button
+                          type="button"
+                          onClick={() => setAssetsOpen(false)}
+                          aria-label="Close session assets"
+                          className="h-5 w-5 cursor-pointer rounded-full inline-flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         >
-                          <span className="truncate font-medium">{fname}</span>
-                          <span className="text-[10px] text-muted-foreground">File</span>
+                          <CloseIcon size={14} />
+                        </button>
+                      </div>
+                      <div className="shrink-0 h-px mx-3 w-auto bg-[hsl(var(--chat-input-border))]" />
+                      <div className="p-0 max-h-56 overflow-auto">
+                        <div className="p-3 pt-2 space-y-3">
+                          {roiGeometries && roiGeometries.length > 0 && (
+                            <div className="mt-2 border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
+                              <h3 className="text-sm font-medium text-foreground/80 mb-2">
+                                Region Layers
+                              </h3>
+                              <div className="space-y-2">
+                                {roiGeometries.map((g: any, idx: number) => (
+                                  <button
+                                    key={g.id ?? idx}
+                                    type="button"
+                                    onClick={() => {
+                                      setAssetsOpen(false);
+                                      if (!isArtifactsSidebarOpen) {
+                                        toggleArtifactsSidebar();
+                                      }
+                                      onOpenLayerMap?.();
+                                    }}
+                                    title={`${g.name || `Region of Interest ${idx + 1}`} · Click to open map`}
+                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md p-2 text-left transition-colors hover:bg-foreground/5"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+                                        <span className="text-sm text-foreground font-medium break-words min-w-0">
+                                          {g.name || `Region of Interest ${idx + 1}`}
+                                        </span>
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-xs text-muted-foreground px-2 py-1 bg-muted-foreground/10 border border-[hsl(var(--chat-input-border))] rounded whitespace-nowrap shrink-0">
+                                            Vector · Polygon
+                                          </span>
+                                          <span className="text-xs text-muted-foreground px-2 py-1 bg-muted-foreground/10 border border-[hsl(var(--chat-input-border))] rounded whitespace-nowrap shrink-0">
+                                            {g.source || "generated"}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {uploadedFiles.length > 0 && (
+                            <div className="border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
+                              <h3 className="text-sm font-medium text-foreground/80 mb-2">
+                                Uploaded Files
+                              </h3>
+                              <div className="space-y-1.5">
+                                {uploadedFiles.map((fname, idx) => (
+                                  <div
+                                    key={`${fname}-${idx}`}
+                                    className="flex items-center justify-between rounded-md p-2 text-sm hover:bg-foreground/5"
+                                  >
+                                    <span className="truncate font-medium text-foreground">
+                                      {fname}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground px-2 py-0.5 bg-muted-foreground/10 border border-[hsl(var(--chat-input-border))] rounded shrink-0">
+                                      File
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      ))}
+                      </div>
                     </div>
                   </PopoverContent>
                 </Popover>
               </div>
 
-              {/* Send Button */}
+              {/* Send or Stop Button */}
               <div className="ml-auto">
-                <button
-                  id="tour-chat-send-button"
-                  type="button"
-                  disabled={!canSend}
-                  onClick={() => {
-                    if (canSend) onSubmit(value.trim());
-                  }}
-                  aria-label="Send message"
-                  className="z-[1000] cursor-pointer disabled:cursor-default"
-                >
-                  <div
-                    className={`h-8 w-8 rounded-full flex items-center justify-center transition-all ${
-                      canSend
-                        ? "bg-foreground text-background hover:opacity-85"
-                        : "bg-foreground/15 text-muted-foreground"
-                    }`}
+                {isLoading ? (
+                  <button
+                    id="tour-chat-stop-button"
+                    type="button"
+                    onClick={() => onStop?.()}
+                    aria-label="Stop generating"
+                    title="Stop generating"
+                    className="z-[1000] cursor-pointer"
                   >
-                    <ChevronUpIcon size={18} strokeWidth={2.5} />
-                  </div>
-                </button>
+                    <div className="h-8 w-8 rounded-full flex items-center justify-center transition-all bg-foreground text-background hover:opacity-85">
+                      <span className="block h-2.5 w-2.5 rounded-[2px] bg-current" />
+                    </div>
+                  </button>
+                ) : (
+                  <button
+                    id="tour-chat-send-button"
+                    type="button"
+                    disabled={!canSend}
+                    onClick={() => {
+                      if (canSend) onSubmit(value.trim());
+                    }}
+                    aria-label="Send message"
+                    className="z-[1000] cursor-pointer disabled:cursor-default"
+                  >
+                    <div
+                      className={`h-8 w-8 rounded-full flex items-center justify-center transition-all ${
+                        canSend
+                          ? "bg-foreground text-background hover:opacity-85"
+                          : "bg-foreground/15 text-muted-foreground"
+                      }`}
+                    >
+                      <ChevronUpIcon size={18} strokeWidth={2.5} />
+                    </div>
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Lower Footer Bar (Project Picker + Chat Settings + Integrations) */}
+        {/* Lower Footer Bar (Project Picker hidden in active chat; Chat Settings + Integrations) */}
         <div className="relative z-10 shrink-0">
           <div className="cq-container flex items-center gap-1 px-3 text-xs text-foreground/75 py-1">
-            {/* Project Picker */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Project"
-                  className="cursor-pointer flex max-w-52 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
+            {/* Project Picker (only in new chat welcome state) */}
+            {!compactFooter && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Project"
+                    className="cursor-pointer flex max-w-52 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                  >
+                    <FolderIcon size={14} strokeWidth={1} className="shrink-0" />
+                    <span className="cq-340-inline truncate">
+                      {activeProject?.name ?? "Personal Workspace"}
+                    </span>
+                    <ChevronDownIcon
+                      size={12}
+                      strokeWidth={1}
+                      className="shrink-0 opacity-70"
+                    />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="bottom"
+                  align="start"
+                  className="z-[13000] w-72 p-1"
                 >
-                  <FolderIcon size={14} strokeWidth={1} className="shrink-0" />
-                  <span className="cq-340-inline truncate">
-                    {activeProject?.name ?? "Personal Workspace"}
-                  </span>
-                  <ChevronDownIcon
-                    size={12}
-                    strokeWidth={1}
-                    className="shrink-0 opacity-70"
-                  />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="bottom"
-                align="start"
-                className="z-[13000] w-72 p-1"
-              >
-                {projects.map((p) => {
-                  const selected = p.id === activeProject?.id;
-                  return (
-                    <DropdownMenuItem
-                      key={p.id}
-                      onClick={() => setActiveProjectId(p.id)}
-                      className="flex items-start gap-2 px-2.5 py-1.5 cursor-pointer"
-                    >
-                      <FolderIcon
-                        size={14}
-                        strokeWidth={1}
-                        className="shrink-0 mt-0.5 text-foreground"
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate leading-tight text-sm">
-                          {p.name}
-                        </span>
-                        <span className="truncate text-[11px] leading-tight text-muted-foreground">
-                          {p.description}
-                        </span>
-                      </div>
-                      {selected && (
-                        <CheckIcon
+                  {projects.map((p) => {
+                    const selected = p.id === activeProject?.id;
+                    return (
+                      <DropdownMenuItem
+                        key={p.id}
+                        onClick={() => setActiveProjectId(p.id)}
+                        className="flex items-start gap-2 px-2.5 py-1.5 cursor-pointer"
+                      >
+                        <FolderIcon
                           size={14}
-                          strokeWidth={2}
-                          className="mt-0.5 shrink-0 text-foreground"
+                          strokeWidth={1}
+                          className="shrink-0 mt-0.5 text-foreground"
                         />
-                      )}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate leading-tight text-sm">
+                            {p.name}
+                          </span>
+                          <span className="truncate text-[11px] leading-tight text-muted-foreground">
+                            {p.description}
+                          </span>
+                        </div>
+                        {selected && (
+                          <CheckIcon
+                            size={14}
+                            strokeWidth={2}
+                            className="mt-0.5 shrink-0 text-foreground"
+                          />
+                        )}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
             {/* Chat Settings Dropdown */}
             <DropdownMenu>

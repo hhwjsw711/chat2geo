@@ -36,6 +36,8 @@ interface WorkspaceState {
   updateProject: (id: string, patch: Partial<Pick<WorkspaceProject, "name" | "description">>) => void;
   addProject: (name: string, description: string) => WorkspaceProject;
   deleteProject: (id: string) => void;
+  upsertProjectChat: (projectId: string, chat: { id: string; title: string; updatedAt?: string }) => void;
+  removeProjectChat: (chatId: string) => void;
 
   agentMode: "core" | "super";
   setAgentMode: (mode: "core" | "super") => void;
@@ -58,8 +60,8 @@ interface WorkspaceState {
   editingProjectId: string | null;
   setEditingProjectId: (id: string | null) => void;
 
-  insightsTab: "map" | "3d";
-  setInsightsTab: (tab: "map" | "3d") => void;
+  insightsTab: "map" | "3d" | "report";
+  setInsightsTab: (tab: "map" | "3d" | "report") => void;
   isStudioLayout: boolean;
   setIsStudioLayout: (enabled: boolean) => void;
   basemapOption: BasemapOption;
@@ -118,6 +120,36 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
           state.activeProjectId === id ? remaining[0]?.id ?? DEFAULT_PROJECTS[0].id : state.activeProjectId,
       };
     }),
+  upsertProjectChat: (projectId, chat) =>
+    set((state) => {
+      const targetId = state.projects.some((p) => p.id === projectId)
+        ? projectId
+        : state.projects[0]?.id;
+      return {
+        projects: state.projects.map((p) => {
+          if (p.id !== targetId) return p;
+          const exists = p.chats.some((c) => c.id === chat.id);
+          const entry = {
+            id: chat.id,
+            title: chat.title,
+            updatedAt: chat.updatedAt ?? new Date().toISOString(),
+          };
+          return {
+            ...p,
+            chats: exists
+              ? p.chats.map((c) => (c.id === chat.id ? entry : c))
+              : [entry, ...p.chats],
+          };
+        }),
+      };
+    }),
+  removeProjectChat: (chatId) =>
+    set((state) => ({
+      projects: state.projects.map((p) => ({
+        ...p,
+        chats: p.chats.filter((c) => c.id !== chatId),
+      })),
+    })),
 
   agentMode: "core",
   setAgentMode: (mode) => set({ agentMode: mode }),
