@@ -4,6 +4,9 @@ export interface WorkspaceProject {
   id: string;
   name: string;
   description: string;
+  visibility?: "private" | "shared";
+  createdAt?: string;
+  updatedAt?: string;
   isSystemDefault?: boolean;
   chats: Array<{
     id: string;
@@ -70,6 +73,9 @@ const DEFAULT_PROJECTS: WorkspaceProject[] = [
     id: "56302d00-5ebb-425b-a602-954d052f7573",
     name: "Personal Workspace",
     description: "System-generated personal workspace created on first use.",
+    visibility: "private",
+    createdAt: "2026-12-03T10:39:00",
+    updatedAt: "2026-12-03T10:39:00",
     isSystemDefault: true,
     chats: [],
   },
