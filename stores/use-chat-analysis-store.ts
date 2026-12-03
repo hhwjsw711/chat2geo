@@ -120,6 +120,8 @@ export interface AnalysisMapLayer {
   zoom: number;
   bounds: [[number, number], [number, number]];
   legend: LayerLegendEntry[];
+  geojson?: GeoJSON.FeatureCollection;
+  tileUrl?: string;
 }
 
 export interface ChatAnalysisSession {
@@ -443,6 +445,8 @@ interface ChatAnalysisStoreState {
   setActiveStreamingChatId: (chatId: string | null) => void;
   setSessionTitle: (chatId: string, title: string) => void;
   setSessionRoi: (chatId: string, roiName: string, roiPolygon: GeoJSON.Polygon) => void;
+  replaceSession: (session: ChatAnalysisSession) => void;
+  removeSession: (chatId: string) => void;
 }
 
 const initialCentralPark = createCentralParkHarvestedSession();
@@ -646,5 +650,18 @@ export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) =>
           [chatId]: { ...session, roiName, roiPolygon },
         },
       };
+    }),
+  replaceSession: (session) =>
+    set((state) => ({
+      sessions: {
+        ...state.sessions,
+        [session.id]: session,
+      },
+    })),
+  removeSession: (chatId) =>
+    set((state) => {
+      const next = { ...state.sessions };
+      delete next[chatId];
+      return { sessions: next };
     }),
 }));

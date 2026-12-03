@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import {
@@ -138,6 +138,62 @@ export default function SettingsModal() {
 
   const [memoryResetStatus, setMemoryResetStatus] = useState("");
   const [mfaNotice, setMfaNotice] = useState(false);
+  const [savedMemories, setSavedMemories] = useState<
+    Array<{ id: string; content: string; category: string; createdAt: string }>
+  >([]);
+  const [showMemoriesDrawer, setShowMemoriesDrawer] = useState(false);
+  const [newMemoryText, setNewMemoryText] = useState("");
+  const [savingMemory, setSavingMemory] = useState(false);
+
+  useEffect(() => {
+    if (!isSettingsOpen || settingsTab !== "memory") return;
+    fetch("/api/v1/memories")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.memories)) {
+          setSavedMemories(data.memories);
+        }
+      })
+      .catch(() => {});
+  }, [isSettingsOpen, settingsTab]);
+
+  const handleAddMemory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMemoryText.trim() || savingMemory) return;
+    setSavingMemory(true);
+    try {
+      const res = await fetch("/api/v1/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: newMemoryText.trim(), category: "preference" }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.memory) {
+          setSavedMemories((prev) => [data.memory, ...prev]);
+          setNewMemoryText("");
+          setMemoryResetStatus("");
+        }
+      }
+    } finally {
+      setSavingMemory(false);
+    }
+  };
+
+  const handleDeleteMemory = async (memoryId: string) => {
+    const res = await fetch(`/api/v1/memories/${encodeURIComponent(memoryId)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setSavedMemories((prev) => prev.filter((m) => m.id !== memoryId));
+    }
+  };
+
+  const handleResetAllMemories = async () => {
+    await fetch("/api/v1/memories", { method: "DELETE" });
+    setSavedMemories([]);
+    setMemoryResetStatus("Saved memory has been cleared.");
+  };
 
   const startFormatted = formatLicenseDate(licenseStartDate, "Dec 3, 2026");
   const endFormatted = formatLicenseDate(licenseEndDate, "Dec 17, 2026");
@@ -543,21 +599,73 @@ export default function SettingsModal() {
                               Saved memory
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                              No saved memories
+                              {savedMemories.length === 0
+                                ? "No saved memories"
+                                : `${savedMemories.length} saved ${
+                                    savedMemories.length === 1 ? "memory" : "memories"
+                                  }`}
                             </p>
                           </div>
                         </div>
                         <button
                           type="button"
+                          onClick={() => setShowMemoriesDrawer((v) => !v)}
                           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-9 px-3 shrink-0"
                         >
-                          View saved memory
+                          {showMemoriesDrawer ? "Hide saved memory" : "View saved memory"}
                         </button>
                       </div>
                       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                         The count includes memory saved through API keys and integrations.
                         The list shows what was saved in the app.
                       </p>
+
+                      {showMemoriesDrawer && (
+                        <div className="mt-4 space-y-3 border-t border-[hsl(var(--sidebar-border))] pt-4">
+                          <form onSubmit={handleAddMemory} className="flex gap-2">
+                            <input
+                              type="text"
+                              value={newMemoryText}
+                              onChange={(e) => setNewMemoryText(e.target.value)}
+                              placeholder="Add a persistent preference (e.g., Always report area in hectares)..."
+                              className="h-9 flex-1 rounded-md border border-input bg-input-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            />
+                            <button
+                              type="submit"
+                              disabled={!newMemoryText.trim() || savingMemory}
+                              className="inline-flex h-9 items-center justify-center rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity disabled:opacity-50"
+                            >
+                              {savingMemory ? "Saving..." : "Add"}
+                            </button>
+                          </form>
+                          {savedMemories.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                              No memories stored yet. Add one above or turn on saved memory.
+                            </p>
+                          ) : (
+                            <ul className="space-y-2 max-h-44 overflow-y-auto">
+                              {savedMemories.map((mem) => (
+                                <li
+                                  key={mem.id}
+                                  className="flex items-start justify-between gap-2 rounded-md border border-border/70 bg-background/60 px-3 py-2 text-xs"
+                                >
+                                  <span className="text-foreground leading-relaxed">
+                                    {mem.content}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMemory(mem.id)}
+                                    aria-label="Delete memory"
+                                    className="shrink-0 text-muted-foreground hover:text-destructive"
+                                  >
+                                    <TrashIcon size={14} strokeWidth={1.5} />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-6">
@@ -578,7 +686,7 @@ export default function SettingsModal() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setMemoryResetStatus("Saved memory has been cleared.")}
+                          onClick={handleResetAllMemories}
                           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border h-9 px-3 shrink-0 border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 hover:text-destructive"
                         >
                           Reset memory

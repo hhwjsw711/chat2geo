@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDateIcon } from "@/components/icons/georetina-icons";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useUserStore } from "@/stores/use-user-profile-store";
+import type { BackendUsageSummary } from "@/lib/backend/types";
 
 function formatShortMonthDay(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -33,10 +34,67 @@ function formatFullDate(iso: string): string {
   }
 }
 
+function calcPct(used: number, limit: number): number {
+  if (limit <= 0) return 0;
+  return Math.min(100, Math.round((used / limit) * 100));
+}
+
 export default function UsagePage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
-  const licenseStart = useUserStore((s) => s.licenseStartDate) || "2026-12-03";
-  const licenseEnd = useUserStore((s) => s.licenseEndDate) || "2026-12-17";
+  const storeLicenseStart = useUserStore((s) => s.licenseStartDate) || "2026-12-03";
+  const storeLicenseEnd = useUserStore((s) => s.licenseEndDate) || "2026-12-17";
+
+  const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/v1/usage");
+        if (!res.ok) return;
+        const data = (await res.json()) as { usage?: BackendUsageSummary };
+        if (active && data.usage) {
+          setUsage(data.usage);
+        }
+      } catch {
+        // Keep defaults on network error
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const plan = usage?.plan ?? "Pro";
+  const isTrialView = plan.toLowerCase() === "essentials";
+  const licenseStart = usage?.licenseStart ?? storeLicenseStart;
+  const licenseEnd = usage?.licenseEnd ?? storeLicenseEnd;
+
+  const analysisUsed = usage?.analysisCreditsUsed ?? 0;
+  const analysisLimit = usage?.analysisCreditsLimit ?? 200;
+  const analysisPct = calcPct(analysisUsed, analysisLimit);
+
+  const messagesUsed = usage?.messagesUsed ?? 0;
+  const messagesLimit = usage?.messagesLimit ?? 500;
+  const messagesPct = calcPct(messagesUsed, messagesLimit);
+
+  const exportUsed = usage?.exportCreditsUsed ?? 0;
+  const exportLimit = usage?.exportCreditsLimit ?? 100;
+  const exportPct = calcPct(exportUsed, exportLimit);
+  const exportAvailable = exportLimit > 0;
+
+  const kbUsed = usage?.knowledgeBaseDocsCount ?? 0;
+  const kbLimit = usage?.knowledgeBaseDocsLimit ?? 50;
+  const kbPct = calcPct(kbUsed, kbLimit);
+  const kbAvailable = kbLimit > 0;
+
+  const apiRequests = usage?.apiRequestsCount ?? 0;
+  const apiKeysCount = usage?.apiKeysCount ?? 0;
+  const maxAreaSqKm = usage?.maxAreaSqKm ?? 5000;
+  const storageMode = usage?.storageMode ?? "local";
 
   return (
     <main className="min-w-0 grow">
@@ -50,9 +108,19 @@ export default function UsagePage() {
         }}
       >
         <div className="container mx-auto flex min-h-full max-w-6xl flex-col px-6 pt-10 pb-12">
-          <h1 className="text-2xl text-foreground font-bold mb-2">
-            Usage &amp; Plan Details
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h1 className="text-2xl text-foreground font-bold">
+              Usage &amp; Plan Details
+            </h1>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              {isLoading
+                ? "Syncing telemetry..."
+                : storageMode === "supabase"
+                ? "Live Backend · Supabase"
+                : "Live Backend · Self-Hosted Local"}
+            </span>
+          </div>
           <p className="text-muted-foreground text-sm mb-4">
             Monitor your usage and plan limits across all features
           </p>
@@ -83,11 +151,11 @@ export default function UsagePage() {
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                   <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))]">
                     <span className="text-xs font-semibold tracking-wide text-foreground capitalize">
-                      essentials Plan
+                      {plan} Plan
                     </span>
                   </div>
                   <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-300">
-                    Trial
+                    {isTrialView ? "Trial" : "Active"}
                   </div>
                 </div>
               </div>
@@ -95,7 +163,7 @@ export default function UsagePage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 divide-y md:divide-y-0 md:divide-x divide-[hsl(var(--sidebar-border))]">
                 <div className="md:pr-6 pb-4 md:pb-0">
                   <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold mb-2">
-                    Trial Period
+                    {isTrialView ? "Trial Period" : "Billing Period"}
                   </div>
                   <div className="text-lg font-semibold text-foreground mb-2">
                     15 days remaining
@@ -103,7 +171,7 @@ export default function UsagePage() {
                   <div className="w-full bg-foreground/10 rounded-full h-2">
                     <div
                       className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                      style={{ width: "1%" }}
+                      style={{ width: "6%" }}
                     />
                   </div>
                   <div className="flex justify-between text-xs text-muted-foreground mt-2">
@@ -181,21 +249,21 @@ export default function UsagePage() {
                       Analysis credits
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-                      0%
+                      {analysisPct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    0 of 10 credits
+                    {analysisUsed} of {analysisLimit} credits
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
                         className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: "0%" }}
+                        style={{ width: `${analysisPct}%` }}
                       />
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                      <span>10 remaining</span>
+                      <span>{Math.max(0, analysisLimit - analysisUsed)} remaining</span>
                     </div>
                     <Link
                       href="/billing/renew"
@@ -213,47 +281,65 @@ export default function UsagePage() {
                       Messages
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-                      0%
+                      {messagesPct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    0 of 10
+                    {messagesUsed} of {messagesLimit}
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
                         className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: "0%" }}
+                        style={{ width: `${messagesPct}%` }}
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      10 remaining
+                      {Math.max(0, messagesLimit - messagesUsed)} remaining
                     </div>
                   </div>
                 </div>
 
-                {/* 3. Export credits (Not Available) */}
-                <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4 opacity-60">
+                {/* 3. Export credits */}
+                <div
+                  className={`flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4 ${
+                    exportAvailable ? "" : "opacity-60"
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="min-w-0 truncate text-sm font-medium text-muted-foreground">
+                    <h3
+                      className={`min-w-0 truncate text-sm font-medium ${
+                        exportAvailable ? "text-foreground" : "text-muted-foreground"
+                      }`}
+                    >
                       Export credits
                     </h3>
-                    <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
-                      Not Available
-                    </div>
+                    {exportAvailable ? (
+                      <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+                        {exportPct}%
+                      </span>
+                    ) : (
+                      <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
+                        Not Available
+                      </div>
+                    )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    0 credits of 0 credits
+                    {exportUsed} credits of {exportLimit} credits
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-muted-foreground/40 rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: "0%" }}
+                        className={`${
+                          exportAvailable ? "bg-foreground" : "bg-muted-foreground/40"
+                        } rounded-full h-full transition-all duration-300 ease-in-out`}
+                        style={{ width: `${exportPct}%` }}
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      Not available on your plan
+                      {exportAvailable
+                        ? `${Math.max(0, exportLimit - exportUsed)} remaining`
+                        : "Not available on your plan"}
                     </div>
                   </div>
                 </div>
@@ -265,73 +351,99 @@ export default function UsagePage() {
                       Cloud storage
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-                      0%
+                      {kbUsed > 0 ? Math.max(1, Math.min(100, kbUsed * 2)) : 0}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    0 GB of 0.25 GB
+                    {(kbUsed * 0.01).toFixed(2)} GB of {isTrialView ? "0.25" : "5.00"} GB
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
                         className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: "0%" }}
+                        style={{
+                          width: `${kbUsed > 0 ? Math.max(2, Math.min(100, kbUsed * 2)) : 0}%`,
+                        }}
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      0.25 GB remaining
+                      {Math.max(0, (isTrialView ? 0.25 : 5) - kbUsed * 0.01).toFixed(2)} GB remaining
                     </div>
                   </div>
                 </div>
 
-                {/* 5. Knowledge-base documents (Not Available) */}
-                <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4 opacity-60">
+                {/* 5. Knowledge-base documents */}
+                <div
+                  className={`flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4 ${
+                    kbAvailable ? "" : "opacity-60"
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="min-w-0 truncate text-sm font-medium text-muted-foreground">
+                    <h3
+                      className={`min-w-0 truncate text-sm font-medium ${
+                        kbAvailable ? "text-foreground" : "text-muted-foreground"
+                      }`}
+                    >
                       Knowledge-base documents
                     </h3>
-                    <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
-                      Not Available
-                    </div>
+                    {kbAvailable ? (
+                      <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+                        {kbPct}%
+                      </span>
+                    ) : (
+                      <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
+                        Not Available
+                      </div>
+                    )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    0 of 0
+                    {kbUsed} of {kbLimit}
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-muted-foreground/40 rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: "0%" }}
+                        className={`${
+                          kbAvailable ? "bg-foreground" : "bg-muted-foreground/40"
+                        } rounded-full h-full transition-all duration-300 ease-in-out`}
+                        style={{ width: `${kbPct}%` }}
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      Not available on your plan
+                      {kbAvailable
+                        ? `${Math.max(0, kbLimit - kbUsed)} remaining`
+                        : "Not available on your plan"}
                     </div>
                   </div>
                 </div>
 
-                {/* 6. Chat shares (Not Available) */}
-                <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4 opacity-60">
+                {/* 6. API Requests & Active Keys */}
+                <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="min-w-0 truncate text-sm font-medium text-muted-foreground">
-                      Chat shares
+                    <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
+                      API &amp; MCP requests
                     </h3>
-                    <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
-                      Not Available
-                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+                      {apiRequests}
+                    </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    0 of 0
+                    {apiKeysCount} active API {apiKeysCount === 1 ? "key" : "keys"}
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-muted-foreground/40 rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: "0%" }}
+                        className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
+                        style={{ width: `${Math.min(100, apiRequests)}%` }}
                       />
                     </div>
-                    <div className="mt-2 text-[11px] text-muted-foreground">
-                      Not available on your plan
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span>REST v1 &amp; MCP Connector</span>
+                      <Link
+                        href="/api-keys"
+                        className="text-foreground underline-offset-2 hover:underline"
+                      >
+                        Manage keys
+                      </Link>
                     </div>
                   </div>
                 </div>
@@ -355,12 +467,20 @@ export default function UsagePage() {
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
-                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] last:border-0">
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
                   <span className="text-sm text-muted-foreground">
                     Max analysis area
                   </span>
                   <span className="text-sm font-semibold text-foreground tabular-nums">
-                    20 km²
+                    {maxAreaSqKm.toLocaleString()} km²
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                  <span className="text-sm text-muted-foreground">
+                    Storage backend
+                  </span>
+                  <span className="text-sm font-semibold text-foreground capitalize">
+                    {storageMode === "supabase" ? "Supabase PostgreSQL" : "Local JSON Store"}
                   </span>
                 </div>
               </div>
@@ -373,3 +493,4 @@ export default function UsagePage() {
     </main>
   );
 }
+

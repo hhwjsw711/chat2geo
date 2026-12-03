@@ -1,0 +1,334 @@
+export interface GeocodedPlace {
+  name: string;
+  displayName: string;
+  lat: number;
+  lng: number;
+  bounds: [[number, number], [number, number]]; // [[west, south], [east, north]]
+  polygon: GeoJSON.Polygon;
+  source: "tianditu" | "nominatim" | "curated";
+}
+
+function squarePolygonFromCenter(
+  lng: number,
+  lat: number,
+  halfDegLng = 0.035,
+  halfDegLat = 0.025
+): { bounds: [[number, number], [number, number]]; polygon: GeoJSON.Polygon } {
+  const west = Number((lng - halfDegLng).toFixed(5));
+  const east = Number((lng + halfDegLng).toFixed(5));
+  const south = Number((lat - halfDegLat).toFixed(5));
+  const north = Number((lat + halfDegLat).toFixed(5));
+  return {
+    bounds: [
+      [west, south],
+      [east, north],
+    ],
+    polygon: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [west, south],
+          [east, south],
+          [east, north],
+          [west, north],
+          [west, south],
+        ],
+      ],
+    },
+  };
+}
+
+function clampBoundingBox(
+  west: number,
+  south: number,
+  east: number,
+  north: number,
+  maxSpanDeg = 0.35
+): { bounds: [[number, number], [number, number]]; polygon: GeoJSON.Polygon } {
+  const centerLng = (west + east) / 2;
+  const centerLat = (south + north) / 2;
+  let w = west;
+  let e = east;
+  let s = south;
+  let n = north;
+
+  if (e - w > maxSpanDeg) {
+    w = centerLng - maxSpanDeg / 2;
+    e = centerLng + maxSpanDeg / 2;
+  }
+  if (n - s > maxSpanDeg) {
+    s = centerLat - maxSpanDeg / 2;
+    n = centerLat + maxSpanDeg / 2;
+  }
+  if (e - w < 0.015) {
+    w = centerLng - 0.015;
+    e = centerLng + 0.015;
+  }
+  if (n - s < 0.012) {
+    s = centerLat - 0.012;
+    n = centerLat + 0.012;
+  }
+
+  return {
+    bounds: [
+      [Number(w.toFixed(5)), Number(s.toFixed(5))],
+      [Number(e.toFixed(5)), Number(n.toFixed(5))],
+    ],
+    polygon: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [Number(w.toFixed(5)), Number(s.toFixed(5))],
+          [Number(e.toFixed(5)), Number(s.toFixed(5))],
+          [Number(e.toFixed(5)), Number(n.toFixed(5))],
+          [Number(w.toFixed(5)), Number(n.toFixed(5))],
+          [Number(w.toFixed(5)), Number(s.toFixed(5))],
+        ],
+      ],
+    },
+  };
+}
+
+const CURATED_PLACES: Array<{
+  aliases: string[];
+  name: string;
+  displayName: string;
+  lat: number;
+  lng: number;
+  bounds?: [[number, number], [number, number]];
+}> = [
+  {
+    aliases: ["central park", "new york", "manhattan", "nyc"],
+    name: "Central Park, New York",
+    displayName: "Central Park, Manhattan, New York, NY, USA",
+    lat: 40.7825,
+    lng: -73.966,
+    bounds: [
+      [-73.9895, 40.7615],
+      [-73.9425, 40.8035],
+    ],
+  },
+  {
+    aliases: ["querencia", "querência", "mato grosso", "brazil"],
+    name: "Querência, Mato Grosso, Brazil",
+    displayName: "Querência, Mato Grosso, Brazil",
+    lat: -12.61,
+    lng: -52.19,
+  },
+  {
+    aliases: ["ottawa", "canada"],
+    name: "Ottawa, Ontario, Canada",
+    displayName: "Ottawa, Ontario, Canada",
+    lat: 45.4215,
+    lng: -75.6972,
+  },
+  {
+    aliases: ["tokyo", "东京"],
+    name: "Tokyo, Japan",
+    displayName: "Tokyo, Japan",
+    lat: 35.6762,
+    lng: 139.6503,
+  },
+  {
+    aliases: ["beijing", "北京"],
+    name: "Beijing, China",
+    displayName: "Beijing, China",
+    lat: 39.9042,
+    lng: 116.4074,
+  },
+  {
+    aliases: ["shanghai", "上海"],
+    name: "Shanghai, China",
+    displayName: "Shanghai, China",
+    lat: 31.2304,
+    lng: 121.4737,
+  },
+  {
+    aliases: ["shenzhen", "深圳"],
+    name: "Shenzhen, China",
+    displayName: "Shenzhen, Guangdong, China",
+    lat: 22.5431,
+    lng: 114.0579,
+  },
+  {
+    aliases: ["london", "伦敦"],
+    name: "London, United Kingdom",
+    displayName: "Greater London, United Kingdom",
+    lat: 51.5074,
+    lng: -0.1278,
+  },
+  {
+    aliases: ["paris", "巴黎"],
+    name: "Paris, France",
+    displayName: "Paris, Île-de-France, France",
+    lat: 48.8566,
+    lng: 2.3522,
+  },
+  {
+    aliases: ["san francisco", "旧金山"],
+    name: "San Francisco, CA, USA",
+    displayName: "San Francisco, California, USA",
+    lat: 37.7749,
+    lng: -122.4194,
+  },
+  {
+    aliases: ["singapore", "新加坡"],
+    name: "Singapore",
+    displayName: "Singapore",
+    lat: 1.3521,
+    lng: 103.8198,
+  },
+  {
+    aliases: ["sydney", "悉尼"],
+    name: "Sydney, Australia",
+    displayName: "Sydney, New South Wales, Australia",
+    lat: -33.8688,
+    lng: 151.2093,
+  },
+];
+
+export async function geocodeLocation(
+  query: string,
+  options?: { origin?: string; limit?: number }
+): Promise<GeocodedPlace[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const limit = Math.min(Math.max(options?.limit ?? 5, 1), 8);
+
+  // 1. Tianditu Geocoder when TIANDITU_KEY is configured
+  const tiandituKey = process.env.TIANDITU_KEY;
+  if (tiandituKey) {
+    try {
+      const ds = JSON.stringify({ keyWord: trimmed });
+      const url = `https://api.tianditu.gov.cn/geocoder?ds=${encodeURIComponent(
+        ds
+      )}&tk=${tiandituKey}`;
+      const deploymentOrigin =
+        options?.origin ||
+        (process.env.VERCEL_URL
+          ? `https://${process.env.VERCEL_URL}`
+          : process.env.BASE_URL || "http://localhost:3000");
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Origin: deploymentOrigin,
+          Referer: `${deploymentOrigin}/`,
+          "User-Agent": "chat2geo/2.0 (GeoRetina-compatible geospatial platform)",
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const raw = await res.text();
+        const data = JSON.parse(raw) as {
+          status?: string;
+          location?: { lon?: string; lat?: string; address?: string; keyWord?: string };
+        };
+        const ok = data.status === "0" || data.status === "200";
+        const lon = parseFloat(data.location?.lon || "");
+        const lat = parseFloat(data.location?.lat || "");
+        if (ok && Number.isFinite(lon) && Number.isFinite(lat)) {
+          const box = squarePolygonFromCenter(lon, lat);
+          return [
+            {
+              name: data.location?.keyWord || trimmed,
+              displayName: data.location?.address || data.location?.keyWord || trimmed,
+              lat,
+              lng: lon,
+              bounds: box.bounds,
+              polygon: box.polygon,
+              source: "tianditu",
+            },
+          ];
+        }
+      }
+    } catch {
+      // Fall through to OpenStreetMap Nominatim
+    }
+  }
+
+  // 2. Live OpenStreetMap Nominatim (free, zero API key, global)
+  try {
+    const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${limit}&q=${encodeURIComponent(
+      trimmed
+    )}`;
+    const res = await fetch(nominatimUrl, {
+      headers: {
+        "User-Agent": "chat2geo-georetina-clone/2.0 (https://github.com/hhwjsw711/chat2geo)",
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(6500),
+    });
+
+    if (res.ok) {
+      const items = (await res.json()) as Array<{
+        display_name?: string;
+        name?: string;
+        lat?: string;
+        lon?: string;
+        boundingbox?: [string, string, string, string]; // [south, north, west, east]
+      }>;
+      if (Array.isArray(items) && items.length > 0) {
+        return items
+          .map((item) => {
+            const lat = parseFloat(item.lat || "");
+            const lng = parseFloat(item.lon || "");
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+            let box = squarePolygonFromCenter(lng, lat);
+            if (Array.isArray(item.boundingbox) && item.boundingbox.length === 4) {
+              const south = parseFloat(item.boundingbox[0]);
+              const north = parseFloat(item.boundingbox[1]);
+              const west = parseFloat(item.boundingbox[2]);
+              const east = parseFloat(item.boundingbox[3]);
+              if (
+                Number.isFinite(south) &&
+                Number.isFinite(north) &&
+                Number.isFinite(west) &&
+                Number.isFinite(east)
+              ) {
+                box = clampBoundingBox(west, south, east, north);
+              }
+            }
+            return {
+              name: item.name || item.display_name?.split(",")[0] || trimmed,
+              displayName: item.display_name || trimmed,
+              lat,
+              lng,
+              bounds: box.bounds,
+              polygon: box.polygon,
+              source: "nominatim" as const,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null);
+      }
+    }
+  } catch {
+    // Fall through to curated offline fallback
+  }
+
+  // 3. Curated offline fallback
+  const lower = trimmed.toLowerCase();
+  const matched = CURATED_PLACES.filter(
+    (p) =>
+      p.aliases.some((a) => lower.includes(a) || a.includes(lower)) ||
+      p.displayName.toLowerCase().includes(lower)
+  );
+  if (matched.length > 0) {
+    return matched.slice(0, limit).map((p) => {
+      const box = p.bounds
+        ? clampBoundingBox(p.bounds[0][0], p.bounds[0][1], p.bounds[1][0], p.bounds[1][1])
+        : squarePolygonFromCenter(p.lng, p.lat);
+      return {
+        name: p.name,
+        displayName: p.displayName,
+        lat: p.lat,
+        lng: p.lng,
+        bounds: box.bounds,
+        polygon: box.polygon,
+        source: "curated" as const,
+      };
+    });
+  }
+
+  return [];
+}

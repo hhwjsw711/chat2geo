@@ -1,0 +1,180 @@
+-- ============================================================
+-- chat2geo · GeoRetina 2.0 Additive Schema Migration (002)
+-- Safe to run on top of existing db-schema/schema.sql
+-- ============================================================
+
+-- 1. Projects (Workspace folders organizing chats)
+CREATE TABLE IF NOT EXISTS "public"."projects" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "name" character varying(255) NOT NULL,
+    "description" "text" DEFAULT ''::text NOT NULL,
+    "visibility" character varying(32) DEFAULT 'private'::character varying NOT NULL,
+    "is_system_default" boolean DEFAULT false NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "projects_user_id_idx" ON "public"."projects" ("user_id");
+
+-- 2. Extend chats & messages for GeoRetina 2.0
+ALTER TABLE "public"."chats"
+    ADD COLUMN IF NOT EXISTS "project_id" "uuid" REFERENCES "public"."projects"("id") ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone DEFAULT "now"(),
+    ADD COLUMN IF NOT EXISTS "metadata" "jsonb" DEFAULT '{}'::jsonb;
+
+ALTER TABLE "public"."messages"
+    ADD COLUMN IF NOT EXISTS "structured_payload" "jsonb";
+
+-- 3. Persistent Agent Memories
+CREATE TABLE IF NOT EXISTS "public"."memories" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "content" "text" NOT NULL,
+    "category" character varying(64) DEFAULT 'general'::character varying NOT NULL,
+    "source_chat_id" "uuid" REFERENCES "public"."chats"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "memories_user_id_idx" ON "public"."memories" ("user_id");
+
+-- 4. Saved ROI Geometries
+CREATE TABLE IF NOT EXISTS "public"."roi_geometries" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "chat_id" "uuid" REFERENCES "public"."chats"("id") ON DELETE SET NULL,
+    "name" character varying(255) NOT NULL,
+    "geometry" "jsonb" NOT NULL,
+    "area_sq_km" double precision,
+    "source" character varying(64) DEFAULT 'drawn'::character varying NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "roi_geometries_user_id_idx" ON "public"."roi_geometries" ("user_id");
+
+-- 5. Geospatial Analysis Jobs & Outputs
+CREATE TABLE IF NOT EXISTS "public"."analysis_jobs" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "chat_id" "uuid" REFERENCES "public"."chats"("id") ON DELETE SET NULL,
+    "analysis_type" character varying(128) NOT NULL,
+    "title" character varying(255) NOT NULL,
+    "status" character varying(32) DEFAULT 'queued'::character varying NOT NULL,
+    "progress" integer DEFAULT 0 NOT NULL,
+    "engine" character varying(64) DEFAULT 'open-data'::character varying NOT NULL,
+    "params" "jsonb" DEFAULT '{}'::jsonb NOT NULL,
+    "stats" "jsonb",
+    "layer_data" "jsonb",
+    "error_message" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "completed_at" timestamp with time zone
+);
+
+CREATE INDEX IF NOT EXISTS "analysis_jobs_user_id_idx" ON "public"."analysis_jobs" ("user_id");
+CREATE INDEX IF NOT EXISTS "analysis_jobs_chat_id_idx" ON "public"."analysis_jobs" ("chat_id");
+
+-- 6. Structured GeoRetina Reports
+CREATE TABLE IF NOT EXISTS "public"."reports" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "chat_id" "uuid" REFERENCES "public"."chats"("id") ON DELETE SET NULL,
+    "slug" character varying(255) NOT NULL,
+    "category" character varying(255) DEFAULT 'GEOSPATIAL INSIGHTS REPORT'::character varying NOT NULL,
+    "title" character varying(255) NOT NULL,
+    "subtitle" "text" DEFAULT ''::text NOT NULL,
+    "payload" "jsonb" NOT NULL,
+    "share_token" character varying(128),
+    "is_public" boolean DEFAULT false NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "reports_user_id_idx" ON "public"."reports" ("user_id");
+
+-- 7. Analysis Tasks & Recurring Schedules
+CREATE TABLE IF NOT EXISTS "public"."scheduled_tasks" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "project_id" "uuid" REFERENCES "public"."projects"("id") ON DELETE SET NULL,
+    "title" character varying(255) NOT NULL,
+    "prompt" "text" NOT NULL,
+    "analysis_type" character varying(128) DEFAULT 'lulc_dynamic_world'::character varying NOT NULL,
+    "location" character varying(255) DEFAULT ''::character varying NOT NULL,
+    "kind" character varying(32) DEFAULT 'schedule'::character varying NOT NULL,
+    "cron_expression" character varying(128),
+    "status" character varying(32) DEFAULT 'active'::character varying NOT NULL,
+    "outcome" character varying(32),
+    "last_run_at" timestamp with time zone,
+    "next_run_at" timestamp with time zone,
+    "last_result_summary" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "scheduled_tasks_user_id_idx" ON "public"."scheduled_tasks" ("user_id");
+
+-- 8. API Keys (GeoRetina AI API v1)
+CREATE TABLE IF NOT EXISTS "public"."api_keys" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "name" character varying(255) NOT NULL,
+    "key_prefix" character varying(32) NOT NULL,
+    "key_hash" character varying(128) NOT NULL UNIQUE,
+    "scopes" "text"[] DEFAULT ARRAY['read','write','analyses']::text[] NOT NULL,
+    "request_count" integer DEFAULT 0 NOT NULL,
+    "last_used_at" timestamp with time zone,
+    "revoked_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "api_keys_user_id_idx" ON "public"."api_keys" ("user_id");
+
+-- 9. Document Groups & Knowledge Base Metadata Extensions
+CREATE TABLE IF NOT EXISTS "public"."document_groups" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL PRIMARY KEY,
+    "user_id" "uuid" NOT NULL REFERENCES "public"."user_roles"("id") ON DELETE CASCADE,
+    "name" character varying(255) NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+ALTER TABLE "public"."document_files"
+    ADD COLUMN IF NOT EXISTS "mime_type" character varying(128) DEFAULT 'application/pdf'::character varying,
+    ADD COLUMN IF NOT EXISTS "content_text" "text",
+    ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone DEFAULT "now"();
+
+-- 10. Row-Level Security Policies
+ALTER TABLE "public"."projects" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."memories" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."roi_geometries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."analysis_jobs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."reports" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."scheduled_tasks" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."api_keys" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."document_groups" ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'projects' AND policyname = 'PROJECTS_OWNER') THEN
+        CREATE POLICY "PROJECTS_OWNER" ON "public"."projects" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'memories' AND policyname = 'MEMORIES_OWNER') THEN
+        CREATE POLICY "MEMORIES_OWNER" ON "public"."memories" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'roi_geometries' AND policyname = 'ROI_OWNER') THEN
+        CREATE POLICY "ROI_OWNER" ON "public"."roi_geometries" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'analysis_jobs' AND policyname = 'ANALYSIS_JOBS_OWNER') THEN
+        CREATE POLICY "ANALYSIS_JOBS_OWNER" ON "public"."analysis_jobs" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'reports' AND policyname = 'REPORTS_OWNER') THEN
+        CREATE POLICY "REPORTS_OWNER" ON "public"."reports" TO "authenticated" USING ("user_id" = "auth"."uid"() OR "is_public" = true) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'scheduled_tasks' AND policyname = 'TASKS_OWNER') THEN
+        CREATE POLICY "TASKS_OWNER" ON "public"."scheduled_tasks" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'api_keys' AND policyname = 'API_KEYS_OWNER') THEN
+        CREATE POLICY "API_KEYS_OWNER" ON "public"."api_keys" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'document_groups' AND policyname = 'DOC_GROUPS_OWNER') THEN
+        CREATE POLICY "DOC_GROUPS_OWNER" ON "public"."document_groups" TO "authenticated" USING ("user_id" = "auth"."uid"()) WITH CHECK ("user_id" = "auth"."uid"());
+    END IF;
+END $$;

@@ -117,6 +117,8 @@ export default function MainSidebar() {
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
   const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
   const projects = useWorkspaceStore((s) => s.projects);
+  const projectsHydrated = useWorkspaceStore((s) => s.projectsHydrated);
+  const hydrateProjectsFromServer = useWorkspaceStore((s) => s.hydrateProjectsFromServer);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const setActiveProjectId = useWorkspaceStore((s) => s.setActiveProjectId);
   const setEditingProjectId = useWorkspaceStore((s) => s.setEditingProjectId);
@@ -131,6 +133,12 @@ export default function MainSidebar() {
     "56302d00-5ebb-425b-a602-954d052f7573": true,
   });
   const dragActiveRef = useRef(false);
+
+  useEffect(() => {
+    if (!projectsHydrated) {
+      hydrateProjectsFromServer();
+    }
+  }, [projectsHydrated, hydrateProjectsFromServer]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {

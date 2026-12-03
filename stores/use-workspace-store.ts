@@ -31,6 +31,8 @@ interface WorkspaceState {
   setSidebarWidth: (width: number) => void;
 
   projects: WorkspaceProject[];
+  projectsHydrated: boolean;
+  hydrateProjectsFromServer: () => Promise<void>;
   activeProjectId: string;
   setActiveProjectId: (id: string) => void;
   updateProject: (id: string, patch: Partial<Pick<WorkspaceProject, "name" | "description">>) => void;
@@ -83,7 +85,7 @@ const DEFAULT_PROJECTS: WorkspaceProject[] = [
   },
 ];
 
-export const useWorkspaceStore = create<WorkspaceState>((set) => ({
+export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   sidebarWidth: 208,
   setSidebarWidth: (width) => {
     const clamped = Math.max(208, Math.min(384, Math.round(width)));
@@ -94,24 +96,82 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   },
 
   projects: DEFAULT_PROJECTS,
+  projectsHydrated: false,
+  hydrateProjectsFromServer: async () => {
+    if (typeof window === "undefined") return;
+    try {
+      const res = await fetch("/api/v1/projects");
+      if (!res.ok) return;
+      const data = (await res.json()) as { projects?: WorkspaceProject[] };
+      if (Array.isArray(data.projects) && data.projects.length > 0) {
+        const currentActive = get().activeProjectId;
+        const stillExists = data.projects.some((p) => p.id === currentActive);
+        set({
+          projects: data.projects,
+          projectsHydrated: true,
+          activeProjectId: stillExists ? currentActive : data.projects[0].id,
+        });
+      }
+    } catch {
+      // ignore network error during SSR/offline
+    }
+  },
   activeProjectId: DEFAULT_PROJECTS[0].id,
   setActiveProjectId: (id) => set({ activeProjectId: id }),
-  updateProject: (id, patch) =>
+  updateProject: (id, patch) => {
     set((state) => ({
       projects: state.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    })),
+    }));
+    if (typeof window !== "undefined") {
+      fetch(`/api/v1/projects/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      }).catch(() => {});
+    }
+  },
   addProject: (name, description) => {
+    const optimisticId =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `proj-${Date.now()}`;
+    const now = new Date().toISOString();
     const next: WorkspaceProject = {
-      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `proj-${Date.now()}`,
+      id: optimisticId,
       name,
       description,
+      visibility: "private",
+      createdAt: now,
+      updatedAt: now,
       isSystemDefault: false,
       chats: [],
     };
     set((state) => ({ projects: [...state.projects, next] }));
+    if (typeof window !== "undefined") {
+      fetch("/api/v1/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, description }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.project?.id) {
+            set((state) => ({
+              projects: state.projects.map((p) =>
+                p.id === optimisticId ? { ...p, ...data.project } : p
+              ),
+              activeProjectId:
+                state.activeProjectId === optimisticId
+                  ? data.project.id
+                  : state.activeProjectId,
+            }));
+          }
+        })
+        .catch(() => {});
+    }
     return next;
   },
-  deleteProject: (id) =>
+  deleteProject: (id) => {
     set((state) => {
       const remaining = state.projects.filter((p) => p.id !== id || p.isSystemDefault);
       return {
@@ -119,7 +179,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         activeProjectId:
           state.activeProjectId === id ? remaining[0]?.id ?? DEFAULT_PROJECTS[0].id : state.activeProjectId,
       };
-    }),
+    });
+    if (typeof window !== "undefined") {
+      fetch(`/api/v1/projects/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
+  },
   upsertProjectChat: (projectId, chat) =>
     set((state) => {
       const targetId = state.projects.some((p) => p.id === projectId)
@@ -143,13 +209,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         }),
       };
     }),
-  removeProjectChat: (chatId) =>
+  removeProjectChat: (chatId) => {
     set((state) => ({
       projects: state.projects.map((p) => ({
         ...p,
         chats: p.chats.filter((c) => c.id !== chatId),
       })),
-    })),
+    }));
+    if (typeof window !== "undefined") {
+      fetch(`/api/v1/chats/${encodeURIComponent(chatId)}/messages`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
+  },
 
   agentMode: "core",
   setAgentMode: (mode) => set({ agentMode: mode }),

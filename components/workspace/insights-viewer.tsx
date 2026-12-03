@@ -419,29 +419,75 @@ export default function InsightsViewer({
     }
   }, [basemapOption]);
 
-  // Sync analysis Land Cover overlay & ROI outline to MapLibre
+  // Sync live analysis overlay (dynamic GeoJSON or Central Park fallback) & ROI outline to MapLibre
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady || !map.isStyleLoaded()) return;
 
-    const primaryLayer = sessionLayers[0];
+    const primaryLayer =
+      sessionLayers.find((l) => l.id === focusedLayerId) ?? sessionLayers[0];
     const sourceId = "georetina-analysis-lulc";
     const fillLayerId = "georetina-analysis-lulc-fill";
+    const borderSourceId = "georetina-analysis-roi-box";
     const borderLayerId = "georetina-analysis-roi-outline";
 
     try {
       if (!primaryLayer) {
         if (map.getLayer(borderLayerId)) map.removeLayer(borderLayerId);
         if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId);
+        if (map.getSource(borderSourceId)) map.removeSource(borderSourceId);
         if (map.getSource(sourceId)) map.removeSource(sourceId);
         return;
       }
 
-      if (!map.getSource(sourceId)) {
+      const layerGeoJson =
+        primaryLayer.geojson && primaryLayer.geojson.features.length > 0
+          ? primaryLayer.geojson
+          : buildCentralParkLulcGeoJson();
+
+      const [[w, s], [e, n]] = primaryLayer.bounds;
+      const roiBoxGeoJson: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "Polygon",
+              coordinates: [
+                [
+                  [w, s],
+                  [e, s],
+                  [e, n],
+                  [w, n],
+                  [w, s],
+                ],
+              ],
+            },
+          },
+        ],
+      };
+
+      const existingSrc = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
+      if (!existingSrc) {
         map.addSource(sourceId, {
           type: "geojson",
-          data: buildCentralParkLulcGeoJson(),
+          data: layerGeoJson,
         });
+      } else {
+        existingSrc.setData(layerGeoJson);
+      }
+
+      const existingBorderSrc = map.getSource(borderSourceId) as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (!existingBorderSrc) {
+        map.addSource(borderSourceId, {
+          type: "geojson",
+          data: roiBoxGeoJson,
+        });
+      } else {
+        existingBorderSrc.setData(roiBoxGeoJson);
       }
 
       if (!map.getLayer(fillLayerId)) {
@@ -450,7 +496,7 @@ export default function InsightsViewer({
           type: "fill",
           source: sourceId,
           paint: {
-            "fill-color": ["get", "color"],
+            "fill-color": ["coalesce", ["get", "color"], "#397D49"],
             "fill-opacity": primaryLayer.opacity,
           },
         });
@@ -462,8 +508,7 @@ export default function InsightsViewer({
         map.addLayer({
           id: borderLayerId,
           type: "line",
-          source: sourceId,
-          filter: ["==", ["get", "className"], "Built Area"],
+          source: borderSourceId,
           paint: {
             "line-color": "#ffffff",
             "line-width": 2,
@@ -477,7 +522,7 @@ export default function InsightsViewer({
     } catch {
       // style still transitioning
     }
-  }, [mapReady, sessionLayers]);
+  }, [mapReady, sessionLayers, focusedLayerId]);
 
   // Fly to focused or initial analysis layer
   useEffect(() => {
@@ -496,6 +541,51 @@ export default function InsightsViewer({
       // ignore
     }
   }, [mapReady, focusedLayerId, sessionLayers.length]);
+
+  // Live geocoding lookup for global address search
+  const [liveAddressResults, setLiveAddressResults] = useState<
+    Array<{ title: string; subtitle: string; center: [number, number]; zoom: number }>
+  >([]);
+
+  useEffect(() => {
+    const q = addressQuery.trim();
+    if (q.length < 2) {
+      setLiveAddressResults([]);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch("/api/services/google-maps/geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address: q, limit: 5 }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          results?: Array<{
+            name?: string;
+            formatted_address?: string;
+            geometry?: { location?: { lat: number; lng: number } };
+          }>;
+        };
+        if (Array.isArray(data.results)) {
+          setLiveAddressResults(
+            data.results
+              .filter((r) => r.geometry?.location)
+              .map((r) => ({
+                title: r.name || r.formatted_address?.split(",")[0] || q,
+                subtitle: r.formatted_address || q,
+                center: [r.geometry!.location!.lng, r.geometry!.location!.lat],
+                zoom: 12.2,
+              }))
+          );
+        }
+      } catch {
+        // Keep curated suggestions on network error
+      }
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [addressQuery]);
 
   // Escape key exits ROI mode or closes address search
   useEffect(() => {
@@ -537,13 +627,16 @@ export default function InsightsViewer({
   const allVisible =
     combinedLayers.length > 0 && combinedLayers.every((l) => l.visible);
 
-  const addressSuggestions = CURATED_ADDRESSES.filter((a) => {
+  const curatedMatches = CURATED_ADDRESSES.filter((a) => {
     const q = addressQuery.trim().toLowerCase();
     if (!q) return true;
     return (
       a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q)
     );
   });
+
+  const addressSuggestions =
+    liveAddressResults.length > 0 ? liveAddressResults : curatedMatches;
 
   const handleZoomToLayer = (layer: AnalysisMapLayer) => {
     const map = mapInstanceRef.current;

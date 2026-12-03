@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRightIcon,
@@ -8,14 +8,187 @@ import {
   KnowledgeBaseIcon,
   PlusIcon,
   SearchIcon,
+  TrashIcon,
 } from "@/components/icons/georetina-icons";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+
+interface KbDocument {
+  id: string;
+  groupId: string | null;
+  name: string;
+  type: string;
+  ownerName: string;
+  pages: number;
+  chunkCount: number;
+  preview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface KbGroup {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+interface RagHit {
+  documentId: string;
+  documentName: string;
+  page: number;
+  score: number;
+  snippet: string;
+}
+
+function formatShortDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
 
 export default function KnowledgeBasePage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const sidebarOffset = isSidebarCollapsed
     ? "var(--sidebar-collapsed-width)"
     : "var(--sidebar-expanded-width)";
+
+  const [showTrialGate, setShowTrialGate] = useState(false);
+  const [groups, setGroups] = useState<KbGroup[]>([]);
+  const [documents, setDocuments] = useState<KbDocument[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [ragHits, setRagHits] = useState<RagHit[]>([]);
+  const [searchingRag, setSearchingRag] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setShowTrialGate(params.get("plan") === "trial");
+    }
+  }, []);
+
+  const loadData = useCallback(async () => {
+    try {
+      const url = selectedGroupId
+        ? `/api/knowledge-base/documents?groupId=${encodeURIComponent(selectedGroupId)}`
+        : "/api/knowledge-base/documents";
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          documents?: KbDocument[];
+          groups?: KbGroup[];
+        };
+        setDocuments(Array.isArray(data.documents) ? data.documents : []);
+        setGroups(Array.isArray(data.groups) ? data.groups : []);
+      }
+    } catch {
+      // ignore
+    }
+  }, [selectedGroupId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setStatusMessage(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (selectedGroupId) formData.append("groupId", selectedGroupId);
+      const res = await fetch("/api/knowledge-base/documents", {
+        method: "POST",
+        body: formData,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStatusMessage(
+          `Indexed "${data.document?.name}" (${data.document?.chunkCount ?? 1} searchable RAG chunks).`
+        );
+        await loadData();
+      } else {
+        setStatusMessage("Failed to upload document.");
+      }
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGroupName.trim()) return;
+    const res = await fetch("/api/knowledge-base/groups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newGroupName.trim() }),
+    });
+    if (res.ok) {
+      setNewGroupName("");
+      setAddingGroup(false);
+      await loadData();
+    }
+  };
+
+  const handleDeleteDocument = async (id: string) => {
+    const res = await fetch(`/api/knowledge-base/documents/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setDocuments((prev) => prev.filter((d) => d.id !== id));
+    }
+  };
+
+  const handleRagSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchQuery.trim()) {
+      setRagHits([]);
+      return;
+    }
+    setSearchingRag(true);
+    try {
+      const res = await fetch("/api/knowledge-base/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: searchQuery.trim(), limit: 5 }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { hits?: RagHit[] };
+        setRagHits(Array.isArray(data.hits) ? data.hits : []);
+      }
+    } finally {
+      setSearchingRag(false);
+    }
+  };
+
+  const filteredDocs = useMemo(() => {
+    if (!searchQuery.trim()) return documents;
+    const q = searchQuery.toLowerCase();
+    return documents.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.type.toLowerCase().includes(q) ||
+        d.preview.toLowerCase().includes(q)
+    );
+  }, [documents, searchQuery]);
+
+  const activeGroupTitle =
+    selectedGroupId === null
+      ? "All Documents"
+      : groups.find((g) => g.id === selectedGroupId)?.name ?? "Documents";
 
   return (
     <>
@@ -32,21 +205,46 @@ export default function KnowledgeBasePage() {
           style={{ borderRight: "1px solid hsl(var(--sidebar-border))" }}
         >
           <div
-            className="flex justify-center px-4 py-4"
+            className="flex flex-col gap-2 px-4 py-4"
             style={{ borderBottom: "1px solid hsl(var(--sidebar-border))" }}
           >
             <button
               type="button"
-              className="btn-gradient flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+              onClick={() => setAddingGroup((v) => !v)}
+              className="btn-gradient mx-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
               <PlusIcon size={14} strokeWidth={1.5} />
               Add Group
             </button>
+            {addingGroup && (
+              <form onSubmit={handleCreateGroup} className="mt-2 flex gap-1.5">
+                <input
+                  type="text"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  placeholder="Group name..."
+                  className="h-8 min-w-0 flex-1 rounded-md border border-input bg-input-background px-2 text-xs text-foreground"
+                />
+                <button
+                  type="submit"
+                  className="h-8 rounded-md bg-foreground px-2.5 text-xs font-medium text-background"
+                >
+                  Save
+                </button>
+              </form>
+            )}
           </div>
 
           <nav className="overflow-y-auto h-full px-4 pt-4">
-            <ul className="space-y-2">
-              <li className="group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 cursor-pointer transition-colors bg-foreground/10 text-foreground font-semibold">
+            <ul className="space-y-1.5">
+              <li
+                onClick={() => setSelectedGroupId(null)}
+                className={`group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 cursor-pointer transition-colors ${
+                  selectedGroupId === null
+                    ? "bg-foreground/10 text-foreground font-semibold"
+                    : "text-muted-foreground"
+                }`}
+              >
                 <div className="flex items-center">
                   <FolderOutlineIcon
                     size={20}
@@ -56,6 +254,28 @@ export default function KnowledgeBasePage() {
                   <span className="ml-3 text-sm font-medium">All Documents</span>
                 </div>
               </li>
+              {groups.map((grp) => (
+                <li
+                  key={grp.id}
+                  onClick={() => setSelectedGroupId(grp.id)}
+                  className={`group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 cursor-pointer transition-colors ${
+                    selectedGroupId === grp.id
+                      ? "bg-foreground/10 text-foreground font-semibold"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  <div className="flex items-center min-w-0">
+                    <FolderOutlineIcon
+                      size={18}
+                      strokeWidth={1.5}
+                      className="shrink-0"
+                    />
+                    <span className="ml-3 truncate text-sm font-medium">
+                      {grp.name}
+                    </span>
+                  </div>
+                </li>
+              ))}
             </ul>
           </nav>
         </aside>
@@ -63,7 +283,7 @@ export default function KnowledgeBasePage() {
         {/* Main Documents Content */}
         <div className="grow flex flex-col h-full min-h-0 min-w-0 pt-10 pb-3 px-4 sm:px-6 lg:px-10 xl:px-16">
           <h1 className="text-2xl text-foreground font-bold mb-2">
-            All Documents
+            {activeGroupTitle}
           </h1>
           <p className="text-muted-foreground text-sm mb-4">
             Here you can add documents that you want your AI Assistants to
@@ -75,29 +295,83 @@ export default function KnowledgeBasePage() {
             className="shrink-0 h-px w-full mt-1 mb-3 bg-border"
           />
 
-          <div className="mb-6">
-            <div className="flex items-center">
+          <div className="mb-4">
+            <form onSubmit={handleRagSearch} className="flex flex-wrap items-center gap-3">
               <div className="relative w-full max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
                   <SearchIcon size={16} strokeWidth={1.5} className="h-4 w-4" />
                 </span>
                 <input
                   type="text"
-                  readOnly
-                  placeholder="Search documents..."
-                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm pl-10"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search documents or test RAG retrieval..."
+                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10"
                 />
               </div>
               <button
+                type="submit"
+                disabled={searchingRag || !searchQuery.trim()}
+                className="inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+              >
+                {searchingRag ? "Searching..." : "RAG Search"}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.txt,.md,.csv,.json,.geojson"
+                onChange={handleUploadFile}
+                className="hidden"
+              />
+              <button
                 type="button"
-                disabled
-                className="btn-gradient ml-4 flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-gradient flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
               >
                 <PlusIcon size={14} strokeWidth={1.5} />
-                Add Document
+                {uploading ? "Indexing..." : "Add Document"}
               </button>
-            </div>
+            </form>
+            {statusMessage && (
+              <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+                {statusMessage}
+              </p>
+            )}
           </div>
+
+          {ragHits.length > 0 && (
+            <div className="mb-4 rounded-lg border border-border bg-card p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-foreground">
+                  RAG Retrieval Matches ({ragHits.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRagHits([])}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="space-y-2 max-h-36 overflow-y-auto">
+                {ragHits.map((hit, idx) => (
+                  <div
+                    key={`${hit.documentId}-${idx}`}
+                    className="rounded border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="font-medium text-foreground">
+                      {hit.documentName} · p.{hit.page} · relevance{" "}
+                      {Math.round(hit.score * 100)}%
+                    </div>
+                    <p className="mt-0.5 text-muted-foreground line-clamp-2">
+                      {hit.snippet}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex-1 min-h-0">
             <div className="relative overflow-hidden h-full max-h-full pb-2 rounded-lg border border-border">
@@ -106,18 +380,10 @@ export default function KnowledgeBasePage() {
                   <thead className="[&_tr]:border-b sticky top-0 bg-muted">
                     <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-10">
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked="false"
-                          data-state="unchecked"
-                          className="grid place-content-center peer h-4 w-4 shrink-0 rounded-sm border border-foreground/40 ring-offset-background"
-                        />
+                        <span className="sr-only">Select</span>
                       </th>
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
-                        <div className="flex items-center gap-4">
-                          <span>Name</span>
-                        </div>
+                        Name
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
                         Type
@@ -132,19 +398,64 @@ export default function KnowledgeBasePage() {
                         Created
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Updated
+                        Actions
                       </th>
                     </tr>
                   </thead>
                   <tbody className="[&_tr:last-child]:border-0">
-                    <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
-                      <td
-                        className="p-4 align-middle text-center text-muted-foreground"
-                        colSpan={7}
-                      >
-                        No documents found.
-                      </td>
-                    </tr>
+                    {filteredDocs.length === 0 ? (
+                      <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
+                        <td
+                          className="p-4 align-middle text-center text-muted-foreground"
+                          colSpan={7}
+                        >
+                          No documents found. Upload a PDF, DOCX, Markdown, TXT, or CSV file to index it for RAG.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredDocs.map((doc) => (
+                        <tr
+                          key={doc.id}
+                          className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]"
+                        >
+                          <td className="px-4 py-3 text-center">
+                            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-foreground">
+                              {doc.name}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {doc.chunkCount} indexed RAG chunks
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <span className="rounded bg-muted px-2 py-0.5 text-xs font-mono">
+                              {doc.type}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-center text-muted-foreground">
+                            {doc.ownerName}
+                          </td>
+                          <td className="px-4 py-3 text-center text-muted-foreground">
+                            {doc.pages}
+                          </td>
+                          <td className="px-4 py-3 text-center text-muted-foreground">
+                            {formatShortDate(doc.createdAt)}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDocument(doc.id)}
+                              aria-label={`Delete ${doc.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                            >
+                              <TrashIcon size={15} strokeWidth={1.6} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -153,37 +464,39 @@ export default function KnowledgeBasePage() {
         </div>
       </div>
 
-      {/* Centered Upgrade Gate Overlay */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="knowledge-base-upgrade-gate-title"
-        className="fixed top-0 right-0 bottom-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-[2px] transition-all duration-300"
-        style={{ left: sidebarOffset }}
-      >
-        <div className="mx-6 w-full max-w-md rounded-xl border border-border bg-background p-8 text-center shadow-lg">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full btn-gradient text-background">
-            <KnowledgeBaseIcon size={22} strokeWidth={1.5} />
+      {/* Optional Trial Upgrade Gate Overlay (shown when ?plan=trial) */}
+      {showTrialGate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="knowledge-base-upgrade-gate-title"
+          className="fixed top-0 right-0 bottom-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-[2px] transition-all duration-300"
+          style={{ left: sidebarOffset }}
+        >
+          <div className="mx-6 w-full max-w-md rounded-xl border border-border bg-background p-8 text-center shadow-lg">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full btn-gradient text-background">
+              <KnowledgeBaseIcon size={22} strokeWidth={1.5} />
+            </div>
+            <h2
+              id="knowledge-base-upgrade-gate-title"
+              className="text-lg font-semibold mb-2 tracking-[-0.015em] sm:whitespace-nowrap"
+            >
+              Knowledge Base is not available on your plan
+            </h2>
+            <p className="text-sm text-muted-foreground mb-6">
+              Let AI integrate geospatial analyses with your documents for richer,
+              project-aware context.
+            </p>
+            <Link
+              href="/billing/renew"
+              className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+            >
+              <span>Upgrade to Pro</span>
+              <ChevronRightIcon size={14} strokeWidth={1.5} />
+            </Link>
           </div>
-          <h2
-            id="knowledge-base-upgrade-gate-title"
-            className="text-lg font-semibold mb-2 tracking-[-0.015em] sm:whitespace-nowrap"
-          >
-            Knowledge Base is not available on your plan
-          </h2>
-          <p className="text-sm text-muted-foreground mb-6">
-            Let AI integrate geospatial analyses with your documents for richer,
-            project-aware context.
-          </p>
-          <Link
-            href="/billing/renew"
-            className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
-          >
-            <span>Upgrade to Pro</span>
-            <ChevronRightIcon size={14} strokeWidth={1.5} />
-          </Link>
         </div>
-      </div>
+      )}
     </>
   );
 }

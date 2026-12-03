@@ -1,0 +1,128 @@
+import crypto from "crypto";
+import { NextResponse } from "next/server";
+import { resolveRequestContext } from "@/lib/backend/auth";
+import {
+  addChatReport,
+  createAnalysisJob,
+  createTask,
+  incrementUsage,
+  listTasks,
+  updateAnalysisJob,
+  updateTask,
+} from "@/lib/backend/store";
+import {
+  executeGeospatialAnalysis,
+  type AnalysisTypeId,
+} from "@/lib/geospatial/analysis-engine";
+
+export const maxDuration = 60;
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const ctx = await resolveRequestContext(request);
+  if (!ctx) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const task = listTasks(ctx.userId).find((t) => t.id === id);
+  if (!task) {
+    return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  }
+
+  const jobId = crypto.randomUUID();
+  const startedAt = new Date().toISOString();
+
+  createAnalysisJob({
+    id: jobId,
+    userId: ctx.userId,
+    analysisType: task.analysisType,
+    title: task.title,
+    status: "running",
+    progress: 30,
+    engine: "osm-turf",
+    params: { location: task.location, prompt: task.prompt },
+    createdAt: startedAt,
+  });
+
+  try {
+    const result = await executeGeospatialAnalysis({
+      analysisType: (task.analysisType as AnalysisTypeId) || "lulc_dynamic_world",
+      locationQuery: task.location || "Central Park, New York",
+      prompt: task.prompt,
+    });
+
+    addChatReport(ctx.userId, null, result.report);
+    incrementUsage(ctx.userId, { analysisCredits: 1 });
+
+    updateAnalysisJob(jobId, {
+      status: "succeeded",
+      progress: 100,
+      engine: result.engine,
+      title: result.title,
+      stats: {
+        summary: result.summaryParagraph,
+        table: result.table,
+        chart: result.chart,
+        kpis: result.kpis,
+        attributions: result.attributions,
+      },
+      layerData: result.layer,
+      reportId: result.report.id,
+      completedAt: new Date().toISOString(),
+    });
+
+    const completedAt = new Date().toISOString();
+    const updatedTask = updateTask(ctx.userId, task.id, {
+      lastRunAt: completedAt,
+      outcome: "succeeded",
+      lastResultSummary: result.summaryParagraph,
+      lastJobId: jobId,
+      status: task.kind === "run" ? "completed" : task.status,
+    });
+
+    // If this was a recurring schedule, also log a completed run entry so it appears in the Completed tab!
+    let runRecord = null;
+    if (task.kind === "schedule") {
+      runRecord = createTask(ctx.userId, {
+        title: `${task.title} (Run)`,
+        prompt: task.prompt,
+        analysisType: task.analysisType,
+        location: task.location,
+        kind: "run",
+        projectId: task.projectId,
+      });
+      runRecord = updateTask(ctx.userId, runRecord.id, {
+        status: "completed",
+        outcome: "succeeded",
+        lastRunAt: completedAt,
+        lastResultSummary: result.summaryParagraph,
+        lastJobId: jobId,
+      });
+    }
+
+    return NextResponse.json({
+      task: updatedTask,
+      runRecord,
+      jobId,
+      reportId: result.report.id,
+      summary: result.summaryParagraph,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Task execution failed";
+    updateAnalysisJob(jobId, {
+      status: "failed",
+      progress: 100,
+      errorMessage: msg,
+      completedAt: new Date().toISOString(),
+    });
+    updateTask(ctx.userId, task.id, {
+      lastRunAt: new Date().toISOString(),
+      outcome: "failed",
+      lastResultSummary: msg,
+    });
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}

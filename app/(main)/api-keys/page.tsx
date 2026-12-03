@@ -1,24 +1,116 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ApiDocBookIcon,
   ApiKeyOutlineIcon,
   ChevronRightIcon,
   PlusIcon,
+  TrashIcon,
 } from "@/components/icons/georetina-icons";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 
 type ApiKeysTab = "management" | "monitoring";
 
+interface ApiKeyItem {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  requestCount: number;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
 export default function ApiKeysPage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const [activeTab, setActiveTab] = useState<ApiKeysTab>("management");
+  const [showTrialGate, setShowTrialGate] = useState(false);
+
+  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
+  const [stats, setStats] = useState({
+    totalKeys: 0,
+    activeKeys: 0,
+    totalRequests: 0,
+    mcpEndpoint: "/api/mcp",
+  });
+  const [creatingOpen, setCreatingOpen] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  const [copiedSecret, setCopiedSecret] = useState(false);
 
   const sidebarOffset = isSidebarCollapsed
     ? "var(--sidebar-collapsed-width)"
     : "var(--sidebar-expanded-width)";
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setShowTrialGate(params.get("plan") === "trial");
+    }
+  }, []);
+
+  const loadKeys = useCallback(async () => {
+    try {
+      const res = await fetch("/api/api-keys");
+      if (res.ok) {
+        const data = await res.json();
+        setApiKeys(Array.isArray(data.apiKeys) ? data.apiKeys : []);
+        if (data.stats) setStats(data.stats);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    loadKeys();
+  }, [loadKeys]);
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKeyName.trim() || creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/api-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newKeyName.trim() }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRevealedKey(data.plaintextKey ?? null);
+        setCopiedSecret(false);
+        setNewKeyName("");
+        setCreatingOpen(false);
+        await loadKeys();
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRevoke = async (id: string) => {
+    const res = await fetch(`/api/api-keys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      await loadKeys();
+    }
+  };
+
+  const handleCopySecret = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSecret(true);
+      setTimeout(() => setCopiedSecret(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
 
   const tabButtonClass =
     "inline-flex cursor-pointer items-center justify-center whitespace-nowrap px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground group/tab gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground";
@@ -39,7 +131,7 @@ export default function ApiKeysPage() {
                 API Keys
               </h1>
               <p className="text-sm text-muted-foreground">
-                Manage your API keys and monitor usage for GeoRetina AI API v1
+                Manage your API keys and monitor usage for GeoRetina AI API v1 &amp; MCP Connector
               </p>
             </div>
             <Link
@@ -58,6 +150,37 @@ export default function ApiKeysPage() {
             role="none"
             className="shrink-0 h-px w-full mt-1 mb-5 bg-border"
           />
+
+          {revealedKey && (
+            <div className="mb-5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Save your new API key now — it will only be shown once
+                  </p>
+                  <code className="mt-1 block break-all font-mono text-xs text-foreground">
+                    {revealedKey}
+                  </code>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopySecret(revealedKey)}
+                    className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-xs font-medium text-background"
+                  >
+                    {copiedSecret ? "Copied" : "Copy Key"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRevealedKey(null)}
+                    className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div
             dir="ltr"
@@ -106,38 +229,171 @@ export default function ApiKeysPage() {
                         <h2 className="text-base font-semibold text-foreground">
                           Your API Keys{" "}
                           <span className="font-normal text-muted-foreground">
-                            (0)
+                            ({apiKeys.length})
                           </span>
                         </h2>
                         <p className="mt-0.5 text-sm text-muted-foreground">
-                          Manage your GeoRetina AI API keys for external
-                          integrations
+                          Authenticate external requests to /api/v1/* and /api/mcp using Authorization: Bearer gr_live_...
                         </p>
                       </div>
-                    </div>
-
-                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                      <ApiKeyOutlineIcon
-                        size={40}
-                        strokeWidth={1.5}
-                        className="mb-4 text-muted-foreground"
-                      />
-                      <h3 className="mb-1 text-base font-semibold text-foreground">
-                        No API keys yet
-                      </h3>
-                      <p className="mb-6 max-w-sm text-sm text-muted-foreground">
-                        Create your first API key to start making external API
-                        requests to GeoRetina AI.
-                      </p>
                       <button
                         type="button"
-                        disabled
-                        className="btn-gradient inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => setCreatingOpen((v) => !v)}
+                        className="btn-gradient inline-flex items-center gap-2 self-start rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
                       >
                         <PlusIcon size={16} strokeWidth={1.5} />
                         Create API Key
                       </button>
                     </div>
+
+                    {creatingOpen && (
+                      <form
+                        onSubmit={handleCreateKey}
+                        className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background p-3"
+                      >
+                        <input
+                          type="text"
+                          required
+                          value={newKeyName}
+                          onChange={(e) => setNewKeyName(e.target.value)}
+                          placeholder="Key name (e.g., Claude Desktop MCP / CI Pipeline)"
+                          className="h-9 min-w-[240px] flex-1 rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
+                        />
+                        <button
+                          type="submit"
+                          disabled={creating}
+                          className="btn-gradient inline-flex h-9 items-center rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
+                        >
+                          {creating ? "Generating..." : "Generate Key"}
+                        </button>
+                      </form>
+                    )}
+
+                    {apiKeys.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-12 text-center">
+                        <ApiKeyOutlineIcon
+                          size={40}
+                          strokeWidth={1.5}
+                          className="mb-4 text-muted-foreground"
+                        />
+                        <h3 className="mb-1 text-base font-semibold text-foreground">
+                          No API keys yet
+                        </h3>
+                        <p className="mb-6 max-w-sm text-sm text-muted-foreground">
+                          Create your first API key to start making external API
+                          v1 and MCP connector requests.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setCreatingOpen(true)}
+                          className="btn-gradient inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+                        >
+                          <PlusIcon size={16} strokeWidth={1.5} />
+                          Create API Key
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto rounded-lg border border-border bg-background">
+                        <table className="w-full text-sm">
+                          <thead className="border-b border-border bg-muted/60">
+                            <tr>
+                              <th className="px-4 py-2.5 text-left font-semibold">Name</th>
+                              <th className="px-4 py-2.5 text-left font-semibold">Key Prefix</th>
+                              <th className="px-4 py-2.5 text-center font-semibold">Requests</th>
+                              <th className="px-4 py-2.5 text-center font-semibold">Status</th>
+                              <th className="px-4 py-2.5 text-right font-semibold">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {apiKeys.map((k) => (
+                              <tr key={k.id}>
+                                <td className="px-4 py-3 font-medium text-foreground">
+                                  {k.name}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                                  {k.keyPrefix}
+                                </td>
+                                <td className="px-4 py-3 text-center text-muted-foreground">
+                                  {k.requestCount}
+                                </td>
+                                <td className="px-4 py-3 text-center">
+                                  {k.revokedAt ? (
+                                    <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
+                                      Revoked
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                      Active
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  {!k.revokedAt && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRevoke(k.id)}
+                                      className="inline-flex items-center gap-1 rounded-md border border-destructive/30 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
+                                    >
+                                      <TrashIcon size={13} strokeWidth={1.6} />
+                                      Revoke
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "monitoring" && (
+              <div role="tabpanel" className="mt-0 pb-6 space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div
+                    className="rounded-lg p-5"
+                    style={{
+                      backgroundColor: "hsl(var(--background-sidebar))",
+                      border: "1px solid hsl(var(--sidebar-border))",
+                    }}
+                  >
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                      Active API Keys
+                    </div>
+                    <div className="mt-2 text-2xl font-bold text-foreground">
+                      {stats.activeKeys}
+                    </div>
+                  </div>
+                  <div
+                    className="rounded-lg p-5"
+                    style={{
+                      backgroundColor: "hsl(var(--background-sidebar))",
+                      border: "1px solid hsl(var(--sidebar-border))",
+                    }}
+                  >
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                      Total Authenticated Requests
+                    </div>
+                    <div className="mt-2 text-2xl font-bold text-foreground">
+                      {stats.totalRequests}
+                    </div>
+                  </div>
+                  <div
+                    className="rounded-lg p-5"
+                    style={{
+                      backgroundColor: "hsl(var(--background-sidebar))",
+                      border: "1px solid hsl(var(--sidebar-border))",
+                    }}
+                  >
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
+                      MCP JSON-RPC 2.0 Endpoint
+                    </div>
+                    <code className="mt-2 block font-mono text-sm font-semibold text-foreground">
+                      POST {stats.mcpEndpoint}
+                    </code>
                   </div>
                 </div>
               </div>
@@ -146,48 +402,50 @@ export default function ApiKeysPage() {
         </div>
       </div>
 
-      {/* Centered Upgrade Gate Overlay */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="api-keys-upgrade-gate-title"
-        className="fixed top-0 right-0 bottom-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-[2px] transition-all duration-300"
-        style={{ left: sidebarOffset }}
-      >
-        <div className="mx-6 w-full max-w-md rounded-xl border border-border bg-background p-8 text-center shadow-lg">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full btn-gradient text-background">
-            <ApiKeyOutlineIcon size={22} strokeWidth={1.5} />
-          </div>
-          <h2
-            id="api-keys-upgrade-gate-title"
-            className="mb-2 text-lg font-semibold"
-          >
-            API keys are not available on your plan
-          </h2>
-          <p className="mb-6 text-sm text-muted-foreground">
-            Automate GeoRetina AI with API access, personal API keys, and
-            metered request limits on a paid Pro plan.
-          </p>
-          <Link
-            href="/billing/renew"
-            className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
-          >
-            <span>Upgrade to Pro</span>
-            <ChevronRightIcon size={14} strokeWidth={1.5} />
-          </Link>
-          <div className="mt-3">
-            <Link
-              href="/api-keys/docs"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+      {/* Optional Trial Upgrade Gate Overlay (shown when ?plan=trial) */}
+      {showTrialGate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="api-keys-upgrade-gate-title"
+          className="fixed top-0 right-0 bottom-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-[2px] transition-all duration-300"
+          style={{ left: sidebarOffset }}
+        >
+          <div className="mx-6 w-full max-w-md rounded-xl border border-border bg-background p-8 text-center shadow-lg">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full btn-gradient text-background">
+              <ApiKeyOutlineIcon size={22} strokeWidth={1.5} />
+            </div>
+            <h2
+              id="api-keys-upgrade-gate-title"
+              className="mb-2 text-lg font-semibold"
             >
-              <ApiDocBookIcon size={14} strokeWidth={1.5} />
-              <span>View API documentation</span>
+              API keys are not available on your plan
+            </h2>
+            <p className="mb-6 text-sm text-muted-foreground">
+              Automate GeoRetina AI with API access, personal API keys, and
+              metered request limits on a paid Pro plan.
+            </p>
+            <Link
+              href="/billing/renew"
+              className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+            >
+              <span>Upgrade to Pro</span>
+              <ChevronRightIcon size={14} strokeWidth={1.5} />
             </Link>
+            <div className="mt-3">
+              <Link
+                href="/api-keys/docs"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ApiDocBookIcon size={14} strokeWidth={1.5} />
+                <span>View API documentation</span>
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

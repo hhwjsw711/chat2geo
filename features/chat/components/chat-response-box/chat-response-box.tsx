@@ -136,10 +136,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const upsertProjectChat = useWorkspaceStore(
     (state) => state.upsertProjectChat
   );
+  const useSavedMemory = useWorkspaceStore((state) => state.useSavedMemory);
+  const agentMode = useWorkspaceStore((state) => state.agentMode);
 
-  // Rich Chat Analysis Store (Phase 1.5)
+  // Rich Chat Analysis Store (Phase 1.5 + Phase 2 live hydration)
   const richSession = useChatAnalysisStore((state) => state.sessions[chatId]);
   const ensureSession = useChatAnalysisStore((state) => state.ensureSession);
+  const replaceSession = useChatAnalysisStore((state) => state.replaceSession);
+  const setSessionRoi = useChatAnalysisStore((state) => state.setSessionRoi);
   const appendRichMessage = useChatAnalysisStore((state) => state.appendMessage);
   const updateRichMessage = useChatAnalysisStore((state) => state.updateMessage);
   const setMessageFeedback = useChatAnalysisStore(
@@ -175,6 +179,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
   const streamTimersRef = useRef<number[]>([]);
   const elapsedIntervalRef = useRef<number | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const activeStreamMsgRef = useRef<{
     chatId: string;
     messageId: string;
@@ -293,9 +298,43 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
 
-  // Clean up timers on unmount
+  // Hydrate persisted chat session from backend API when visiting a saved /chat/[id]
+  useEffect(() => {
+    if (!chatId || richSession) return;
+    let cancelled = false;
+    fetch(`/api/v1/chats/${encodeURIComponent(chatId)}/messages`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.session) return;
+        const s = data.session;
+        replaceSession({
+          id: s.id,
+          title: s.title,
+          projectId: s.projectId,
+          projectName: s.projectName,
+          messages: s.messages ?? [],
+          layers: s.layers ?? [],
+          reports: s.reports ?? [],
+          roiName: s.roiName,
+          roiPolygon: s.roiPolygon,
+        });
+        if (Array.isArray(s.messages) && s.messages.length > 0) {
+          setIsChatStarted(true);
+        }
+      })
+      .catch(() => {
+        // New chat not yet persisted on server
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chatId, richSession, replaceSession]);
+
+  // Clean up timers & SSE abort controller on unmount
   useEffect(() => {
     return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
       streamTimersRef.current.forEach((t) => window.clearTimeout(t));
       streamTimersRef.current = [];
       if (elapsedIntervalRef.current !== null) {
@@ -305,6 +344,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   }, []);
 
   const clearStreamTimers = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
     streamTimersRef.current.forEach((t) => window.clearTimeout(t));
     streamTimersRef.current = [];
     if (elapsedIntervalRef.current !== null) {
@@ -462,7 +505,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     [setInsightsPanelPercent]
   );
 
-  // Interactive GeoRetina Agent Turn Runner (geospatial analysis + report composer)
+  // Live GeoRetina 2.0 Streaming Agent Turn Runner (backed by POST /api/v2/chat SSE)
   const runInteractiveTurn = useCallback(
     (promptText: string) => {
       clearStreamTimers();
@@ -503,12 +546,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       });
 
       const isReportRequest =
-        /\/compose_insights|report|document|summary\s+report|报告|生成报告/i.test(
+        /\/compose_insights|\bcompose\b.*\breport\b|\bgenerate\b.*\breport\b|\bdraft\b.*\breport\b|summary\s+report|生成报告|撰写报告|分析报告/i.test(
           promptText
         );
-      const isBrazilForestReport = /quer[êe]ncia|brazil|forest\s*loss|deforest/i.test(
-        promptText
-      );
 
       const startTs = Date.now();
       activeStreamMsgRef.current = {
@@ -520,132 +560,6 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       setQueryStreamingOverride(false);
       setActiveStreamingChatId(chatId);
 
-      if (isReportRequest) {
-        const targetReport = isBrazilForestReport
-          ? FOREST_LOSS_DOC_REPORT
-          : CENTRAL_PARK_REPORT;
-
-        appendRichMessage(chatId, {
-          id: assistantMsgId,
-          role: "assistant",
-          timestamp,
-          text: "",
-          narrative: {
-            status: "streaming",
-            workedLabel: "Working… 0s",
-            elapsedSeconds: 0,
-            plan: [
-              {
-                id: "rp-1",
-                label: "Collect session metrics, spatial tables, and verified attributions",
-                status: "active",
-              },
-              {
-                id: "rp-2",
-                label: "Compose executive KPIs, narrative synthesis, and visual blocks",
-                status: "pending",
-              },
-              {
-                id: "rp-3",
-                label: "Publish interactive GeoRetina report in Insights Viewer",
-                status: "pending",
-              },
-            ],
-            commentary:
-              "Synthesizing the spatial findings and verified statistics into a structured GeoRetina report.",
-            tools: [
-              {
-                id: "rt-1",
-                label: "Reading session analysis outputs",
-                icon: "document",
-              },
-            ],
-            isThinking: true,
-            defaultExpanded: true,
-          },
-        });
-
-        elapsedIntervalRef.current = window.setInterval(() => {
-          const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
-          updateRichMessage(chatId, assistantMsgId, (m) => ({
-            ...m,
-            narrative: m.narrative
-              ? { ...m.narrative, elapsedSeconds: secs, workedLabel: `Working… ${secs}s` }
-              : undefined,
-          }));
-        }, 1000);
-
-        const t1 = window.setTimeout(() => {
-          updateRichMessage(chatId, assistantMsgId, (m) => ({
-            ...m,
-            narrative: m.narrative
-              ? {
-                  ...m.narrative,
-                  plan: m.narrative.plan.map((s, idx) =>
-                    idx === 0
-                      ? { ...s, status: "completed" }
-                      : idx === 1
-                        ? { ...s, status: "active" }
-                        : s
-                  ),
-                  tools: [
-                    ...m.narrative.tools,
-                    {
-                      id: "rt-2",
-                      label: "Composing insights report document",
-                      icon: "globe",
-                    },
-                  ],
-                }
-              : undefined,
-          }));
-        }, 700);
-
-        const t2 = window.setTimeout(() => {
-          clearStreamTimers();
-          const finalSecs = Math.max(2, Math.round((Date.now() - startTs) / 1000));
-          addReportToSession(chatId, targetReport);
-          updateRichMessage(chatId, assistantMsgId, (m) => ({
-            ...m,
-            narrative: m.narrative
-              ? {
-                  ...m.narrative,
-                  status: "completed",
-                  isThinking: false,
-                  elapsedSeconds: finalSecs,
-                  workedLabel: `Worked for ${finalSecs}s`,
-                  defaultExpanded: false,
-                  plan: m.narrative.plan.map((s) => ({
-                    ...s,
-                    status: "completed",
-                  })),
-                }
-              : undefined,
-            introParagraph: `I have compiled the findings into an interactive GeoRetina report: **${targetReport.title}**.`,
-            closingParagraph:
-              "You can inspect the full KPI breakdown, embedded charts, and tables inside Insights Viewer, or use the Share toolbar to export HTML / PDF.",
-            attributions: targetReport.attributions,
-            artifacts: [
-              {
-                id: `artifact-${targetReport.id}`,
-                kind: "report",
-                title: targetReport.slug,
-                subtitle: "Document · Click to open report",
-                reportId: targetReport.id,
-              },
-            ],
-          }));
-          activeStreamMsgRef.current = null;
-          setIsLocalStreaming(false);
-          setActiveStreamingChatId(null);
-          openReportInViewer(targetReport.id);
-        }, 1800);
-
-        streamTimersRef.current = [t1, t2];
-        return;
-      }
-
-      // Default: Geospatial Analysis streaming turn
       appendRichMessage(chatId, {
         id: assistantMsgId,
         role: "assistant",
@@ -657,38 +571,35 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           elapsedSeconds: 0,
           plan: [
             {
-              id: "ap-1",
-              label: "Check available land cover datasets and parameters for this region",
-              status: "completed",
-            },
-            {
-              id: "ap-2",
-              label: "Run land cover analysis over the selected region",
+              id: "init-1",
+              label: isReportRequest
+                ? "Collect session metrics, spatial tables, and verified attributions"
+                : "Resolve study region & prepare live geospatial pipeline",
               status: "active",
             },
             {
-              id: "ap-3",
-              label: "Review the area breakdown and extract the target metric",
+              id: "init-2",
+              label: isReportRequest
+                ? "Compose executive KPIs, narrative synthesis, and visual blocks"
+                : "Run multi-source geospatial analysis and compute spatial metrics",
               status: "pending",
             },
             {
-              id: "ap-4",
-              label: "Share the result with map layer and inline visualization",
+              id: "init-3",
+              label: isReportRequest
+                ? "Publish interactive GeoRetina report in Insights Viewer"
+                : "Render map overlay, inline chart, table, and report artifact",
               status: "pending",
             },
           ],
-          commentary:
-            "I'll run a land cover analysis for your selected region and report the spatial breakdown.",
+          commentary: "Connecting to GeoRetina geospatial analysis engine...",
           tools: [
             {
-              id: "at-1",
-              label: "Loading Central Park, NY - Square ROI",
-              icon: "pin",
-            },
-            {
-              id: "at-2",
-              label: "Checking available datasets",
-              icon: "globe",
+              id: "init-tool",
+              label: isReportRequest
+                ? "Reading session outputs"
+                : "Preparing spatial query",
+              icon: isReportRequest ? "document" : "pin",
             },
           ],
           isThinking: true,
@@ -706,107 +617,167 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         }));
       }, 1000);
 
-      const t1 = window.setTimeout(() => {
-        updateRichMessage(chatId, assistantMsgId, (m) => ({
-          ...m,
-          narrative: m.narrative
-            ? {
-                ...m.narrative,
-                plan: m.narrative.plan.map((s, idx) =>
-                  idx <= 1
-                    ? { ...s, status: "completed" }
-                    : idx === 2
-                      ? { ...s, status: "active" }
-                      : s
-                ),
-                tools: [
-                  ...m.narrative.tools,
-                  {
-                    id: "at-3",
-                    label: "Computing Google Dynamic World V1 composite (22 Sentinel-2 scenes)",
-                    icon: "globe",
-                  },
-                ],
-              }
-            : undefined,
-        }));
-      }, 900);
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
 
-      const t2 = window.setTimeout(() => {
-        clearStreamTimers();
-        const finalSecs = Math.max(2, Math.round((Date.now() - startTs) / 1000));
-        addLayerToSession(chatId, CENTRAL_PARK_LAYER);
-        updateRichMessage(chatId, assistantMsgId, (m) => ({
-          ...m,
-          narrative: m.narrative
-            ? {
-                ...m.narrative,
-                status: "completed",
-                isThinking: false,
-                elapsedSeconds: finalSecs,
-                workedLabel: `Worked for ${finalSecs}s`,
-                defaultExpanded: false,
-                plan: m.narrative.plan.map((s) => ({
-                  ...s,
+      (async () => {
+        try {
+          const response = await fetch("/api/v2/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              chatId,
+              projectId: activeProject?.id,
+              projectName: activeProject?.name ?? "Personal Workspace",
+              prompt: promptText,
+              selectedRoiName: selectedRoiGeometryInChat?.name,
+              selectedRoiGeometry: selectedRoiGeometryInChat?.geometry,
+              useSavedMemory,
+              agentMode,
+            }),
+          });
+
+          if (!response.ok || !response.body) {
+            throw new Error(`Analysis request failed (HTTP ${response.status})`);
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          const handleSseEvent = (eventName: string, data: any) => {
+            if (eventName === "init") {
+              if (data.sessionTitle) {
+                setSessionTitle(chatId, data.sessionTitle);
+                upsertProjectChat(session.projectId, {
+                  id: chatId,
+                  title: data.sessionTitle,
+                });
+              }
+              updateRichMessage(chatId, assistantMsgId, (m) => ({
+                ...m,
+                narrative: m.narrative
+                  ? {
+                      ...m.narrative,
+                      plan: data.plan ?? m.narrative.plan,
+                      tools: data.tools ?? m.narrative.tools,
+                      commentary: data.commentary ?? m.narrative.commentary,
+                    }
+                  : undefined,
+              }));
+            } else if (eventName === "progress") {
+              updateRichMessage(chatId, assistantMsgId, (m) => ({
+                ...m,
+                narrative: m.narrative
+                  ? {
+                      ...m.narrative,
+                      plan: data.plan ?? m.narrative.plan,
+                      tools: data.tools ?? m.narrative.tools,
+                    }
+                  : undefined,
+              }));
+            } else if (eventName === "layer" && data.layer) {
+              addLayerToSession(chatId, data.layer);
+              setFocusedLayerId(data.layer.id);
+              if (data.roiName && data.roiPolygon) {
+                setSessionRoi(chatId, data.roiName, data.roiPolygon);
+              }
+            } else if (eventName === "report" && data.report) {
+              addReportToSession(chatId, data.report);
+            } else if (eventName === "complete" && data.message) {
+              const serverMsg = data.message as RichChatMessage;
+              updateRichMessage(chatId, assistantMsgId, () => ({
+                ...serverMsg,
+                id: assistantMsgId,
+              }));
+              if (isReportRequest && data.report?.id) {
+                openReportInViewer(data.report.id);
+              }
+              useUserStore.getState().fetchAndSetUsage();
+            } else if (eventName === "error") {
+              throw new Error(data.error || "Analysis failed");
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split("\n\n");
+            buffer = blocks.pop() ?? "";
+
+            for (const block of blocks) {
+              const lines = block.split("\n");
+              let eventName = "message";
+              let dataStr = "";
+              for (const line of lines) {
+                if (line.startsWith("event:")) {
+                  eventName = line.slice(6).trim();
+                } else if (line.startsWith("data:")) {
+                  dataStr += line.slice(5).trim();
+                }
+              }
+              if (dataStr) {
+                try {
+                  handleSseEvent(eventName, JSON.parse(dataStr));
+                } catch {
+                  // ignore partial JSON chunk
+                }
+              }
+            }
+          }
+        } catch (err) {
+          if (controller.signal.aborted) {
+            return;
+          }
+          const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
+          updateRichMessage(chatId, assistantMsgId, (m) => ({
+            ...m,
+            narrative: m.narrative
+              ? {
+                  ...m.narrative,
                   status: "completed",
-                })),
-              }
-            : undefined,
-          introParagraph:
-            "For **summer 2020 (June 1 – August 31, 2020)**, tree cover made up **12.92%** of the analyzed region around Central Park, based on Google Dynamic World (10 m Sentinel-2 composite).",
-          tableLead: "Land cover breakdown for the analyzed region:",
-          table: CENTRAL_PARK_TABLE,
-          contextHeading: "Key context:",
-          contextBullets: [
-            {
-              bold: "Built Area is the dominant class.",
-              text: " That is unexpected for the park itself, which suggests the region analyzed likely extends into the surrounding Manhattan streets and neighborhoods. Check the region outline on the map.",
-            },
-            {
-              bold: '"Trees" means tree cover in general,',
-              text: " including forests, woodlots, and urban tree canopy. It is not a strict forest definition.",
-            },
-            {
-              text: "The composite drew on **22 Sentinel-2 scenes**. Mean classification confidence was **0.6754**, on a 0–1 scale, which is moderate.",
-            },
-          ],
-          chart: CENTRAL_PARK_CHART,
-          closingParagraph:
-            "The land cover map is on your map now and is available to download. Ask me to create a report anytime to open Report Composer in Insights Viewer.",
-          attributions: [
-            "Dataset: Google Dynamic World V1",
-            "Data source: Sentinel-2 L1C / Dynamic World",
-            "Provider: GeoRetina",
-            "License: CC-BY-4.0",
-          ],
-          artifacts: [
-            {
-              id: `artifact-lulc-${Date.now()}`,
-              kind: "raster",
-              title: CENTRAL_PARK_LAYER.name,
-              subtitle: "Click to open map",
-              layerId: CENTRAL_PARK_LAYER.id,
-            },
-          ],
-        }));
-        activeStreamMsgRef.current = null;
-        setIsLocalStreaming(false);
-        setActiveStreamingChatId(null);
-      }, 2200);
-
-      streamTimersRef.current = [t1, t2];
+                  isThinking: false,
+                  elapsedSeconds: secs,
+                  workedLabel: `Failed after ${secs}s`,
+                }
+              : undefined,
+            introParagraph:
+              err instanceof Error
+                ? `Analysis encountered an error: ${err.message}`
+                : "Analysis encountered an unexpected error.",
+          }));
+        } finally {
+          if (elapsedIntervalRef.current !== null) {
+            window.clearInterval(elapsedIntervalRef.current);
+            elapsedIntervalRef.current = null;
+          }
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+          }
+          activeStreamMsgRef.current = null;
+          setIsLocalStreaming(false);
+          setActiveStreamingChatId(null);
+        }
+      })();
     },
     [
       chatId,
       projects,
       activeProjectId,
+      selectedRoiGeometryInChat,
+      useSavedMemory,
+      agentMode,
       ensureSession,
       setSessionTitle,
+      setSessionRoi,
       upsertProjectChat,
       appendRichMessage,
       updateRichMessage,
       addLayerToSession,
       addReportToSession,
+      setFocusedLayerId,
       setActiveStreamingChatId,
       openReportInViewer,
       clearStreamTimers,
