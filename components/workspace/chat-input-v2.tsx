@@ -116,7 +116,7 @@ interface AtMentionCandidate {
 interface SavedLibraryRoi {
   id: string;
   name: string;
-  geometry: any;
+  geometry: GeoJSON.Geometry;
   source?: string;
 }
 
@@ -128,24 +128,30 @@ interface SavedLibraryDoc {
   sizeBytes?: number;
 }
 
-function extractGeometryFromGeoJson(parsed: any): GeoJSON.Geometry | null {
+function extractGeometryFromGeoJson(parsed: unknown): GeoJSON.Geometry | null {
   if (!parsed || typeof parsed !== "object") return null;
-  if (parsed.type === "FeatureCollection" && Array.isArray(parsed.features)) {
-    for (const f of parsed.features) {
+  const obj = parsed as {
+    type?: unknown;
+    features?: Array<{ geometry?: { type?: unknown; coordinates?: unknown } }>;
+    geometry?: { type?: unknown; coordinates?: unknown };
+    coordinates?: unknown;
+  };
+  if (obj.type === "FeatureCollection" && Array.isArray(obj.features)) {
+    for (const f of obj.features) {
       if (f?.geometry?.type && f.geometry.coordinates) {
-        return f.geometry as GeoJSON.Geometry;
+        return f.geometry as unknown as GeoJSON.Geometry;
       }
     }
     return null;
   }
-  if (parsed.type === "Feature" && parsed.geometry?.type) {
-    return parsed.geometry as GeoJSON.Geometry;
+  if (obj.type === "Feature" && obj.geometry?.type) {
+    return obj.geometry as unknown as GeoJSON.Geometry;
   }
   if (
-    typeof parsed.type === "string" &&
-    Array.isArray(parsed.coordinates)
+    typeof obj.type === "string" &&
+    Array.isArray(obj.coordinates)
   ) {
-    return parsed as GeoJSON.Geometry;
+    return obj as unknown as GeoJSON.Geometry;
   }
   return null;
 }
@@ -991,7 +997,7 @@ export default function ChatInputV2({
                                 Region Layers
                               </h3>
                               <div className="space-y-1.5">
-                                {roiGeometries.map((g: any, idx: number) => (
+                                {roiGeometries.map((g, idx) => (
                                   <div
                                     key={g.id ?? idx}
                                     className="flex items-center justify-between gap-2 rounded-md p-1.5 hover:bg-foreground/5"

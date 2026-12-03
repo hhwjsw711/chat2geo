@@ -64,9 +64,11 @@ export async function runGeeForestLoss(
     })
     .get("lossyear");
 
-  const [forestArea2000Raw, gainAreaRaw, lossHist, mapMeta] = await Promise.all([
+  const [forestArea2000Raw, gainAreaRaw] = await Promise.all([
     eeEvaluate<number | null>(forestAreaExpr, 26000),
     eeEvaluate<number | null>(gainAreaExpr, 26000),
+  ]);
+  const [lossHist, mapMeta] = await Promise.all([
     eeEvaluate<Record<string, number> | null>(lossHistExpr, 28000),
     eeGetMapId(
       lossYear.updateMask(lossYear.gt(0)),

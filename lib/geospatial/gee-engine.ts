@@ -242,7 +242,7 @@ function isTransientSocketError(err: unknown): boolean {
   return /aborted|ECONNRESET|ETIMEDOUT|socket hang up|Invalid JSON/i.test(msg);
 }
 
-async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -257,7 +257,7 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
         }
       }
       if (attempt < maxRetries && isTransientSocketError(err)) {
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
         continue;
       }
       throw err;
@@ -282,7 +282,7 @@ export function eeEvaluate<T>(computed: EeComputedObject, timeoutMs = 30000): Pr
         timeoutMs,
         "GEE evaluate"
       ),
-    1
+    2
   );
 }
 
@@ -306,7 +306,7 @@ export function eeGetMapId(
         timeoutMs,
         "GEE getMapId"
       ),
-    1
+    2
   );
 }
 

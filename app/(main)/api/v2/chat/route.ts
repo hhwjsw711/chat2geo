@@ -34,8 +34,10 @@ export const maxDuration = 60;
 interface AttachedFileSummary {
   name: string;
   type?: string;
+  kind?: string;
   sizeBytes?: number;
   preview?: string;
+  previewText?: string;
 }
 
 interface ChatV2RequestBody {
@@ -49,6 +51,7 @@ interface ChatV2RequestBody {
   agentMode?: "core" | "super";
   unitSystem?: "metric" | "imperial";
   attachedFiles?: AttachedFileSummary[];
+  attachments?: AttachedFileSummary[];
 }
 
 function detectAnalysisType(prompt: string): AnalysisTypeId {
@@ -275,14 +278,16 @@ export async function POST(request: Request) {
       prompt
     );
 
-  const attachedContext = (body.attachedFiles ?? [])
+  const allAttached = [...(body.attachedFiles ?? []), ...(body.attachments ?? [])];
+  const attachedContext = allAttached
     .slice(0, 5)
-    .map(
-      (f) =>
-        `- ${f.name}${f.type ? ` (${f.type})` : ""}${
-          f.preview ? `: ${f.preview.slice(0, 240)}` : ""
-        }`
-    )
+    .map((f) => {
+      const kind = f.type || f.kind;
+      const preview = f.preview || f.previewText;
+      return `- ${f.name}${kind ? ` (${kind})` : ""}${
+        preview ? `: ${preview.slice(0, 240)}` : ""
+      }`;
+    })
     .join("\n");
 
   const encoder = new TextEncoder();

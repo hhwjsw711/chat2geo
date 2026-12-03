@@ -5,7 +5,9 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "react-hot-toast";
 import ToastMessage from "@/features/ui/toast-message";
 import MainSidebar from "@/components/main-sidebar/main-sidebar";
-import ClientHydrator from "@/components/client-hydrator";
+import ClientHydrator, {
+  type ClientUserProfile,
+} from "@/components/client-hydrator";
 import SettingsModal from "@/components/settings/settings-modal";
 import EditProjectModal from "@/components/projects/edit-project-modal";
 
@@ -13,7 +15,7 @@ export default function ClientWrapper({
   userProfile,
   children,
 }: {
-  userProfile: any;
+  userProfile: ClientUserProfile | null;
   children: React.ReactNode;
 }) {
   return (

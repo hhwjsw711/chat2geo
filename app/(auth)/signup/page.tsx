@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 
@@ -52,23 +53,21 @@ export default function SignupPage() {
           <div className="flex w-full items-center lg:p-8">
             <div className="mx-auto flex w-full max-w-[350px] flex-col justify-center gap-6">
               <div className="flex justify-center lg:hidden">
-                <img
+                <Image
                   alt="GeoRetina AI logo"
                   width={80}
                   height={80}
-                  decoding="async"
                   className="dark:hidden"
-                  style={{ color: "transparent" }}
                   src="/georetina-logo-light.webp"
+                  priority
                 />
-                <img
+                <Image
                   alt="GeoRetina AI logo"
                   width={80}
                   height={80}
-                  decoding="async"
                   className="hidden dark:block"
-                  style={{ color: "transparent" }}
                   src="/georetina-logo.png"
+                  priority
                 />
               </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 
 // Deterministic 12x6 binary matrix (72 cells) matching app.georetina.ai's left branding visual
 // without SSR/CSR hydration mismatch.
@@ -208,13 +209,12 @@ export function AuthBrandingPanel() {
 
       {/* Top-Left Brand Logo */}
       <div className="relative z-20 flex items-center text-lg font-medium">
-        <img
+        <Image
           alt="georetina-logo"
           width={100}
           height={100}
-          decoding="async"
-          style={{ color: "transparent" }}
           src="/georetina-logo.png"
+          priority
         />
       </div>
 

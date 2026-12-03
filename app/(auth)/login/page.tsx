@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, FormEvent, useTransition } from "react";
@@ -80,23 +81,21 @@ export default function Login() {
       <div className="relative flex w-full items-center pb-20 md:min-h-screen lg:px-8 lg:pt-8 lg:pb-20">
         <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center space-y-6">
           <div className="flex justify-center lg:hidden">
-            <img
+            <Image
               alt="GeoRetina AI logo"
               width={80}
               height={80}
-              decoding="async"
               className="dark:hidden"
-              style={{ color: "transparent" }}
               src="/georetina-logo-light.webp"
+              priority
             />
-            <img
+            <Image
               alt="GeoRetina AI logo"
               width={80}
               height={80}
-              decoding="async"
               className="hidden dark:block"
-              style={{ color: "transparent" }}
               src="/georetina-logo.png"
+              priority
             />
           </div>
 

@@ -35,13 +35,16 @@ let cached: EarthEngine | null = null;
 // output. Falls back to undefined in ESM-native contexts (browser/tests),
 // which is fine — those contexts never reach a GEE call.
 // eslint-disable-next-line no-eval
-const evalRequire: any = eval("typeof require === 'function' ? require : undefined");
+const evalRequire: ((id: string) => unknown) | undefined = eval(
+  "typeof require === 'function' ? require : undefined"
+);
 
 function resolveEe(): EarthEngine {
   if (!cached) {
     const req =
-      (globalThis as Record<string, unknown>).__non_webpack_require__ ||
-      evalRequire;
+      ((globalThis as Record<string, unknown>).__non_webpack_require__ as
+        | ((id: string) => unknown)
+        | undefined) || evalRequire;
     if (!req) {
       throw new Error(
         "Cannot resolve @google/earthengine: no CommonJS require available in this runtime."
