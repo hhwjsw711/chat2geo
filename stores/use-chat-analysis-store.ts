@@ -438,6 +438,7 @@ interface ChatAnalysisStoreState {
   toggleLayerVisibility: (chatId: string, layerId: string) => void;
   setAllLayersVisibility: (chatId: string, visible: boolean) => void;
   setLayerOpacity: (chatId: string, layerId: string, opacity: number) => void;
+  reorderLayerInSession: (chatId: string, fromIndex: number, toIndex: number) => void;
   removeLayerFromSession: (chatId: string, layerId: string) => void;
   addReportToSession: (chatId: string, report: GeoRetinaReport) => void;
   setActiveReportId: (reportId: string | null) => void;
@@ -588,6 +589,33 @@ export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) =>
             layers: session.layers.map((l) =>
               l.id === layerId ? { ...l, opacity: Math.max(0, Math.min(1, opacity)) } : l
             ),
+          },
+        },
+      };
+    }),
+
+  reorderLayerInSession: (chatId, fromIndex, toIndex) =>
+    set((state) => {
+      const session = state.sessions[chatId];
+      if (!session) return state;
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= session.layers.length ||
+        toIndex >= session.layers.length ||
+        fromIndex === toIndex
+      ) {
+        return state;
+      }
+      const next = [...session.layers];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return {
+        sessions: {
+          ...state.sessions,
+          [chatId]: {
+            ...session,
+            layers: next,
           },
         },
       };

@@ -8,15 +8,38 @@ export type StudioMapTool = "explore" | "identify";
 export type StudioBasemapId = "satellite" | "roadmap" | "hybrid";
 export type StudioLayerKind = "vector" | "table" | "raster";
 
+export interface StudioRasterData {
+  width: number;
+  height: number;
+  /** Geographic WGS84 bounding box [west, south, east, north] for MapLibre overlay */
+  bbox: [number, number, number, number];
+  /** Row-major band 0 numeric grid (length = width * height) */
+  values: number[];
+  noData?: number;
+  min: number;
+  max: number;
+  /** Pre-rendered PNG data URL for instant MapLibre image overlay */
+  dataUrl?: string;
+  /** Optional remote raster tile template (e.g. GEE tileUrl) */
+  tileUrl?: string;
+  /** Optional palette legend entries */
+  legend?: Array<{ label: string; color: string; share?: string }>;
+}
+
 export interface StudioLayer {
   id: string;
   name: string;
   kind: StudioLayerKind;
   visible: boolean;
+  opacity?: number;
   color: string;
   featureCount: number;
   geometryType?: string;
+  /** Always stored in EPSG:4326 for MapLibre display */
   geojson?: GeoJSON.FeatureCollection;
+  /** Optional projected GeoJSON in target CRS for accurate coordinate export */
+  projectedGeojson?: GeoJSON.FeatureCollection;
+  raster?: StudioRasterData;
   rows?: Array<Record<string, unknown>>;
   fields: string[];
   bbox?: [number, number, number, number];
@@ -96,10 +119,12 @@ interface StudioState {
   setBasemapVisible: (visible: boolean) => void;
   setPointerCoords: (coords: { lat: number; lng: number } | null) => void;
   setScaleText: (scale: string) => void;
+  setCrsText: (crs: string) => void;
 
   addLayer: (layer: StudioLayer) => void;
   removeLayer: (id: string) => void;
   toggleLayerVisibility: (id: string) => void;
+  setLayerOpacity: (id: string, opacity: number) => void;
   moveLayer: (id: string, direction: "up" | "down") => void;
   setSelectedLayerId: (id: string | null) => void;
 
@@ -186,10 +211,11 @@ export const useStudioStore = create<StudioState>((set) => ({
   setBasemapVisible: (basemapVisible) => set({ basemapVisible }),
   setPointerCoords: (pointerCoords) => set({ pointerCoords }),
   setScaleText: (scaleText) => set({ scaleText }),
+  setCrsText: (crsText) => set({ crsText }),
 
   addLayer: (layer) =>
     set((s) => ({
-      layers: [layer, ...s.layers],
+      layers: [layer, ...s.layers.filter((l) => l.id !== layer.id)],
       selectedLayerId: layer.id,
     })),
   removeLayer: (id) =>
@@ -205,6 +231,12 @@ export const useStudioStore = create<StudioState>((set) => ({
     set((s) => ({
       layers: s.layers.map((l) =>
         l.id === id ? { ...l, visible: !l.visible } : l
+      ),
+    })),
+  setLayerOpacity: (id, opacity) =>
+    set((s) => ({
+      layers: s.layers.map((l) =>
+        l.id === id ? { ...l, opacity: Math.max(0, Math.min(1, opacity)) } : l
       ),
     })),
   moveLayer: (id, direction) =>

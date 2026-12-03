@@ -1,16 +1,63 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useStudioStore } from "@/stores/use-studio-store";
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  nextLayerColor,
+  StudioLayer,
+  useStudioStore,
+} from "@/stores/use-studio-store";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
+import {
+  AnalysisMapLayer,
+  useChatAnalysisStore,
+} from "@/stores/use-chat-analysis-store";
+import useROIStore from "@/features/maps/stores/use-roi-store";
+import {
+  convertAnalysisLayerToStudioLayer,
+  createSampleDemRasterLayer,
+  safeBbox,
+} from "@/lib/studio-geoprocessing";
 import {
   ChevronDownIcon,
   CloseIcon,
   FolderIcon,
   SearchIcon,
 } from "@/components/icons/georetina-icons";
+import type { StudioMapActions } from "./studio-ribbon";
 
 type AssetSourceTab = "outputs" | "uploads" | "regions" | "connected";
+
+interface LibraryAssetItem {
+  id: string;
+  source: AssetSourceTab;
+  name: string;
+  subtitle: string;
+  badge: string;
+  projectId?: string;
+  projectName?: string;
+  createdAt?: string;
+  toStudioLayer: (existingCount: number) => StudioLayer;
+}
+
+interface RemoteRoiRecord {
+  id: string;
+  name: string;
+  source?: string;
+  geometry: GeoJSON.Geometry;
+  areaSqKm?: number;
+  createdAt?: string;
+}
+
+interface RemoteKbDoc {
+  id: string;
+  name: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  updatedAt?: string;
+  excerpt?: string;
+  content?: string;
+}
 
 const SOURCE_TABS: Array<{
   id: AssetSourceTab;
@@ -20,34 +67,127 @@ const SOURCE_TABS: Array<{
   {
     id: "outputs",
     label: "Analysis outputs",
-    emptyText: "No analysis outputs yet.",
+    emptyText: "No analysis outputs yet. Run an analysis in Chat to populate outputs.",
   },
   {
     id: "uploads",
     label: "Uploaded files",
-    emptyText: "No uploaded files yet.",
+    emptyText: "No uploaded geospatial or tabular files yet.",
   },
   {
     id: "regions",
     label: "Regions of interest",
-    emptyText: "No saved regions of interest yet.",
+    emptyText: "No saved regions of interest yet. Draw an ROI on the map first.",
   },
   {
     id: "connected",
     label: "Connected accounts",
-    emptyText: "No connected account files available.",
+    emptyText: "Connect ArcGIS Online, Google Drive, or OneDrive in Integrations.",
   },
 ];
 
-export default function StudioAssetsLibraryModal() {
+function roiGeometryToStudioLayer(
+  id: string,
+  name: string,
+  geometry: GeoJSON.Geometry,
+  sourceLabel: string,
+  existingCount: number
+): StudioLayer {
+  const fc: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        geometry,
+        properties: {
+          name,
+          source: sourceLabel,
+        },
+      },
+    ],
+  };
+  return {
+    id: `studio-roi-${id}`,
+    name,
+    kind: "vector",
+    visible: true,
+    opacity: 0.8,
+    color: nextLayerColor(existingCount),
+    featureCount: 1,
+    geometryType: geometry.type,
+    geojson: fc,
+    fields: ["name", "source"],
+    bbox: safeBbox(fc),
+    crs: "EPSG:4326",
+    sourceName: sourceLabel,
+    addedAt: new Date().toISOString(),
+  };
+}
+
+export default function StudioAssetsLibraryModal({
+  mapActionsRef,
+}: {
+  mapActionsRef?: React.MutableRefObject<StudioMapActions | null>;
+}) {
+  const router = useRouter();
   const open = useStudioStore((s) => s.assetsLibraryOpen);
   const setOpen = useStudioStore((s) => s.setAssetsLibraryOpen);
+  const studioLayers = useStudioStore((s) => s.layers);
+  const addLayer = useStudioStore((s) => s.addLayer);
+  const addJob = useStudioStore((s) => s.addJob);
+
   const projects = useWorkspaceStore((s) => s.projects);
+  const integrations = useWorkspaceStore((s) => s.integrations);
+  const sessions = useChatAnalysisStore((s) => s.sessions);
+  const localRois = useROIStore((s) => s.roiGeometries);
 
   const [sourceTab, setSourceTab] = useState<AssetSourceTab>("outputs");
   const [query, setQuery] = useState("");
   const [projectFilter, setProjectFilter] = useState<string>("all");
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [remoteRois, setRemoteRois] = useState<RemoteRoiRecord[]>([]);
+  const [remoteDocs, setRemoteDocs] = useState<RemoteKbDoc[]>([]);
+  const [loadingRemote, setLoadingRemote] = useState(false);
+
+  // Hydrate ROIs and Knowledge Base uploads from backend when opened
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoadingRemote(true);
+    Promise.allSettled([
+      fetch("/api/v1/roi-geometries").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/knowledge-base/documents").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([roiRes, docRes]) => {
+        if (!active) return;
+        if (roiRes.status === "fulfilled" && roiRes.value) {
+          const list = Array.isArray(roiRes.value.rois)
+            ? roiRes.value.rois
+            : Array.isArray(roiRes.value.data)
+            ? roiRes.value.data
+            : [];
+          setRemoteRois(
+            list.filter(
+              (r: RemoteRoiRecord) => r && r.id && r.geometry && r.geometry.type
+            )
+          );
+        }
+        if (docRes.status === "fulfilled" && docRes.value) {
+          const docs = Array.isArray(docRes.value.documents)
+            ? docRes.value.documents
+            : [];
+          setRemoteDocs(docs);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingRemote(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +198,198 @@ export default function StudioAssetsLibraryModal() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, setOpen]);
 
+  // Build real asset items across all 4 tabs
+  const allAssets = useMemo<LibraryAssetItem[]>(() => {
+    const items: LibraryAssetItem[] = [];
+
+    // 1. Analysis outputs from all chat analysis sessions
+    const seenLayerIds = new Set<string>();
+    Object.values(sessions).forEach((session) => {
+      session.layers.forEach((layer: AnalysisMapLayer) => {
+        if (seenLayerIds.has(layer.id)) return;
+        seenLayerIds.add(layer.id);
+        items.push({
+          id: `out-${layer.id}`,
+          source: "outputs",
+          name: layer.name,
+          subtitle: `${session.projectName} · ${layer.kind.toUpperCase()} · ${layer.createdAt}`,
+          badge: layer.geojson ? "Vector" : "Raster",
+          projectId: session.projectId,
+          projectName: session.projectName,
+          createdAt: layer.createdAt,
+          toStudioLayer: (count) =>
+            convertAnalysisLayerToStudioLayer(layer, count),
+        });
+      });
+    });
+
+    // 2. Uploaded files (attached GeoJSON ROIs + Knowledge Base docs)
+    const attachedRois = [
+      ...localRois.filter((r) => r.source === "attached"),
+      ...remoteRois.filter(
+        (rr) =>
+          rr.source === "attached" &&
+          !localRois.some((lr) => lr.id === rr.id || lr.name === rr.name)
+      ),
+    ];
+    attachedRois.forEach((roi) => {
+      const geom =
+        "geometry" in roi
+          ? (roi.geometry as GeoJSON.Geometry)
+          : (null as unknown as GeoJSON.Geometry);
+      if (!geom) return;
+      items.push({
+        id: `upl-roi-${roi.id}`,
+        source: "uploads",
+        name: roi.name,
+        subtitle: `Uploaded GeoJSON · ${geom.type}`,
+        badge: "GeoJSON",
+        toStudioLayer: (count) =>
+          roiGeometryToStudioLayer(roi.id, roi.name, geom, "Uploaded file", count),
+      });
+    });
+
+    remoteDocs.forEach((doc) => {
+      items.push({
+        id: `upl-doc-${doc.id}`,
+        source: "uploads",
+        name: doc.name,
+        subtitle: `Knowledge Base · ${doc.mimeType || "Document"}${
+          doc.sizeBytes ? ` · ${Math.max(1, Math.round(doc.sizeBytes / 1024))} KB` : ""
+        }`,
+        badge: "Table",
+        toStudioLayer: (count) => ({
+          id: `studio-doc-${doc.id}`,
+          name: doc.name.replace(/\.[^.]+$/, ""),
+          kind: "table",
+          visible: true,
+          color: nextLayerColor(count),
+          featureCount: 1,
+          rows: [
+            {
+              document: doc.name,
+              type: doc.mimeType ?? "text/plain",
+              size_bytes: doc.sizeBytes ?? 0,
+              excerpt: (doc.excerpt ?? doc.content ?? "").slice(0, 240),
+            },
+          ],
+          fields: ["document", "type", "size_bytes", "excerpt"],
+          crs: "Tabular",
+          sourceName: "Knowledge Base",
+          addedAt: new Date().toISOString(),
+        }),
+      });
+    });
+
+    // 3. Regions of interest (merged local + backend, deduplicated by name/id)
+    const seenRois = new Set<string>();
+    const mergedRois: Array<{
+      id: string;
+      name: string;
+      source: string;
+      geometry: GeoJSON.Geometry;
+    }> = [];
+    for (const lr of localRois) {
+      if (!lr.geometry) continue;
+      seenRois.add(lr.id);
+      seenRois.add(lr.name.toLowerCase());
+      mergedRois.push({
+        id: lr.id,
+        name: lr.name,
+        source: lr.source || "drawn",
+        geometry: lr.geometry as GeoJSON.Geometry,
+      });
+    }
+    for (const rr of remoteRois) {
+      if (seenRois.has(rr.id) || seenRois.has(rr.name.toLowerCase())) continue;
+      seenRois.add(rr.id);
+      mergedRois.push({
+        id: rr.id,
+        name: rr.name,
+        source: rr.source || "saved",
+        geometry: rr.geometry,
+      });
+    }
+
+    mergedRois.forEach((roi) => {
+      items.push({
+        id: `roi-${roi.id}`,
+        source: "regions",
+        name: roi.name,
+        subtitle: `Saved ROI (${roi.source}) · ${roi.geometry.type}`,
+        badge: "ROI",
+        toStudioLayer: (count) =>
+          roiGeometryToStudioLayer(roi.id, roi.name, roi.geometry, "Saved ROI", count),
+      });
+    });
+
+    // 4. Connected accounts + Open Elevation DEM starter raster
+    const connectedProviders = Object.entries(integrations).filter(
+      ([, v]) => v?.connected
+    );
+    connectedProviders.forEach(([provider, status]) => {
+      const label =
+        provider === "arcgis_online"
+          ? "ArcGIS Online"
+          : provider === "google_drive"
+          ? "Google Drive"
+          : "Microsoft OneDrive";
+      items.push({
+        id: `conn-${provider}`,
+        source: "connected",
+        name: `${label} — Workspace Terrain DEM`,
+        subtitle: `Connected (${status.accountLabel || "Active"}) · 64×64 Elevation Raster`,
+        badge: "DEM Raster",
+        toStudioLayer: (count) =>
+          createSampleDemRasterLayer(
+            [-73.966, 40.7825],
+            `${label} Elevation DEM`,
+            count
+          ),
+      });
+    });
+
+    return items;
+  }, [sessions, localRois, remoteRois, remoteDocs, integrations]);
+
+  const countsByTab = useMemo(() => {
+    const counts: Record<AssetSourceTab, number> = {
+      outputs: 0,
+      uploads: 0,
+      regions: 0,
+      connected: 0,
+    };
+    for (const item of allAssets) {
+      counts[item.source] += 1;
+    }
+    return counts;
+  }, [allAssets]);
+
+  const visibleItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allAssets.filter((item) => {
+      if (item.source !== sourceTab) return false;
+      if (
+        projectFilter !== "all" &&
+        item.projectId &&
+        item.projectId !== projectFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q) ||
+        (item.projectName?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [allAssets, sourceTab, projectFilter, query]);
+
+  const selectedItems = useMemo(
+    () => allAssets.filter((item) => selectedIds[item.id]),
+    [allAssets, selectedIds]
+  );
+
   if (!open) return null;
 
   const activeSource =
@@ -66,6 +398,67 @@ export default function StudioAssetsLibraryModal() {
     projectFilter === "all"
       ? "All projects"
       : projects.find((p) => p.id === projectFilter)?.name ?? "All projects";
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleAddSelected = () => {
+    if (selectedItems.length === 0) return;
+    let count = studioLayers.length;
+    let lastBbox: [number, number, number, number] | undefined;
+
+    for (const item of selectedItems) {
+      const start = performance.now();
+      const layer = item.toStudioLayer(count);
+      count += 1;
+      addLayer(layer);
+      if (layer.bbox) lastBbox = layer.bbox;
+      addJob({
+        id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: `Add ${item.name}`,
+        category: "data",
+        status: "completed",
+        detail: `Loaded from Assets Library (${layer.featureCount.toLocaleString("en-US")} ${
+          layer.kind === "table"
+            ? "rows"
+            : layer.kind === "raster"
+            ? "cells"
+            : "features"
+        })`,
+        createdAt: new Date().toISOString(),
+        durationMs: Math.max(1, Math.round(performance.now() - start)),
+        outputLayerId: layer.id,
+      });
+    }
+
+    if (lastBbox) {
+      mapActionsRef?.current?.zoomToLayer(lastBbox);
+    }
+    setSelectedIds({});
+    setOpen(false);
+  };
+
+  const handleLoadDemSample = () => {
+    const layer = createSampleDemRasterLayer(
+      [-73.966, 40.7825],
+      "Manhattan_Terrain_DEM",
+      studioLayers.length
+    );
+    addLayer(layer);
+    addJob({
+      id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: `Add ${layer.name}`,
+      category: "data",
+      status: "completed",
+      detail: `Loaded 64×64 DEM raster grid (${layer.raster?.min.toFixed(0)}–${layer.raster?.max.toFixed(0)} m)`,
+      createdAt: new Date().toISOString(),
+      durationMs: 2,
+      outputLayerId: layer.id,
+    });
+    if (layer.bbox) mapActionsRef?.current?.zoomToLayer(layer.bbox);
+    setOpen(false);
+  };
 
   return (
     <div className="fixed inset-0 z-[12000] flex items-center justify-center">
@@ -126,7 +519,7 @@ export default function StudioAssetsLibraryModal() {
                 >
                   <span className="min-w-0 flex-1 truncate">{tab.label}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    0
+                    {countsByTab[tab.id]}
                   </span>
                 </button>
               );
@@ -158,6 +551,7 @@ export default function StudioAssetsLibraryModal() {
                   type="button"
                   role="combobox"
                   aria-expanded={projectMenuOpen}
+                  aria-controls="studio-assets-project-listbox"
                   aria-label="Project"
                   onClick={() => setProjectMenuOpen(!projectMenuOpen)}
                   className="flex h-10 w-full cursor-pointer items-center justify-between rounded-md border border-input bg-input-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
@@ -173,9 +567,15 @@ export default function StudioAssetsLibraryModal() {
                 </button>
 
                 {projectMenuOpen && (
-                  <div className="absolute right-0 top-full z-20 mt-1 w-full rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md">
+                  <div
+                    id="studio-assets-project-listbox"
+                    role="listbox"
+                    className="absolute right-0 top-full z-20 mt-1 w-full rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+                  >
                     <button
                       type="button"
+                      role="option"
+                      aria-selected={projectFilter === "all"}
                       onClick={() => {
                         setProjectFilter("all");
                         setProjectMenuOpen(false);
@@ -190,6 +590,8 @@ export default function StudioAssetsLibraryModal() {
                       <button
                         key={p.id}
                         type="button"
+                        role="option"
+                        aria-selected={projectFilter === p.id}
                         onClick={() => {
                           setProjectFilter(p.id);
                           setProjectMenuOpen(false);
@@ -207,9 +609,87 @@ export default function StudioAssetsLibraryModal() {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto border-t border-[hsl(var(--sidebar-border))]">
-              <div className="flex h-full items-center justify-center px-4 py-10 text-sm text-muted-foreground">
-                {activeSource.emptyText}
-              </div>
+              {loadingRemote && visibleItems.length === 0 ? (
+                <div className="flex h-full items-center justify-center px-4 py-10 text-sm text-muted-foreground">
+                  Loading workspace assets...
+                </div>
+              ) : visibleItems.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center text-sm text-muted-foreground">
+                  <p>{activeSource.emptyText}</p>
+                  {sourceTab === "connected" && (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          router.push("/integrations");
+                        }}
+                        className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-hover"
+                      >
+                        Manage integrations
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLoadDemSample}
+                        className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-hover"
+                      >
+                        Load sample DEM raster
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <ul className="divide-y divide-border/60 p-2">
+                  {visibleItems.map((item) => {
+                    const checked = Boolean(selectedIds[item.id]);
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSelect(item.id)}
+                          className={`flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
+                            checked ? "bg-foreground/10" : "hover:bg-hover"
+                          }`}
+                        >
+                          <span
+                            role="checkbox"
+                            aria-checked={checked}
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                              checked
+                                ? "border-foreground bg-foreground text-background"
+                                : "border-foreground/35 bg-background"
+                            }`}
+                          >
+                            {checked && (
+                              <svg
+                                width="10"
+                                height="10"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="3"
+                              >
+                                <path d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {item.name}
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full border border-border bg-background/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {item.badge}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           </div>
         </div>
@@ -217,7 +697,11 @@ export default function StudioAssetsLibraryModal() {
         {/* Footer */}
         <div className="flex items-center gap-2 border-t border-[hsl(var(--sidebar-border))] px-6 py-4">
           <p className="mr-2 min-w-0 flex-1 text-xs leading-[18px] text-muted-foreground">
-            Choose the files to add. Each opens as a layer in Contents.
+            {selectedItems.length > 0
+              ? `${selectedItems.length} ${
+                  selectedItems.length === 1 ? "asset" : "assets"
+                } selected. Each opens as a layer in Contents.`
+              : "Choose the files to add. Each opens as a layer in Contents."}
           </p>
           <button
             type="button"
@@ -228,10 +712,11 @@ export default function StudioAssetsLibraryModal() {
           </button>
           <button
             type="button"
-            disabled
+            disabled={selectedItems.length === 0}
+            onClick={handleAddSelected}
             className="btn-gradient inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium whitespace-nowrap text-background transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Add
+            Add{selectedItems.length > 0 ? ` (${selectedItems.length})` : ""}
           </button>
         </div>
 

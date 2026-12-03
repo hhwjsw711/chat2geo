@@ -1,11 +1,24 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import * as turf from "@turf/turf";
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  Layers,
+  Ruler,
+  Square,
+  Pentagon,
+  Check,
+  Trash2,
+  Mountain,
+  RotateCcw,
+} from "lucide-react";
 import {
   AttributeTableIcon,
   CheckCircleIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -16,24 +29,36 @@ import {
   MaximizeMapIcon,
   SearchIcon,
   SelectRoiIcon,
-  ZoomToFeatureIcon,
 } from "@/components/icons/georetina-icons";
 import { BasemapOption, useWorkspaceStore } from "@/stores/use-workspace-store";
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
+import { useStudioStore } from "@/stores/use-studio-store";
 import StudioWorkbench from "@/components/studio/studio-workbench";
 import ReportViewer from "@/components/workspace/report-viewer";
 import {
   AnalysisMapLayer,
+  CENTRAL_PARK_LAYER,
   CENTRAL_PARK_REPORT,
   FOREST_LOSS_DOC_REPORT,
   useChatAnalysisStore,
 } from "@/stores/use-chat-analysis-store";
+import { convertAnalysisLayerToStudioLayer } from "@/lib/studio-geoprocessing";
 
 interface InsightsViewerProps {
   onClose: () => void;
   chatId?: string;
   initialLayersDrawerOpen?: boolean;
+}
+
+interface LegacyMapLayerLike {
+  id?: string;
+  name?: string;
+  visible?: boolean;
+  opacity?: number;
+  type?: string;
+  geojson?: GeoJSON.FeatureCollection;
+  tileUrl?: string;
 }
 
 const CURATED_ADDRESSES: Array<{
@@ -55,12 +80,6 @@ const CURATED_ADDRESSES: Array<{
     zoom: 14,
   },
   {
-    title: "Central Park",
-    subtitle: "Buffalo, New York, USA",
-    center: [-78.842, 42.936],
-    zoom: 13.5,
-  },
-  {
     title: "Querência",
     subtitle: "Mato Grosso, Brazil",
     center: [-52.19, -12.61],
@@ -72,17 +91,22 @@ const CURATED_ADDRESSES: Array<{
     center: [-75.6972, 45.4215],
     zoom: 12,
   },
+  {
+    title: "Tokyo",
+    subtitle: "Japan",
+    center: [139.6917, 35.6895],
+    zoom: 11.5,
+  },
 ];
 
-/** Realistic Central Park Dynamic World Land Cover GeoJSON mosaic (Built, Water, Trees, Grass) */
-function buildCentralParkLulcGeoJson(): GeoJSON.FeatureCollection {
+/** Central Park preset sample mosaic (ONLY used for the official Central Park preset layer id) */
+function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
     features: [
-      // Outer Square ROI — Built Area base (Manhattan grid)
       {
         type: "Feature",
-        properties: { className: "Built Area", color: "#C4281B" },
+        properties: { className: "Built Area", sharePct: 68.62, color: "#C4281B", height: 42 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -96,10 +120,9 @@ function buildCentralParkLulcGeoJson(): GeoJSON.FeatureCollection {
           ],
         },
       },
-      // Hudson River (west water edge)
       {
         type: "Feature",
-        properties: { className: "Water", color: "#419BDF" },
+        properties: { className: "Water", sharePct: 18.24, color: "#419BDF", height: 2 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -113,26 +136,9 @@ function buildCentralParkLulcGeoJson(): GeoJSON.FeatureCollection {
           ],
         },
       },
-      // East River (east water edge)
       {
         type: "Feature",
-        properties: { className: "Water", color: "#419BDF" },
-        geometry: {
-          type: "Polygon",
-          coordinates: [
-            [
-              [-73.951, 40.7615],
-              [-73.9425, 40.778],
-              [-73.9425, 40.7615],
-              [-73.951, 40.7615],
-            ],
-          ],
-        },
-      },
-      // Central Park Trees Canopy (diagonal rectangle)
-      {
-        type: "Feature",
-        properties: { className: "Trees", color: "#397D49" },
+        properties: { className: "Trees", sharePct: 12.92, color: "#397D49", height: 16 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -146,10 +152,9 @@ function buildCentralParkLulcGeoJson(): GeoJSON.FeatureCollection {
           ],
         },
       },
-      // Jacqueline Kennedy Onassis Reservoir (Water)
       {
         type: "Feature",
-        properties: { className: "Water", color: "#419BDF" },
+        properties: { className: "Water (Reservoir)", sharePct: 2.1, color: "#419BDF", height: 2 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -163,27 +168,9 @@ function buildCentralParkLulcGeoJson(): GeoJSON.FeatureCollection {
           ],
         },
       },
-      // The Lake & Pond (Water)
       {
         type: "Feature",
-        properties: { className: "Water", color: "#419BDF" },
-        geometry: {
-          type: "Polygon",
-          coordinates: [
-            [
-              [-73.974, 40.7745],
-              [-73.9695, 40.7735],
-              [-73.9685, 40.777],
-              [-73.973, 40.7782],
-              [-73.974, 40.7745],
-            ],
-          ],
-        },
-      },
-      // Great Lawn & Sheep Meadow (Grass)
-      {
-        type: "Feature",
-        properties: { className: "Grass", color: "#88B053" },
+        properties: { className: "Grass", sharePct: 0.19, color: "#88B053", height: 4 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -229,6 +216,56 @@ const BASEMAP_CARDS: Array<{
   },
 ];
 
+function buildRectangleRing(
+  a: [number, number],
+  b: [number, number]
+): [number, number][] {
+  const minLng = Math.min(a[0], b[0]);
+  const maxLng = Math.max(a[0], b[0]);
+  const minLat = Math.min(a[1], b[1]);
+  const maxLat = Math.max(a[1], b[1]);
+  return [
+    [minLng, minLat],
+    [maxLng, minLat],
+    [maxLng, maxLat],
+    [minLng, maxLat],
+    [minLng, minLat],
+  ];
+}
+
+function formatAreaMetric(areaM2: number, unitSystem: "metric" | "imperial"): string {
+  if (unitSystem === "imperial") {
+    const sqMi = areaM2 / 2_589_988.11;
+    if (sqMi >= 0.1) return `${sqMi.toFixed(2)} sq mi`;
+    const acres = areaM2 / 4046.856;
+    return `${acres.toFixed(1)} acres`;
+  }
+  const km2 = areaM2 / 1_000_000;
+  if (km2 >= 0.1) return `${km2.toFixed(2)} km²`;
+  const ha = areaM2 / 10_000;
+  return `${ha.toFixed(2)} ha`;
+}
+
+function formatDistanceMetric(meters: number, unitSystem: "metric" | "imperial"): string {
+  if (unitSystem === "imperial") {
+    const miles = meters / 1609.344;
+    if (miles >= 0.1) return `${miles.toFixed(2)} mi`;
+    return `${Math.round(meters * 3.28084).toLocaleString("en-US")} ft`;
+  }
+  if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
+  return `${Math.round(meters).toLocaleString("en-US")} m`;
+}
+
+function downloadBlob(content: string, filename: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function InsightsViewer({
   onClose,
   chatId,
@@ -236,6 +273,9 @@ export default function InsightsViewer({
 }: InsightsViewerProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const scaleControlRef = useRef<maplibregl.ScaleControl | null>(null);
+  const syncedDynamicLayerIdsRef = useRef<string[]>([]);
+  const syncedDynamicSourceIdsRef = useRef<string[]>([]);
 
   const insightsTab = useWorkspaceStore((s) => s.insightsTab);
   const setInsightsTab = useWorkspaceStore((s) => s.setInsightsTab);
@@ -247,9 +287,19 @@ export default function InsightsViewer({
 
   const isROIDrawingActive = useROIStore((s) => s.isROIDrawingActive);
   const setIsROIDrawingActive = useROIStore((s) => s.setIsROIDrawingActive);
+  const roiGeometries = useROIStore((s) => s.roiGeometries);
+  const addRoiGeometry = useROIStore((s) => s.addRoiGeometry);
+  const setSelectedGeometryByName = useROIStore(
+    (s) => s.setSelectedGeometryByName
+  );
+  const setIsRoiFinalized = useROIStore((s) => s.setIsRoiFinalized);
+
   const mapLayers = useMapLayersStore((s) => s.mapLayers);
   const setMapCurrent = useMapLayersStore((s) => s.setMapCurrent);
   const setMapLoaded = useMapLayersStore((s) => s.setMapLoaded);
+
+  const addStudioLayer = useStudioStore((s) => s.addLayer);
+  const studioLayers = useStudioStore((s) => s.layers);
 
   const sessions = useChatAnalysisStore((s) => s.sessions);
   const activeReportId = useChatAnalysisStore((s) => s.activeReportId);
@@ -261,24 +311,31 @@ export default function InsightsViewer({
     (s) => s.setAllLayersVisibility
   );
   const setSessionLayerOpacity = useChatAnalysisStore((s) => s.setLayerOpacity);
+  const reorderLayerInSession = useChatAnalysisStore(
+    (s) => s.reorderLayerInSession
+  );
   const removeSessionLayer = useChatAnalysisStore(
     (s) => s.removeLayerFromSession
   );
 
   const activeSession = chatId ? sessions[chatId] : undefined;
-  const sessionLayers: AnalysisMapLayer[] = activeSession?.layers ?? [];
+  const sessionLayers = useMemo<AnalysisMapLayer[]>(
+    () => activeSession?.layers ?? [],
+    [activeSession]
+  );
   const activeReport =
     activeSession?.reports.find((r) => r.id === activeReportId) ??
     (activeReportId === FOREST_LOSS_DOC_REPORT.id
       ? FOREST_LOSS_DOC_REPORT
       : activeSession?.reports[0] ?? CENTRAL_PARK_REPORT);
 
-  const [layersDrawerOpen, setLayersDrawerOpen] = useState(initialLayersDrawerOpen);
+  const [layersDrawerOpen, setLayersDrawerOpen] = useState(
+    initialLayersDrawerOpen
+  );
   useEffect(() => {
-    if (initialLayersDrawerOpen) {
-      setLayersDrawerOpen(true);
-    }
+    if (initialLayersDrawerOpen) setLayersDrawerOpen(true);
   }, [initialLayersDrawerOpen]);
+
   const [layerSearch, setLayerSearch] = useState("");
   const [expandedLegendIds, setExpandedLegendIds] = useState<
     Record<string, boolean>
@@ -286,14 +343,86 @@ export default function InsightsViewer({
   const [opacityOpenLayerId, setOpacityOpenLayerId] = useState<string | null>(
     null
   );
+  const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
   const [mapLegendOpen, setMapLegendOpen] = useState(false);
   const [basemapPickerOpen, setBasemapPickerOpen] = useState(false);
   const [attrTableOpen, setAttrTableOpen] = useState(false);
+  const [attrLayerId, setAttrLayerId] = useState<string>("");
+  const [attrSearch, setAttrSearch] = useState("");
+  const [attrSortCol, setAttrSortCol] = useState<string | null>(null);
+  const [attrSortAsc, setAttrSortAsc] = useState(true);
   const [addressSearchOpen, setAddressSearchOpen] = useState(false);
   const [addressQuery, setAddressQuery] = useState("");
   const [showRoiHelp, setShowRoiHelp] = useState(true);
   const [isMaximized, setIsMaximized] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+
+  // 3D Terrain Exaggeration State
+  const [terrainExaggeration, setTerrainExaggeration] = useState<number>(1.5);
+
+  // Real Draw ROI State
+  const [roiDrawShape, setRoiDrawShape] = useState<"rectangle" | "polygon">(
+    "rectangle"
+  );
+  const [roiVertices, setRoiVertices] = useState<[number, number][]>([]);
+  const [roiHoverPoint, setRoiHoverPoint] = useState<[number, number] | null>(
+    null
+  );
+  const [pendingRoiPolygon, setPendingRoiPolygon] =
+    useState<GeoJSON.Polygon | null>(null);
+  const [pendingRoiName, setPendingRoiName] = useState<string>("");
+  const [savingRoi, setSavingRoi] = useState(false);
+
+  // Real Turf.js Measure Tool State
+  const [measureMode, setMeasureMode] = useState<"off" | "distance" | "area">(
+    "off"
+  );
+  const [measurePoints, setMeasurePoints] = useState<[number, number][]>([]);
+  const [measureHoverPoint, setMeasureHoverPoint] = useState<
+    [number, number] | null
+  >(null);
+
+  // Combine session layers + legacy mapLayers cleanly (no `any`)
+  const combinedLayers = useMemo<AnalysisMapLayer[]>(() => {
+    const extras: AnalysisMapLayer[] = (
+      (mapLayers as unknown as LegacyMapLayerLike[]) || []
+    )
+      .filter((ml) => !sessionLayers.some((sl) => sl.id === ml.id))
+      .map((ml) => {
+        let bounds: [[number, number], [number, number]] = [
+          [-180, -85],
+          [180, 85],
+        ];
+        let center: [number, number] = [0, 20];
+        if (ml.geojson && ml.geojson.features.length > 0) {
+          try {
+            const b = turf.bbox(ml.geojson);
+            bounds = [
+              [b[0], b[1]],
+              [b[2], b[3]],
+            ];
+            center = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+          } catch {
+            // keep default
+          }
+        }
+        return {
+          id: String(ml.id || ml.name || "layer"),
+          name: String(ml.name || "Map Layer"),
+          createdAt: "Session layer",
+          visible: ml.visible !== false,
+          opacity: typeof ml.opacity === "number" ? ml.opacity : 0.85,
+          kind: ml.type === "roi" || ml.geojson ? "vector" : "raster",
+          center,
+          zoom: 12,
+          bounds,
+          legend: [],
+          geojson: ml.geojson,
+          tileUrl: ml.tileUrl,
+        };
+      });
+    return [...sessionLayers, ...extras];
+  }, [sessionLayers, mapLayers]);
 
   // Initialize MapLibre map
   useEffect(() => {
@@ -324,6 +453,15 @@ export default function InsightsViewer({
             ],
             tileSize: 256,
           },
+          "georetina-dem": {
+            type: "raster-dem",
+            tiles: [
+              "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+            ],
+            encoding: "terrarium",
+            tileSize: 256,
+            maxzoom: 14,
+          },
         },
         layers: [
           {
@@ -350,28 +488,124 @@ export default function InsightsViewer({
       zoom: 2.2,
       pitch: 0,
       bearing: 0,
+      maxPitch: 75,
     });
 
-    map.addControl(
-      new maplibregl.ScaleControl({
-        maxWidth: 80,
-        unit: unitSystem === "imperial" ? "imperial" : "metric",
-      }),
-      "bottom-left"
-    );
+    const scaleCtrl = new maplibregl.ScaleControl({
+      maxWidth: 96,
+      unit: unitSystem === "imperial" ? "imperial" : "metric",
+    });
+    scaleControlRef.current = scaleCtrl;
+    map.addControl(scaleCtrl, "bottom-left");
+
     map.addControl(
       new maplibregl.AttributionControl({
         compact: false,
-        customAttribution: '<span style="font-weight: 500;">Google Maps</span>',
+        customAttribution:
+          '<span style="font-weight: 500;">Esri World Imagery / OpenStreetMap</span>',
       }),
       "bottom-right"
     );
     map.addControl(
-      new maplibregl.NavigationControl({ showCompass: true, showZoom: true }),
+      new maplibregl.NavigationControl({
+        showCompass: true,
+        showZoom: true,
+        visualizePitch: true,
+      }),
       "bottom-right"
     );
 
     map.on("load", () => {
+      // Dedicated overlay sources for interactive ROI drawing, saved ROIs, and Turf Measure tool
+      map.addSource("georetina-saved-rois", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "georetina-saved-rois-fill",
+        type: "fill",
+        source: "georetina-saved-rois",
+        paint: { "fill-color": "#f59e0b", "fill-opacity": 0.12 },
+      });
+      map.addLayer({
+        id: "georetina-saved-rois-outline",
+        type: "line",
+        source: "georetina-saved-rois",
+        paint: {
+          "line-color": "#f59e0b",
+          "line-width": 2.2,
+          "line-dasharray": [3, 2],
+        },
+      });
+
+      map.addSource("georetina-draw-preview", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "georetina-draw-preview-fill",
+        type: "fill",
+        source: "georetina-draw-preview",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#10b981", "fill-opacity": 0.2 },
+      });
+      map.addLayer({
+        id: "georetina-draw-preview-line",
+        type: "line",
+        source: "georetina-draw-preview",
+        paint: {
+          "line-color": "#10b981",
+          "line-width": 2.5,
+          "line-dasharray": [2, 2],
+        },
+      });
+      map.addLayer({
+        id: "georetina-draw-preview-pts",
+        type: "circle",
+        source: "georetina-draw-preview",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#ffffff",
+          "circle-stroke-color": "#10b981",
+          "circle-stroke-width": 2,
+        },
+      });
+
+      map.addSource("georetina-measure", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "georetina-measure-fill",
+        type: "fill",
+        source: "georetina-measure",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#3b82f6", "fill-opacity": 0.18 },
+      });
+      map.addLayer({
+        id: "georetina-measure-line",
+        type: "line",
+        source: "georetina-measure",
+        paint: {
+          "line-color": "#3b82f6",
+          "line-width": 2.5,
+          "line-dasharray": [3, 2],
+        },
+      });
+      map.addLayer({
+        id: "georetina-measure-pts",
+        type: "circle",
+        source: "georetina-measure",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 4.5,
+          "circle-color": "#3b82f6",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2,
+        },
+      });
+
       setMapLoaded(true);
       setMapReady(true);
     });
@@ -388,16 +622,36 @@ export default function InsightsViewer({
       resizeObserver.disconnect();
       map.remove();
       mapInstanceRef.current = null;
+      scaleControlRef.current = null;
       setMapCurrent(null);
       setMapLoaded(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Dynamically update ScaleControl unit when unitSystem changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+    try {
+      if (scaleControlRef.current) {
+        map.removeControl(scaleControlRef.current);
+      }
+      const nextScale = new maplibregl.ScaleControl({
+        maxWidth: 96,
+        unit: unitSystem === "imperial" ? "imperial" : "metric",
+      });
+      scaleControlRef.current = nextScale;
+      map.addControl(nextScale, "bottom-left");
+    } catch {
+      // ignore
+    }
+  }, [unitSystem, mapReady]);
+
   // Sync basemap visibility
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapReady || !map.isStyleLoaded()) return;
     try {
       map.setLayoutProperty(
         "satellite-layer",
@@ -415,165 +669,265 @@ export default function InsightsViewer({
         basemapOption === "hybrid" ? "visible" : "none"
       );
     } catch {
-      // style still hydrating
+      // style hydrating
     }
-  }, [basemapOption]);
+  }, [basemapOption, mapReady]);
 
-  const activeTileUrlRef = useRef<string | null>(null);
+  // Real 3D Terrain + Camera Pitch toggle (replaces fake 13% spinner)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    try {
+      if (insightsTab === "3d") {
+        if (map.getSource("georetina-dem")) {
+          map.setTerrain({
+            source: "georetina-dem",
+            exaggeration: terrainExaggeration,
+          });
+        }
+        map.easeTo({
+          pitch: 60,
+          bearing: -17.6,
+          duration: 700,
+        });
+      } else if (insightsTab === "map") {
+        map.setTerrain(null);
+        map.easeTo({
+          pitch: 0,
+          bearing: 0,
+          duration: 500,
+        });
+      }
+    } catch {
+      // terrain transition safe guard
+    }
+  }, [insightsTab, terrainExaggeration, mapReady]);
 
-  // Sync live analysis overlay (real GEE raster tileUrl, dynamic GeoJSON, or Central Park fallback) & ROI outline to MapLibre
+  // Sync ALL analysis layers simultaneously in drawing order (bottom-to-top, top layer first)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady || !map.isStyleLoaded()) return;
 
-    const primaryLayer =
-      sessionLayers.find((l) => l.id === focusedLayerId) ?? sessionLayers[0];
-    const sourceId = "georetina-analysis-lulc";
-    const fillLayerId = "georetina-analysis-lulc-fill";
-    const rasterSourceId = "georetina-analysis-gee-raster-src";
-    const rasterLayerId = "georetina-analysis-gee-raster-layer";
-    const borderSourceId = "georetina-analysis-roi-box";
-    const borderLayerId = "georetina-analysis-roi-outline";
-
     try {
-      if (!primaryLayer) {
-        if (map.getLayer(borderLayerId)) map.removeLayer(borderLayerId);
-        if (map.getLayer(rasterLayerId)) map.removeLayer(rasterLayerId);
-        if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId);
-        if (map.getSource(borderSourceId)) map.removeSource(borderSourceId);
-        if (map.getSource(rasterSourceId)) map.removeSource(rasterSourceId);
-        if (map.getSource(sourceId)) map.removeSource(sourceId);
-        activeTileUrlRef.current = null;
-        return;
+      // Remove previously rendered dynamic layers & sources
+      for (const lid of syncedDynamicLayerIdsRef.current) {
+        if (map.getLayer(lid)) map.removeLayer(lid);
+      }
+      for (const sid of syncedDynamicSourceIdsRef.current) {
+        if (map.getSource(sid)) map.removeSource(sid);
       }
 
-      const [[w, s], [e, n]] = primaryLayer.bounds;
-      const roiBoxGeoJson: GeoJSON.FeatureCollection = {
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            properties: {},
-            geometry: {
-              type: "Polygon",
-              coordinates: [
-                [
-                  [w, s],
-                  [e, s],
-                  [e, n],
-                  [w, n],
-                  [w, s],
-                ],
-              ],
-            },
-          },
-        ],
-      };
+      const nextLayerIds: string[] = [];
+      const nextSourceIds: string[] = [];
+      const anchorLayerId = map.getLayer("georetina-saved-rois-fill")
+        ? "georetina-saved-rois-fill"
+        : undefined;
 
-      const existingBorderSrc = map.getSource(borderSourceId) as
-        | maplibregl.GeoJSONSource
-        | undefined;
-      if (!existingBorderSrc) {
-        map.addSource(borderSourceId, {
-          type: "geojson",
-          data: roiBoxGeoJson,
-        });
-      } else {
-        existingBorderSrc.setData(roiBoxGeoJson);
-      }
+      // Render bottom-to-top so combinedLayers[0] appears on top
+      const ordered = [...combinedLayers].reverse();
 
-      const vis = primaryLayer.visible ? "visible" : "none";
+      for (const layer of ordered) {
+        const vis = layer.visible ? "visible" : "none";
+        const safeId = layer.id.replace(/[^a-zA-Z0-9_-]/g, "_");
 
-      if (primaryLayer.tileUrl) {
-        // Real Google Earth Engine live raster tile mosaic
-        if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId);
-        if (map.getSource(sourceId)) map.removeSource(sourceId);
-
-        if (activeTileUrlRef.current !== primaryLayer.tileUrl) {
-          if (map.getLayer(rasterLayerId)) map.removeLayer(rasterLayerId);
-          if (map.getSource(rasterSourceId)) map.removeSource(rasterSourceId);
-          map.addSource(rasterSourceId, {
+        if (layer.tileUrl) {
+          const rSrc = `dyn-raster-src-${safeId}`;
+          const rLayer = `dyn-raster-lyr-${safeId}`;
+          map.addSource(rSrc, {
             type: "raster",
-            tiles: [primaryLayer.tileUrl],
+            tiles: [layer.tileUrl],
             tileSize: 256,
           });
-          activeTileUrlRef.current = primaryLayer.tileUrl;
-        }
-
-        if (!map.getLayer(rasterLayerId)) {
           map.addLayer(
             {
-              id: rasterLayerId,
+              id: rLayer,
               type: "raster",
-              source: rasterSourceId,
-              paint: {
-                "raster-opacity": primaryLayer.opacity,
-              },
+              source: rSrc,
+              layout: { visibility: vis },
+              paint: { "raster-opacity": layer.opacity },
             },
-            map.getLayer(borderLayerId) ? borderLayerId : undefined
+            anchorLayerId
           );
+          nextSourceIds.push(rSrc);
+          nextLayerIds.push(rLayer);
         } else {
-          map.setPaintProperty(rasterLayerId, "raster-opacity", primaryLayer.opacity);
-        }
-        map.setLayoutProperty(rasterLayerId, "visibility", vis);
-      } else {
-        // Vector/grid GeoJSON overlay (Open-Meteo ERA5/CAMS, OSM Overpass, or preset)
-        if (map.getLayer(rasterLayerId)) map.removeLayer(rasterLayerId);
-        if (map.getSource(rasterSourceId)) map.removeSource(rasterSourceId);
-        activeTileUrlRef.current = null;
+          const layerGeoJson =
+            layer.geojson && layer.geojson.features.length > 0
+              ? layer.geojson
+              : layer.id === CENTRAL_PARK_LAYER.id
+              ? buildCentralParkPresetGeoJson()
+              : null;
 
-        const layerGeoJson =
-          primaryLayer.geojson && primaryLayer.geojson.features.length > 0
-            ? primaryLayer.geojson
-            : buildCentralParkLulcGeoJson();
+          if (layerGeoJson) {
+            const vSrc = `dyn-vec-src-${safeId}`;
+            const vFill = `dyn-vec-fill-${safeId}`;
+            const vExt = `dyn-vec-ext-${safeId}`;
+            const vLine = `dyn-vec-line-${safeId}`;
+            const vCircle = `dyn-vec-circle-${safeId}`;
 
-        const existingSrc = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
-        if (!existingSrc) {
-          map.addSource(sourceId, {
-            type: "geojson",
-            data: layerGeoJson,
-          });
-        } else {
-          existingSrc.setData(layerGeoJson);
-        }
+            map.addSource(vSrc, {
+              type: "geojson",
+              data: layerGeoJson,
+            });
+            nextSourceIds.push(vSrc);
 
-        if (!map.getLayer(fillLayerId)) {
-          map.addLayer(
-            {
-              id: fillLayerId,
-              type: "fill",
-              source: sourceId,
-              paint: {
-                "fill-color": ["coalesce", ["get", "color"], "#397D49"],
-                "fill-opacity": primaryLayer.opacity,
+            if (insightsTab === "3d") {
+              map.addLayer(
+                {
+                  id: vExt,
+                  type: "fill-extrusion",
+                  source: vSrc,
+                  filter: ["==", ["geometry-type"], "Polygon"],
+                  layout: { visibility: vis },
+                  paint: {
+                    "fill-extrusion-color": [
+                      "coalesce",
+                      ["get", "color"],
+                      "#397D49",
+                    ],
+                    "fill-extrusion-height": [
+                      "coalesce",
+                      ["get", "height"],
+                      28,
+                    ],
+                    "fill-extrusion-base": 0,
+                    "fill-extrusion-opacity": Math.min(0.88, layer.opacity),
+                  },
+                },
+                anchorLayerId
+              );
+              nextLayerIds.push(vExt);
+            } else {
+              map.addLayer(
+                {
+                  id: vFill,
+                  type: "fill",
+                  source: vSrc,
+                  filter: ["==", ["geometry-type"], "Polygon"],
+                  layout: { visibility: vis },
+                  paint: {
+                    "fill-color": ["coalesce", ["get", "color"], "#397D49"],
+                    "fill-opacity": layer.opacity,
+                  },
+                },
+                anchorLayerId
+              );
+              nextLayerIds.push(vFill);
+            }
+
+            map.addLayer(
+              {
+                id: vLine,
+                type: "line",
+                source: vSrc,
+                filter: ["==", ["geometry-type"], "LineString"],
+                layout: { visibility: vis },
+                paint: {
+                  "line-color": ["coalesce", ["get", "color"], "#2563eb"],
+                  "line-width": 2.5,
+                  "line-opacity": layer.opacity,
+                },
               },
-            },
-            map.getLayer(borderLayerId) ? borderLayerId : undefined
-          );
-        } else {
-          map.setPaintProperty(fillLayerId, "fill-opacity", primaryLayer.opacity);
+              anchorLayerId
+            );
+            map.addLayer(
+              {
+                id: vCircle,
+                type: "circle",
+                source: vSrc,
+                filter: ["==", ["geometry-type"], "Point"],
+                layout: { visibility: vis },
+                paint: {
+                  "circle-radius": 5,
+                  "circle-color": ["coalesce", ["get", "color"], "#2563eb"],
+                  "circle-stroke-color": "#ffffff",
+                  "circle-stroke-width": 1.5,
+                  "circle-opacity": layer.opacity,
+                },
+              },
+              anchorLayerId
+            );
+            nextLayerIds.push(vLine, vCircle);
+          }
         }
-        map.setLayoutProperty(fillLayerId, "visibility", vis);
+
+        // ROI bounding box outline for each layer
+        if (layer.bounds) {
+          const [[w, s], [e, n]] = layer.bounds;
+          if (w > -179 && e < 179 && s > -84 && n < 84) {
+            const bSrc = `dyn-box-src-${safeId}`;
+            const bLyr = `dyn-box-lyr-${safeId}`;
+            map.addSource(bSrc, {
+              type: "geojson",
+              data: {
+                type: "FeatureCollection",
+                features: [
+                  {
+                    type: "Feature",
+                    properties: { name: layer.name },
+                    geometry: {
+                      type: "Polygon",
+                      coordinates: [
+                        [
+                          [w, s],
+                          [e, s],
+                          [e, n],
+                          [w, n],
+                          [w, s],
+                        ],
+                      ],
+                    },
+                  },
+                ],
+              },
+            });
+            map.addLayer(
+              {
+                id: bLyr,
+                type: "line",
+                source: bSrc,
+                layout: { visibility: vis },
+                paint: {
+                  "line-color": "#ffffff",
+                  "line-width": 1.75,
+                  "line-opacity": 0.9,
+                },
+              },
+              anchorLayerId
+            );
+            nextSourceIds.push(bSrc);
+            nextLayerIds.push(bLyr);
+          }
+        }
       }
 
-      if (!map.getLayer(borderLayerId)) {
-        map.addLayer({
-          id: borderLayerId,
-          type: "line",
-          source: borderSourceId,
-          paint: {
-            "line-color": "#ffffff",
-            "line-width": 2,
-          },
-        });
-      }
-      map.setLayoutProperty(borderLayerId, "visibility", vis);
+      syncedDynamicLayerIdsRef.current = nextLayerIds;
+      syncedDynamicSourceIdsRef.current = nextSourceIds;
     } catch {
-      // style still transitioning
+      // style transitioning
     }
-  }, [mapReady, sessionLayers, focusedLayerId]);
+  }, [mapReady, combinedLayers, insightsTab]);
 
-  // Fly to focused or initial analysis layer
+  // Sync saved ROIs to map overlay
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    const src = map.getSource("georetina-saved-rois") as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (!src) return;
+    const features: GeoJSON.Feature[] = roiGeometries
+      .filter((r) => r.geometry)
+      .map((r) => ({
+        type: "Feature",
+        properties: { id: r.id, name: r.name, source: r.source },
+        geometry: r.geometry as GeoJSON.Geometry,
+      }));
+    src.setData({ type: "FeatureCollection", features });
+  }, [roiGeometries, mapReady]);
+
+  // Fly to focused or top analysis layer
+  const topLayerKey = `${focusedLayerId ?? ""}:${sessionLayers[0]?.id ?? ""}:${sessionLayers.length}`;
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
@@ -584,16 +938,343 @@ export default function InsightsViewer({
       map.flyTo({
         center: target.center,
         zoom: target.zoom,
-        duration: 900,
+        duration: 850,
       });
     } catch {
       // ignore
     }
-  }, [mapReady, focusedLayerId, sessionLayers.length]);
+  }, [mapReady, focusedLayerId, sessionLayers, topLayerKey]);
+
+  // Real Interactive Draw ROI Map Event Handlers
+  const cancelRoiDrawing = useCallback(() => {
+    setRoiVertices([]);
+    setRoiHoverPoint(null);
+    setPendingRoiPolygon(null);
+    setPendingRoiName("");
+    setIsROIDrawingActive(false);
+  }, [setIsROIDrawingActive]);
+
+  const finishPolygonRoi = useCallback(
+    (pts: [number, number][]) => {
+      if (pts.length < 3) return;
+      const closed: [number, number][] = [...pts, pts[0]];
+      const poly: GeoJSON.Polygon = {
+        type: "Polygon",
+        coordinates: [closed],
+      };
+      setPendingRoiPolygon(poly);
+      setPendingRoiName(`ROI ${roiGeometries.length + 1}`);
+      setRoiHoverPoint(null);
+    },
+    [roiGeometries.length]
+  );
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+
+    const canvas = map.getCanvas();
+    if (isROIDrawingActive && !pendingRoiPolygon) {
+      canvas.style.cursor = "crosshair";
+      map.doubleClickZoom.disable();
+    } else if (measureMode !== "off") {
+      canvas.style.cursor = "crosshair";
+      map.doubleClickZoom.disable();
+    } else {
+      canvas.style.cursor = "";
+      map.doubleClickZoom.enable();
+    }
+
+    const onClick = (e: maplibregl.MapMouseEvent) => {
+      const pt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+
+      if (isROIDrawingActive && !pendingRoiPolygon) {
+        if (roiDrawShape === "rectangle") {
+          setRoiVertices((prev) => {
+            if (prev.length === 0) {
+              return [pt];
+            }
+            const ring = buildRectangleRing(prev[0], pt);
+            setPendingRoiPolygon({ type: "Polygon", coordinates: [ring] });
+            setPendingRoiName(`ROI ${roiGeometries.length + 1}`);
+            setRoiHoverPoint(null);
+            return [prev[0], pt];
+          });
+        } else {
+          setRoiVertices((prev) => [...prev, pt]);
+        }
+        return;
+      }
+
+      if (measureMode !== "off") {
+        setMeasurePoints((prev) => [...prev, pt]);
+      }
+    };
+
+    const onMouseMove = (e: maplibregl.MapMouseEvent) => {
+      const pt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+      if (isROIDrawingActive && !pendingRoiPolygon && roiVertices.length > 0) {
+        setRoiHoverPoint(pt);
+      } else if (measureMode !== "off" && measurePoints.length > 0) {
+        setMeasureHoverPoint(pt);
+      }
+    };
+
+    const onDblClick = (e: maplibregl.MapMouseEvent) => {
+      if (
+        isROIDrawingActive &&
+        !pendingRoiPolygon &&
+        roiDrawShape === "polygon" &&
+        roiVertices.length >= 3
+      ) {
+        e.preventDefault();
+        finishPolygonRoi(roiVertices);
+      }
+    };
+
+    map.on("click", onClick);
+    map.on("mousemove", onMouseMove);
+    map.on("dblclick", onDblClick);
+    return () => {
+      map.off("click", onClick);
+      map.off("mousemove", onMouseMove);
+      map.off("dblclick", onDblClick);
+    };
+  }, [
+    mapReady,
+    isROIDrawingActive,
+    pendingRoiPolygon,
+    roiDrawShape,
+    roiVertices,
+    roiGeometries.length,
+    measureMode,
+    measurePoints.length,
+    finishPolygonRoi,
+  ]);
+
+  // Render live Draw ROI preview geometry on MapLibre
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    const src = map.getSource("georetina-draw-preview") as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (!src) return;
+
+    const features: GeoJSON.Feature[] = [];
+    if (pendingRoiPolygon) {
+      features.push({
+        type: "Feature",
+        properties: {},
+        geometry: pendingRoiPolygon,
+      });
+    } else if (isROIDrawingActive && roiVertices.length > 0) {
+      roiVertices.forEach((v) => {
+        features.push({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Point", coordinates: v },
+        });
+      });
+
+      if (roiDrawShape === "rectangle" && roiVertices.length === 1 && roiHoverPoint) {
+        features.push({
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "Polygon",
+            coordinates: [buildRectangleRing(roiVertices[0], roiHoverPoint)],
+          },
+        });
+      } else if (roiDrawShape === "polygon") {
+        const ringPts = roiHoverPoint
+          ? [...roiVertices, roiHoverPoint]
+          : [...roiVertices];
+        if (ringPts.length >= 3) {
+          features.push({
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "Polygon",
+              coordinates: [[...ringPts, ringPts[0]]],
+            },
+          });
+        } else if (ringPts.length === 2) {
+          features.push({
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: ringPts },
+          });
+        }
+      }
+    }
+
+    src.setData({ type: "FeatureCollection", features });
+  }, [mapReady, isROIDrawingActive, roiDrawShape, roiVertices, roiHoverPoint, pendingRoiPolygon]);
+
+  // Render live Turf Measure overlay on MapLibre
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    const src = map.getSource("georetina-measure") as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    if (!src) return;
+
+    const features: GeoJSON.Feature[] = [];
+    if (measureMode !== "off" && measurePoints.length > 0) {
+      measurePoints.forEach((pt) => {
+        features.push({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Point", coordinates: pt },
+        });
+      });
+      const activePts = measureHoverPoint
+        ? [...measurePoints, measureHoverPoint]
+        : [...measurePoints];
+
+      if (measureMode === "distance" && activePts.length >= 2) {
+        features.push({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "LineString", coordinates: activePts },
+        });
+      } else if (measureMode === "area") {
+        if (activePts.length >= 3) {
+          features.push({
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "Polygon",
+              coordinates: [[...activePts, activePts[0]]],
+            },
+          });
+        } else if (activePts.length === 2) {
+          features.push({
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: activePts },
+          });
+        }
+      }
+    }
+    src.setData({ type: "FeatureCollection", features });
+  }, [mapReady, measureMode, measurePoints, measureHoverPoint]);
+
+  // Compute live ROI preview area
+  const liveRoiAreaM2 = useMemo(() => {
+    try {
+      if (pendingRoiPolygon) {
+        return turf.area({
+          type: "Feature",
+          properties: {},
+          geometry: pendingRoiPolygon,
+        });
+      }
+      if (roiDrawShape === "rectangle" && roiVertices.length === 1 && roiHoverPoint) {
+        return turf.area({
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "Polygon",
+            coordinates: [buildRectangleRing(roiVertices[0], roiHoverPoint)],
+          },
+        });
+      }
+      if (roiDrawShape === "polygon" && roiVertices.length >= 3) {
+        return turf.area({
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "Polygon",
+            coordinates: [[...roiVertices, roiVertices[0]]],
+          },
+        });
+      }
+    } catch {
+      return 0;
+    }
+    return 0;
+  }, [pendingRoiPolygon, roiDrawShape, roiVertices, roiHoverPoint]);
+
+  // Compute live Measure distance / area
+  const measureReadout = useMemo(() => {
+    if (measureMode === "off" || measurePoints.length === 0) return null;
+    const pts = measureHoverPoint
+      ? [...measurePoints, measureHoverPoint]
+      : [...measurePoints];
+    try {
+      if (measureMode === "distance" && pts.length >= 2) {
+        const distM = turf.length(turf.lineString(pts), { units: "meters" });
+        return formatDistanceMetric(distM, unitSystem);
+      }
+      if (measureMode === "area" && pts.length >= 3) {
+        const poly = turf.polygon([[...pts, pts[0]]]);
+        const areaM2 = turf.area(poly);
+        const perimM = turf.length(turf.polygonToLine(poly), { units: "meters" });
+        return `${formatAreaMetric(areaM2, unitSystem)} · Perim ${formatDistanceMetric(perimM, unitSystem)}`;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }, [measureMode, measurePoints, measureHoverPoint, unitSystem]);
+
+  // Save drawn ROI to Zustand + Backend `/api/v1/roi-geometries`
+  const handleSavePendingRoi = async () => {
+    if (!pendingRoiPolygon || savingRoi) return;
+    setSavingRoi(true);
+    const name = pendingRoiName.trim() || `ROI ${roiGeometries.length + 1}`;
+    const localId = `roi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    let persistedId = localId;
+
+    try {
+      const res = await fetch("/api/v1/roi-geometries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          source: "drawn",
+          geometry: pendingRoiPolygon,
+          chatId,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          roi?: { id?: string };
+          data?: { id?: string };
+        };
+        persistedId = data.roi?.id ?? data.data?.id ?? localId;
+      }
+    } catch {
+      // Keep local ROI if offline
+    } finally {
+      addRoiGeometry({
+        id: persistedId,
+        name,
+        geometry: pendingRoiPolygon,
+        source: "drawn",
+      });
+      setSelectedGeometryByName(name);
+      setIsRoiFinalized(true, name);
+      setSavingRoi(false);
+      setPendingRoiPolygon(null);
+      setRoiVertices([]);
+      setRoiHoverPoint(null);
+      setPendingRoiName("");
+      setIsROIDrawingActive(false);
+    }
+  };
 
   // Live geocoding lookup for global address search
   const [liveAddressResults, setLiveAddressResults] = useState<
-    Array<{ title: string; subtitle: string; center: [number, number]; zoom: number }>
+    Array<{
+      title: string;
+      subtitle: string;
+      center: [number, number];
+      zoom: number;
+    }>
   >([]);
 
   useEffect(() => {
@@ -624,7 +1305,10 @@ export default function InsightsViewer({
               .map((r) => ({
                 title: r.name || r.formatted_address?.split(",")[0] || q,
                 subtitle: r.formatted_address || q,
-                center: [r.geometry!.location!.lng, r.geometry!.location!.lat],
+                center: [
+                  r.geometry!.location!.lng,
+                  r.geometry!.location!.lat,
+                ],
                 zoom: 12.2,
               }))
           );
@@ -636,43 +1320,148 @@ export default function InsightsViewer({
     return () => window.clearTimeout(timer);
   }, [addressQuery]);
 
-  // Escape key exits ROI mode or closes address search
+  // Escape key exits ROI mode, Measure mode, or popovers
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (isROIDrawingActive) setIsROIDrawingActive(false);
+        if (isROIDrawingActive) cancelRoiDrawing();
+        if (measureMode !== "off") {
+          setMeasureMode("off");
+          setMeasurePoints([]);
+          setMeasureHoverPoint(null);
+        }
         if (addressSearchOpen) setAddressSearchOpen(false);
         if (basemapPickerOpen) setBasemapPickerOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isROIDrawingActive, addressSearchOpen, basemapPickerOpen, setIsROIDrawingActive]);
+  }, [
+    isROIDrawingActive,
+    measureMode,
+    addressSearchOpen,
+    basemapPickerOpen,
+    cancelRoiDrawing,
+  ]);
 
-  const combinedLayers: AnalysisMapLayer[] = [
-    ...sessionLayers,
-    ...(mapLayers || [])
-      .filter((ml: any) => !sessionLayers.some((sl) => sl.id === ml.id))
-      .map((ml: any) => ({
-        id: String(ml.id || ml.name),
-        name: String(ml.name || "Map Layer"),
-        createdAt: "Just now",
-        visible: ml.visible !== false,
-        opacity: typeof ml.opacity === "number" ? ml.opacity : 0.9,
-        kind: (ml.type === "roi" ? "vector" : "raster") as "raster" | "vector",
-        center: [-73.966, 40.7825] as [number, number],
-        zoom: 12,
-        bounds: [
-          [-73.9895, 40.7615],
-          [-73.9425, 40.8035],
-        ] as [[number, number], [number, number]],
-        legend: [],
-      })),
-  ];
+  // Build real Attribute Table datasets (all vector session layers + saved ROIs)
+  const attrDatasets = useMemo(() => {
+    const sets: Array<{
+      id: string;
+      name: string;
+      features: GeoJSON.Feature[];
+      fields: string[];
+    }> = [];
+
+    for (const layer of combinedLayers) {
+      const fc =
+        layer.geojson && layer.geojson.features.length > 0
+          ? layer.geojson
+          : layer.id === CENTRAL_PARK_LAYER.id
+          ? buildCentralParkPresetGeoJson()
+          : null;
+      if (!fc || fc.features.length === 0) continue;
+      const keys = new Set<string>();
+      fc.features.slice(0, 200).forEach((f) => {
+        if (f.properties) {
+          Object.keys(f.properties).forEach((k) => keys.add(k));
+        }
+      });
+      sets.push({
+        id: layer.id,
+        name: layer.name,
+        features: fc.features,
+        fields: Array.from(keys),
+      });
+    }
+
+    if (roiGeometries.length > 0) {
+      const roiFeatures: GeoJSON.Feature[] = roiGeometries
+        .filter((r) => r.geometry)
+        .map((r) => {
+          let areaKm2 = 0;
+          try {
+            areaKm2 = Number(
+              (
+                turf.area({
+                  type: "Feature",
+                  properties: {},
+                  geometry: r.geometry as GeoJSON.Geometry,
+                }) / 1_000_000
+              ).toFixed(3)
+            );
+          } catch {
+            areaKm2 = 0;
+          }
+          return {
+            type: "Feature",
+            geometry: r.geometry as GeoJSON.Geometry,
+            properties: {
+              name: r.name,
+              source: r.source,
+              geometry_type: (r.geometry as GeoJSON.Geometry).type,
+              area_km2: areaKm2,
+            },
+          };
+        });
+      sets.push({
+        id: "__saved_rois__",
+        name: `Saved ROIs (${roiFeatures.length})`,
+        features: roiFeatures,
+        fields: ["name", "source", "geometry_type", "area_km2"],
+      });
+    }
+
+    return sets;
+  }, [combinedLayers, roiGeometries]);
+
+  const activeAttrDataset =
+    attrDatasets.find((d) => d.id === attrLayerId) ?? attrDatasets[0] ?? null;
+
+  const filteredAttrRows = useMemo(() => {
+    if (!activeAttrDataset) return [];
+    const q = attrSearch.trim().toLowerCase();
+    const indexed = activeAttrDataset.features.map((feat, idx) => ({
+      idx,
+      feat,
+      props: (feat.properties ?? {}) as Record<string, unknown>,
+    }));
+    const filtered = q
+      ? indexed.filter((r) =>
+          activeAttrDataset.fields.some((f) =>
+            String(r.props[f] ?? "")
+              .toLowerCase()
+              .includes(q)
+          )
+        )
+      : indexed;
+
+    if (!attrSortCol) return filtered;
+    return [...filtered].sort((a, b) => {
+      const av = a.props[attrSortCol];
+      const bv = b.props[attrSortCol];
+      const an = Number(av);
+      const bn = Number(bv);
+      let cmp = 0;
+      if (
+        av !== "" &&
+        bv !== "" &&
+        Number.isFinite(an) &&
+        Number.isFinite(bn)
+      ) {
+        cmp = an - bn;
+      } else {
+        cmp = String(av ?? "").localeCompare(String(bv ?? ""));
+      }
+      return attrSortAsc ? cmp : -cmp;
+    });
+  }, [activeAttrDataset, attrSearch, attrSortCol, attrSortAsc]);
 
   const filteredLayers = combinedLayers.filter((l) =>
     l.name.toLowerCase().includes(layerSearch.toLowerCase())
   );
+  const visibleLayersCount = combinedLayers.filter((l) => l.visible).length;
+  const topVisibleLayer = combinedLayers.find((l) => l.visible);
   const allVisible =
     combinedLayers.length > 0 && combinedLayers.every((l) => l.visible);
 
@@ -693,6 +1482,111 @@ export default function InsightsViewer({
     map.flyTo({ center: layer.center, zoom: layer.zoom, duration: 850 });
   };
 
+  const handleZoomToFeature = (feat: GeoJSON.Feature) => {
+    const map = mapInstanceRef.current;
+    if (!map || !feat.geometry) return;
+    try {
+      const b = turf.bbox(feat);
+      if (b[0] === b[2] && b[1] === b[3]) {
+        map.flyTo({ center: [b[0], b[1]], zoom: 14, duration: 700 });
+      } else {
+        map.fitBounds(
+          [
+            [b[0], b[1]],
+            [b[2], b[3]],
+          ],
+          { padding: 64, duration: 700, maxZoom: 15 }
+        );
+      }
+    } catch {
+      // ignore invalid geometry
+    }
+  };
+
+  const handleExportLayer = (layer: AnalysisMapLayer) => {
+    if (layer.geojson && layer.geojson.features.length > 0) {
+      downloadBlob(
+        JSON.stringify(layer.geojson, null, 2),
+        `${layer.name.replace(/[^\w.-]+/g, "_")}.geojson`,
+        "application/geo+json"
+      );
+      return;
+    }
+    if (layer.legend.length > 0) {
+      const rows = [
+        "class,color,share",
+        ...layer.legend.map(
+          (e) =>
+            `${JSON.stringify(e.label)},${JSON.stringify(e.color)},${JSON.stringify(
+              e.share ?? ""
+            )}`
+        ),
+      ];
+      downloadBlob(
+        rows.join("\n"),
+        `${layer.name.replace(/[^\w.-]+/g, "_")}_legend.csv`,
+        "text/csv;charset=utf-8;"
+      );
+      return;
+    }
+    const [[w, s], [e, n]] = layer.bounds;
+    const bboxFc: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { name: layer.name, kind: layer.kind },
+          geometry: {
+            type: "Polygon",
+            coordinates: [
+              [
+                [w, s],
+                [e, s],
+                [e, n],
+                [w, n],
+                [w, s],
+              ],
+            ],
+          },
+        },
+      ],
+    };
+    downloadBlob(
+      JSON.stringify(bboxFc, null, 2),
+      `${layer.name.replace(/[^\w.-]+/g, "_")}_bounds.geojson`,
+      "application/geo+json"
+    );
+  };
+
+  const handleExportAttrCsv = () => {
+    if (!activeAttrDataset) return;
+    const escapeCsv = (val: unknown) => {
+      const s = String(val ?? "");
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [
+      activeAttrDataset.fields.map(escapeCsv).join(","),
+      ...filteredAttrRows.map((r) =>
+        activeAttrDataset.fields.map((f) => escapeCsv(r.props[f])).join(",")
+      ),
+    ];
+    downloadBlob(
+      lines.join("\n"),
+      `${activeAttrDataset.name.replace(/[^\w.-]+/g, "_")}.csv`,
+      "text/csv;charset=utf-8;"
+    );
+  };
+
+  const handleOpenInStudio = () => {
+    let count = studioLayers.length;
+    for (const layer of sessionLayers) {
+      const converted = convertAnalysisLayerToStudioLayer(layer, count);
+      count += 1;
+      addStudioLayer(converted);
+    }
+    setIsStudioLayout(true);
+  };
+
   return (
     <div
       className={`h-full w-full shadow-xl flex flex-col transition-colors ${
@@ -700,7 +1594,7 @@ export default function InsightsViewer({
       }`}
       style={{ backgroundColor: "hsl(var(--muted))" }}
     >
-      {/* Top Toolbar (Report Mode header matching report-workflow.webp, or Map/3D/Studio toolbar) */}
+      {/* Top Toolbar */}
       <div
         className="flex h-12 shrink-0 items-center gap-3 px-3"
         style={{
@@ -736,7 +1630,9 @@ export default function InsightsViewer({
                 style={{
                   width: "calc(50% - 2px)",
                   transform:
-                    insightsTab === "3d" ? "translateX(100%)" : "translateX(0%)",
+                    insightsTab === "3d"
+                      ? "translateX(100%)"
+                      : "translateX(0%)",
                 }}
               />
               <button
@@ -744,7 +1640,7 @@ export default function InsightsViewer({
                 role="tab"
                 aria-selected={insightsTab === "map"}
                 onClick={() => setInsightsTab("map")}
-                className={`relative z-10 flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
                   insightsTab === "map"
                     ? "text-background"
                     : "text-muted-foreground hover:text-foreground"
@@ -758,7 +1654,7 @@ export default function InsightsViewer({
                 role="tab"
                 aria-selected={insightsTab === "3d"}
                 onClick={() => setInsightsTab("3d")}
-                className={`relative z-10 flex h-7 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
                   insightsTab === "3d"
                     ? "text-background"
                     : "text-muted-foreground hover:text-foreground"
@@ -771,7 +1667,7 @@ export default function InsightsViewer({
 
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
 
-            {/* Studio Layout Switch */}
+            {/* Studio Layout Switch (syncs session layers on enable) */}
             <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
               <button
                 type="button"
@@ -779,7 +1675,13 @@ export default function InsightsViewer({
                 aria-checked={isStudioLayout}
                 data-state={isStudioLayout ? "checked" : "unchecked"}
                 aria-label="Studio layout"
-                onClick={() => setIsStudioLayout(!isStudioLayout)}
+                onClick={() => {
+                  if (!isStudioLayout) {
+                    handleOpenInStudio();
+                  } else {
+                    setIsStudioLayout(false);
+                  }
+                }}
                 className="peer inline-flex shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none data-[state=unchecked]:bg-input h-5 w-9 data-[state=checked]:bg-foreground/80"
               >
                 <span
@@ -792,7 +1694,7 @@ export default function InsightsViewer({
           </div>
         )}
 
-        {/* Right Actions: Maximize Studio (when in Studio layout) + Collapse Insights Viewer */}
+        {/* Right Actions */}
         <div className="flex shrink-0 items-center gap-1">
           {isStudioLayout && (
             <button
@@ -816,7 +1718,7 @@ export default function InsightsViewer({
       </div>
 
       {/* Main Map / 3D / Report / Embedded Studio Canvas Area */}
-      <div className="flex-1 overflow-hidden relative">
+      <div className="flex-1 overflow-hidden relative flex flex-col">
         {isStudioLayout && (
           <div className="absolute inset-0 z-[2000] bg-background">
             <StudioWorkbench mode="embedded" />
@@ -832,500 +1734,568 @@ export default function InsightsViewer({
           </div>
         )}
         <div
-          className={`relative isolate h-full w-full ${
+          className={`relative isolate flex-1 min-h-0 w-full flex flex-col ${
             isStudioLayout || insightsTab === "report"
               ? "invisible pointer-events-none"
               : ""
           }`}
         >
-          <div className="flex w-full h-full justify-center items-center z-[1000]">
-            <div className="relative w-full h-full overflow-hidden">
-              {/* Actual MapLibre container */}
-              <div
-                ref={mapContainerRef}
-                id="map"
-                className="relative w-full h-full overflow-hidden"
-              />
+          <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+            {/* Actual MapLibre container */}
+            <div
+              ref={mapContainerRef}
+              id="map"
+              className="relative w-full h-full overflow-hidden"
+            />
 
-              {/* 3D View Loading Overlay (verbatim from pass2/dom/insights-3d-view.html) */}
-              {insightsTab === "3d" && (
-                <div
-                  aria-hidden="false"
-                  className="pointer-events-none absolute inset-0 z-10 transition-[opacity,visibility] duration-500 visible opacity-100"
-                >
-                  <div className="absolute inset-0 bg-background/95 bg-cover bg-center" />
-                  <div className="absolute inset-x-0 flex justify-center px-4 inset-y-0 items-center">
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      className="w-72 max-w-full rounded-lg border border-border bg-popover/95 px-3.5 py-3 text-popover-foreground shadow-lg backdrop-blur-sm"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="animate-spin rounded-full h-4 w-4 shrink-0 border-2 border-muted-foreground/30 border-t-muted-foreground"
-                        />
-                        <p className="min-w-0 flex-1 truncate text-sm font-medium">
-                          Opening the 3D view
-                        </p>
-                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                          2 of 4
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Starting the 3D engine
-                      </p>
-                      <div
-                        role="progressbar"
-                        aria-valuemax={100}
-                        aria-valuemin={0}
-                        aria-valuenow={13}
-                        aria-label="3D view loading"
-                        className="relative w-full overflow-hidden rounded-full mt-2.5 h-1.5 bg-muted"
-                      >
-                        <div
-                          className="h-full w-full flex-1 bg-primary transition-all"
-                          style={{ transform: "translateX(-87%)" }}
-                        />
-                      </div>
-                    </div>
-                  </div>
+            {/* Top-left Maximize Map button */}
+            <button
+              type="button"
+              onClick={() => setIsMaximized(!isMaximized)}
+              aria-label="Maximize map"
+              className="absolute top-2 left-2 z-20 bg-background/80 p-1 text-foreground hover:bg-muted cursor-pointer transition-colors backdrop-blur-sm border border-border/50"
+              style={{ borderRadius: "8px" }}
+            >
+              <MaximizeMapIcon size={21} strokeWidth={1.5} />
+            </button>
+
+            {/* Top-center Active Layer Status Pill */}
+            {!isROIDrawingActive &&
+              measureMode === "off" &&
+              topVisibleLayer && (
+                <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[68%]">
+                  <button
+                    type="button"
+                    onClick={() => setLayersDrawerOpen((v) => !v)}
+                    className="pointer-events-auto flex items-center gap-2 rounded-full border border-border/60 bg-background/85 px-3 py-1 text-xs font-medium text-foreground shadow-md backdrop-blur-md hover:bg-background cursor-pointer"
+                  >
+                    <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <span className="truncate">{topVisibleLayer.name}</span>
+                    {visibleLayersCount > 1 && (
+                      <span className="shrink-0 rounded-full bg-foreground/10 px-1.5 py-0.2 text-[10px] tabular-nums">
+                        +{visibleLayersCount - 1}
+                      </span>
+                    )}
+                  </button>
                 </div>
               )}
 
-              {/* Top-left Maximize Map button */}
-              <button
-                type="button"
-                onClick={() => setIsMaximized(!isMaximized)}
-                aria-label="Maximize map"
-                className="absolute top-2 left-2 z-20 bg-background/80 p-1 text-foreground hover:bg-muted cursor-pointer transition-colors"
-                style={{ borderRadius: "8px" }}
-              >
-                <MaximizeMapIcon size={21} strokeWidth={1.5} />
-              </button>
+            {/* Real 3D Terrain Controls Chip (replaces fake 13% spinner) */}
+            {insightsTab === "3d" && (
+              <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5 rounded-full border border-border/60 bg-background/85 px-2.5 py-1 text-xs shadow-md backdrop-blur-md">
+                <Mountain className="h-3.5 w-3.5 text-emerald-500" />
+                <span className="text-muted-foreground font-medium">3D Terrain</span>
+                {([1, 1.5, 2.5] as const).map((ex) => (
+                  <button
+                    key={ex}
+                    type="button"
+                    onClick={() => setTerrainExaggeration(ex)}
+                    className={`cursor-pointer rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
+                      terrainExaggeration === ex
+                        ? "bg-foreground text-background"
+                        : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                    }`}
+                  >
+                    {ex}×
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  title="Reset 3D view angle"
+                  onClick={() =>
+                    mapInstanceRef.current?.easeTo({
+                      pitch: 60,
+                      bearing: -17.6,
+                      duration: 500,
+                    })
+                  }
+                  className="ml-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              </div>
+            )}
 
-              {/* ROI Drawing Mode Banner + Help Card */}
-              {isROIDrawingActive && insightsTab === "map" && (
-                <>
-                  <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[5000] max-w-[80%]">
-                    <div className="bg-warning font-bold text-gray-900 text-center text-sm px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-2 shadow">
-                      <div className="truncate">ROI Drawing Mode</div>
+            {/* Real Interactive ROI Drawing Mode Banner + Save Card */}
+            {isROIDrawingActive && (
+              <>
+                <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[5000] max-w-[85%]">
+                  <div className="flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-gray-950 shadow-lg">
+                    <span>
+                      ROI Drawing Mode (
+                      {roiDrawShape === "rectangle" ? "Rectangle" : "Polygon"})
+                    </span>
+                    {liveRoiAreaM2 > 0 && (
+                      <span className="rounded-full bg-black/15 px-2 py-0.5 text-[11px] tabular-nums">
+                        {formatAreaMetric(liveRoiAreaM2, unitSystem)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {pendingRoiPolygon ? (
+                  <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[5001] w-80 max-w-[92vw] rounded-xl border border-border bg-background/95 p-4 shadow-xl backdrop-blur-md">
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-sm font-semibold text-foreground">
+                        Save Region of Interest
+                      </p>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {formatAreaMetric(liveRoiAreaM2, unitSystem)}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={pendingRoiName}
+                      onChange={(e) => setPendingRoiName(e.target.value)}
+                      placeholder="Region name (e.g. Study Area 1)"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleSavePendingRoi();
+                      }}
+                      className="flex h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      Saved ROIs appear in{" "}
+                      <code className="rounded bg-muted px-1">@</code> mentions
+                      and Studio Assets Library.
+                    </p>
+                    <div className="mt-3 flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingRoiPolygon(null);
+                          setRoiVertices([]);
+                        }}
+                        className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                      >
+                        Redraw
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingRoi}
+                        onClick={handleSavePendingRoi}
+                        className="btn-gradient inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-xs font-medium text-background disabled:opacity-50"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {savingRoi ? "Saving..." : "Save ROI"}
+                      </button>
                     </div>
                   </div>
-
-                  {showRoiHelp && (
-                    <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-                      <div className="bg-background text-foreground border border-border px-6 py-3 rounded-xl shadow-lg animate-fade-in-down w-[25rem] max-w-[90vw] pointer-events-auto relative">
+                ) : (
+                  showRoiHelp && (
+                    <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+                      <div className="bg-background/95 text-foreground border border-border px-5 py-3 rounded-xl shadow-lg w-[24rem] max-w-[90vw] pointer-events-auto relative backdrop-blur-sm">
                         <button
                           type="button"
                           onClick={() => setShowRoiHelp(false)}
                           aria-label="Close help"
-                          className="absolute top-2 right-2 rounded-sm p-1 text-muted-foreground hover:text-foreground hover:bg-foreground/10 transition-colors cursor-pointer"
+                          className="absolute top-2 right-2 rounded-sm p-1 text-muted-foreground hover:text-foreground hover:bg-foreground/10 cursor-pointer"
                         >
-                          <CloseIcon size={16} />
+                          <CloseIcon size={15} />
                         </button>
-                        <p className="text-sm font-medium text-center mt-1">
+                        <p className="text-sm font-medium text-center">
                           Draw a Region of Interest (ROI)
                         </p>
-                        <div className="mt-2 text-xs text-center text-muted-foreground">
-                          <p>
-                            Click and drag on the map to define your area of interest
-                          </p>
-                        </div>
-                        <div className="mt-2 text-xs text-center text-muted-foreground border-t border-border pt-2">
-                          <p>
-                            Press <span className="font-semibold">Escape</span> key or
-                            use the <span className="font-semibold">Cancel</span>{" "}
-                            button to cancel the drawing
-                          </p>
-                        </div>
+                        <p className="mt-1.5 text-xs text-center text-muted-foreground">
+                          {roiDrawShape === "rectangle"
+                            ? "Click once to set the first corner, then click again to complete the bounding box."
+                            : "Click on the map to add vertices, then double-click or press Finish Polygon."}
+                        </p>
+                        <p className="mt-1.5 text-[11px] text-center text-muted-foreground border-t border-border pt-1.5">
+                          Press <span className="font-semibold">Escape</span> to
+                          cancel.
+                        </p>
                       </div>
                     </div>
-                  )}
-                </>
-              )}
+                  )
+                )}
+              </>
+            )}
 
-              {/* Map Layers Slide-in Drawer (left) */}
-              <div
-                className={`absolute top-20 bottom-20 left-0 z-50 transition-transform duration-300 ${
-                  layersDrawerOpen ? "translate-x-0" : "-translate-x-full"
-                }`}
-              >
-                <div
-                  className="relative h-full shadow-lg rounded-r-xl overflow-hidden bg-[hsl(var(--background-chat-area))] border-r border-[hsl(var(--sidebar-border))]"
-                  style={{ width: "288px" }}
+            {/* Real Turf.js Measure Tool Floating Banner */}
+            {measureMode !== "off" && !isROIDrawingActive && (
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[5000] flex items-center gap-2 rounded-full border border-blue-500/40 bg-background/95 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-md">
+                <Ruler className="h-3.5 w-3.5 text-blue-500" />
+                <div className="inline-flex rounded-full bg-muted p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasureMode("distance");
+                      setMeasurePoints([]);
+                      setMeasureHoverPoint(null);
+                    }}
+                    className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      measureMode === "distance"
+                        ? "bg-foreground text-background"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    Distance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasureMode("area");
+                      setMeasurePoints([]);
+                      setMeasureHoverPoint(null);
+                    }}
+                    className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      measureMode === "area"
+                        ? "bg-foreground text-background"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    Area
+                  </button>
+                </div>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {measureReadout ?? "Click map to start"}
+                </span>
+                {measurePoints.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasurePoints([]);
+                      setMeasureHoverPoint(null);
+                    }}
+                    className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close measure tool"
+                  onClick={() => {
+                    setMeasureMode("off");
+                    setMeasurePoints([]);
+                    setMeasureHoverPoint(null);
+                  }}
+                  className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                 >
-                  <div className="flex flex-col w-full h-full">
-                    <div
-                      className="flex items-center justify-end gap-2 p-3 relative"
-                      style={{
-                        backgroundColor: "hsl(var(--background-sidebar))",
-                      }}
+                  <CloseIcon size={13} />
+                </button>
+              </div>
+            )}
+
+            {/* Map Layers Slide-in Drawer (left) */}
+            <div
+              className={`absolute top-16 bottom-16 left-0 z-50 transition-transform duration-300 ${
+                layersDrawerOpen ? "translate-x-0" : "-translate-x-full"
+              }`}
+            >
+              <div
+                className="relative h-full shadow-lg rounded-r-xl overflow-hidden bg-[hsl(var(--background-chat-area))] border-r border-[hsl(var(--sidebar-border))]"
+                style={{ width: "296px" }}
+              >
+                <div className="flex flex-col w-full h-full">
+                  <div
+                    className="flex items-center justify-between gap-2 p-3 relative"
+                    style={{
+                      backgroundColor: "hsl(var(--background-sidebar))",
+                    }}
+                  >
+                    <h2 className="text-sm font-medium text-foreground">
+                      Map Layers
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label="Close Map Layers"
+                      onClick={() => setLayersDrawerOpen(false)}
+                      className="inline-flex cursor-pointer items-center justify-center hover:bg-hover h-7 w-7 rounded-sm p-0 text-foreground hover:text-foreground/80"
                     >
-                      <h2 className="text-sm font-medium text-foreground">
-                        Map Layers
-                      </h2>
-                      <button
-                        type="button"
-                        onClick={() => setLayersDrawerOpen(false)}
-                        className="inline-flex cursor-pointer items-center justify-center hover:bg-hover h-7 w-7 rounded-sm p-0 text-foreground hover:text-foreground/80"
-                      >
-                        <ChevronLeftIcon size={16} strokeWidth={2} />
-                      </button>
-                      <div
-                        className="absolute bottom-0 left-0 right-0 h-px"
-                        style={{
-                          background:
-                            "linear-gradient(to right, hsl(var(--sidebar-border)), hsl(var(--foreground) / 0.2), hsl(var(--sidebar-border)))",
-                        }}
+                      <ChevronLeftIcon size={16} strokeWidth={2} />
+                    </button>
+                    <div
+                      className="absolute bottom-0 left-0 right-0 h-px"
+                      style={{
+                        background:
+                          "linear-gradient(to right, hsl(var(--sidebar-border)), hsl(var(--foreground) / 0.2), hsl(var(--sidebar-border)))",
+                      }}
+                    />
+                  </div>
+
+                  <div className="px-3 py-2">
+                    <div className="relative">
+                      <SearchIcon
+                        size={14}
+                        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+                      />
+                      <input
+                        type="search"
+                        placeholder="Search layers..."
+                        aria-label="Search layers"
+                        value={layerSearch}
+                        onChange={(e) => setLayerSearch(e.target.value)}
+                        className="flex w-full rounded-md border border-input bg-input-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring h-8 pl-8 text-sm"
                       />
                     </div>
+                  </div>
 
-                    <div className="px-3 py-2">
-                      <div className="relative">
-                        <SearchIcon
-                          size={14}
-                          className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                        />
-                        <input
-                          type="search"
-                          placeholder="Search layers..."
-                          aria-label="Search layers"
-                          value={layerSearch}
-                          onChange={(e) => setLayerSearch(e.target.value)}
-                          className="flex w-full rounded-md border border-input bg-input-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring h-8 pl-8 text-sm"
-                        />
-                      </div>
+                  {filteredLayers.length > 0 && (
+                    <div className="flex items-center justify-between px-3 pb-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (chatId) {
+                            setAllSessionLayersVisibility(chatId, !allVisible);
+                          }
+                        }}
+                        className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors hover:bg-[hsl(var(--hover))] h-7 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        {allVisible ? "Hide all" : "Show all"}
+                      </button>
+                      <span className="text-xs text-muted-foreground">
+                        {filteredLayers.length}{" "}
+                        {filteredLayers.length === 1 ? "layer" : "layers"}
+                      </span>
                     </div>
+                  )}
 
-                    {filteredLayers.length > 0 && (
-                      <div className="flex items-center justify-between px-3 pb-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (chatId) {
-                              setAllSessionLayersVisibility(chatId, !allVisible);
-                            }
-                          }}
-                          className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors hover:bg-[hsl(var(--hover))] h-7 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          {allVisible ? "Hide all" : "Show all"}
-                        </button>
-                        <span className="text-xs text-muted-foreground">
-                          {filteredLayers.length}{" "}
-                          {filteredLayers.length === 1 ? "layer" : "layers"}
-                        </span>
+                  <div className="flex-1 overflow-y-auto custom-scrollbar">
+                    {filteredLayers.length === 0 ? (
+                      <div className="flex h-full items-center justify-center px-3 py-10 text-center text-sm text-muted-foreground">
+                        No layers yet. Run a geospatial analysis or draw an ROI.
                       </div>
-                    )}
+                    ) : (
+                      <ul aria-label="Map layers, top layer first">
+                        {filteredLayers.map((layer, idx) => {
+                          const legendExpanded = Boolean(
+                            expandedLegendIds[layer.id]
+                          );
+                          const opacityOpen = opacityOpenLayerId === layer.id;
+                          const sessionIdx = sessionLayers.findIndex(
+                            (sl) => sl.id === layer.id
+                          );
+                          const canReorder =
+                            Boolean(chatId) &&
+                            sessionIdx >= 0 &&
+                            sessionLayers.length > 1;
 
-                    <div className="flex-1 overflow-y-auto custom-scrollbar">
-                      {filteredLayers.length === 0 ? (
-                        <div className="flex h-full items-center justify-center px-3 py-10 text-center text-sm text-muted-foreground">
-                          {insightsTab === "3d"
-                            ? "No raster or ROI layers available in 3D yet."
-                            : "No layers yet."}
-                        </div>
-                      ) : (
-                        <ul aria-label="Map layers, top layer first">
-                          {filteredLayers.map((layer) => {
-                            const legendExpanded = Boolean(
-                              expandedLegendIds[layer.id]
-                            );
-                            const opacityOpen = opacityOpenLayerId === layer.id;
-                            return (
-                              <li key={layer.id}>
-                                <div className="relative group select-none transition-all hover:bg-foreground/5">
-                                  <div className="px-3 py-3 flex flex-col gap-1.5">
-                                    {/* Row 1: 6-dot handle + Eye toggle + Scrollable title & timestamp */}
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <button
-                                        type="button"
-                                        aria-disabled={filteredLayers.length <= 1}
-                                        aria-label={`Reorder ${layer.name}`}
-                                        title={
-                                          filteredLayers.length <= 1
-                                            ? "Add another layer to reorder"
-                                            : "Drag to reorder"
-                                        }
-                                        className={`flex shrink-0 items-center rounded-sm text-muted-foreground ${
-                                          filteredLayers.length <= 1
-                                            ? "cursor-not-allowed opacity-40"
-                                            : "cursor-grab opacity-70 hover:opacity-100"
-                                        }`}
+                          return (
+                            <li
+                              key={layer.id}
+                              draggable={canReorder}
+                              onDragStart={() => setDragLayerIdx(sessionIdx)}
+                              onDragOver={(e) => {
+                                if (canReorder) e.preventDefault();
+                              }}
+                              onDrop={() => {
+                                if (
+                                  canReorder &&
+                                  chatId &&
+                                  dragLayerIdx !== null &&
+                                  dragLayerIdx !== sessionIdx
+                                ) {
+                                  reorderLayerInSession(
+                                    chatId,
+                                    dragLayerIdx,
+                                    sessionIdx
+                                  );
+                                }
+                                setDragLayerIdx(null);
+                              }}
+                              onDragEnd={() => setDragLayerIdx(null)}
+                            >
+                              <div className="relative group select-none transition-all hover:bg-foreground/5">
+                                <div className="px-3 py-3 flex flex-col gap-1.5">
+                                  {/* Row 1: Reorder handle + Eye toggle + Title & timestamp */}
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <button
+                                      type="button"
+                                      disabled={!canReorder}
+                                      aria-label={`Reorder ${layer.name}`}
+                                      title={
+                                        canReorder
+                                          ? "Drag to reorder layer"
+                                          : "Add another layer to reorder"
+                                      }
+                                      className={`flex shrink-0 items-center rounded-sm text-muted-foreground ${
+                                        canReorder
+                                          ? "cursor-grab opacity-75 hover:opacity-100"
+                                          : "cursor-not-allowed opacity-35"
+                                      }`}
+                                    >
+                                      <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        width="18"
+                                        height="18"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        color="currentColor"
+                                        strokeWidth="2.5"
+                                        stroke="currentColor"
                                       >
+                                        <circle cx="9" cy="6" r="1" fill="currentColor" />
+                                        <circle cx="15" cy="6" r="1" fill="currentColor" />
+                                        <circle cx="9" cy="12" r="1" fill="currentColor" />
+                                        <circle cx="15" cy="12" r="1" fill="currentColor" />
+                                        <circle cx="9" cy="18" r="1" fill="currentColor" />
+                                        <circle cx="15" cy="18" r="1" fill="currentColor" />
+                                      </svg>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      aria-label={
+                                        layer.visible
+                                          ? `Hide ${layer.name}`
+                                          : `Show ${layer.name}`
+                                      }
+                                      onClick={() => {
+                                        if (chatId) {
+                                          toggleSessionLayerVisibility(
+                                            chatId,
+                                            layer.id
+                                          );
+                                        }
+                                      }}
+                                      className={`inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 shrink-0 ${
+                                        layer.visible
+                                          ? "text-muted-foreground hover:text-foreground/80"
+                                          : "text-muted-foreground/40 hover:text-foreground/70"
+                                      }`}
+                                    >
+                                      {layer.visible ? (
                                         <svg
                                           xmlns="http://www.w3.org/2000/svg"
-                                          width="20"
-                                          height="20"
+                                          width="16"
+                                          height="16"
                                           viewBox="0 0 24 24"
                                           fill="none"
-                                          color="currentColor"
-                                          strokeWidth="2.5"
                                           stroke="currentColor"
+                                          strokeWidth="2"
                                         >
-                                          <path
-                                            d="M16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2.5"
-                                          />
-                                          <path
-                                            d="M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2.5"
-                                          />
-                                          <path
-                                            d="M16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2.5"
-                                          />
-                                          <path
-                                            d="M16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2.5"
-                                          />
-                                          <path
-                                            d="M10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2.5"
-                                          />
-                                          <path
-                                            d="M10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2.5"
-                                          />
+                                          <path d="M21.544 11.045C21.848 11.4713 22 11.6845 22 12C22 12.3155 21.848 12.5287 21.544 12.955C20.1779 14.8706 16.6892 19 12 19C7.31078 19 3.8221 14.8706 2.45604 12.955C2.15201 12.5287 2 12.3155 2 12C2 11.6845 2.15201 11.4713 2.45604 11.045C3.8221 9.12944 7.31078 5 12 5C16.6892 5 20.1779 9.12944 21.544 11.045Z" />
+                                          <circle cx="12" cy="12" r="3" />
                                         </svg>
-                                      </button>
+                                      ) : (
+                                        <svg
+                                          xmlns="http://www.w3.org/2000/svg"
+                                          width="16"
+                                          height="16"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        >
+                                          <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                                          <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                                          <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                                          <line x1="2" x2="22" y1="2" y2="22" />
+                                        </svg>
+                                      )}
+                                    </button>
 
-                                      <button
-                                        type="button"
-                                        aria-label={
-                                          layer.visible
-                                            ? `Hide ${layer.name}`
-                                            : `Show ${layer.name}`
-                                        }
-                                        onClick={() => {
-                                          if (chatId) {
-                                            toggleSessionLayerVisibility(
-                                              chatId,
-                                              layer.id
-                                            );
-                                          }
-                                        }}
-                                        className={`inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 shrink-0 ${
-                                          layer.visible
-                                            ? "text-muted-foreground hover:text-foreground/80"
-                                            : "text-muted-foreground/40 hover:text-foreground/70"
-                                        }`}
-                                      >
-                                        {layer.visible ? (
-                                          <svg
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            color="currentColor"
-                                            strokeWidth="2"
-                                            stroke="currentColor"
-                                          >
-                                            <path
-                                              d="M21.544 11.045C21.848 11.4713 22 11.6845 22 12C22 12.3155 21.848 12.5287 21.544 12.955C20.1779 14.8706 16.6892 19 12 19C7.31078 19 3.8221 14.8706 2.45604 12.955C2.15201 12.5287 2 12.3155 2 12C2 11.6845 2.15201 11.4713 2.45604 11.045C3.8221 9.12944 7.31078 5 12 5C16.6892 5 20.1779 9.12944 21.544 11.045Z"
-                                              stroke="currentColor"
-                                              strokeWidth="2"
-                                            />
-                                            <path
-                                              d="M15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12Z"
-                                              stroke="currentColor"
-                                              strokeWidth="2"
-                                            />
-                                          </svg>
-                                        ) : (
-                                          <svg
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                          >
-                                            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-                                            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-                                            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-                                            <line x1="2" x2="22" y1="2" y2="22" />
-                                          </svg>
-                                        )}
-                                      </button>
-
-                                      <div className="flex-1 min-w-0">
-                                        <span className="text-sm font-medium text-foreground block overflow-x-auto whitespace-nowrap custom-scrollbar pb-1">
-                                          {layer.name}
-                                        </span>
-                                        <p className="truncate text-xs text-muted-foreground">
-                                          {layer.createdAt}
-                                        </p>
-                                      </div>
+                                    <div className="flex-1 min-w-0">
+                                      <span className="text-sm font-medium text-foreground block truncate">
+                                        {layer.name}
+                                      </span>
+                                      <p className="truncate text-xs text-muted-foreground">
+                                        {layer.createdAt}
+                                      </p>
                                     </div>
+                                  </div>
 
-                                    {/* Row 2: 4 Action Buttons (Zoom, Style/Opacity, Delete, Toggle legend) */}
-                                    <div className="flex items-center gap-2 ml-11 transition-opacity relative">
-                                      <button
-                                        type="button"
-                                        title="Zoom to layer"
-                                        aria-label={`Zoom to ${layer.name}`}
-                                        onClick={() => handleZoomToLayer(layer)}
-                                        className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-foreground/80"
-                                      >
-                                        <svg
-                                          xmlns="http://www.w3.org/2000/svg"
-                                          width="16"
-                                          height="16"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          color="currentColor"
-                                          strokeWidth="2"
-                                          stroke="currentColor"
-                                        >
-                                          <path
-                                            d="M18.5016 19.1217L21 21.6217M20 15.1217C20 12.0842 17.5376 9.62173 14.5 9.62173C11.4624 9.62173 9 12.0842 9 15.1217C9 18.1593 11.4624 20.6217 14.5 20.6217C17.5376 20.6217 20 18.1593 20 15.1217Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                          />
-                                          <path
-                                            d="M14.5 13.1217V17.1217M16.5 15.1217H12.5"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                          />
-                                          <path
-                                            d="M10 3.62173H14M3 10.6217V14.6217M6.5 21.6217C4.567 21.6217 3 20.0547 3 18.1217M17.5 3.62173C19.433 3.62173 21 5.18873 21 7.12173M3 7.12173C3 5.18873 4.567 3.62173 6.5 3.62173"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                          />
-                                        </svg>
-                                      </button>
+                                  {/* Row 2: Action buttons (Zoom, Opacity, Reorder Up/Down, Export, Delete, Legend) */}
+                                  <div className="flex items-center gap-1 ml-10 relative">
+                                    <button
+                                      type="button"
+                                      title="Zoom to layer"
+                                      aria-label={`Zoom to ${layer.name}`}
+                                      onClick={() => handleZoomToLayer(layer)}
+                                      className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground"
+                                    >
+                                      <SearchIcon size={15} />
+                                    </button>
 
-                                      <button
-                                        type="button"
-                                        title="Layer opacity & style"
-                                        aria-label={`Style ${layer.name}`}
-                                        onClick={() =>
-                                          setOpacityOpenLayerId(
-                                            opacityOpen ? null : layer.id
-                                          )
-                                        }
-                                        className={`inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 ${
-                                          opacityOpen
-                                            ? "bg-foreground/10 text-foreground"
-                                            : "text-muted-foreground hover:text-foreground/80"
-                                        }`}
-                                      >
-                                        <svg
-                                          xmlns="http://www.w3.org/2000/svg"
-                                          width="16"
-                                          height="16"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          color="currentColor"
-                                          strokeWidth="2"
-                                          stroke="currentColor"
-                                        >
-                                          <path
-                                            d="M22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C12.8417 22 14 22.1163 14 21C14 20.391 13.6832 19.9212 13.3686 19.4544C12.9082 18.7715 12.4523 18.0953 13 17C13.6667 15.6667 14.7778 15.6667 16.4815 15.6667C17.3334 15.6667 18.3334 15.6667 19.5 15.5C21.601 15.1999 22 13.9084 22 12Z"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                          />
-                                          <circle
-                                            cx="9.5"
-                                            cy="8.5"
-                                            r="1.5"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                          />
-                                          <circle
-                                            cx="16.5"
-                                            cy="9.5"
-                                            r="1.5"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                          />
-                                          <path
-                                            d="M7.125 15H7M7.25 15C7.25 15.1381 7.13807 15.25 7 15.25C6.86193 15.25 6.75 15.1381 6.75 15C6.75 14.8619 6.86193 14.75 7 14.75C7.13807 14.75 7.25 14.8619 7.25 15Z"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                          />
-                                        </svg>
-                                      </button>
+                                    <button
+                                      type="button"
+                                      title="Layer opacity"
+                                      aria-label={`Style ${layer.name}`}
+                                      onClick={() =>
+                                        setOpacityOpenLayerId(
+                                          opacityOpen ? null : layer.id
+                                        )
+                                      }
+                                      className={`inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm ${
+                                        opacityOpen
+                                          ? "bg-foreground/10 text-foreground"
+                                          : "text-muted-foreground hover:text-foreground"
+                                      }`}
+                                    >
+                                      <span className="text-[11px] font-semibold tabular-nums">
+                                        {Math.round(layer.opacity * 100)}%
+                                      </span>
+                                    </button>
 
-                                      <button
-                                        type="button"
-                                        aria-label={`Delete ${layer.name}`}
-                                        title={`Delete ${layer.name}`}
-                                        onClick={() => {
-                                          if (chatId) {
-                                            removeSessionLayer(chatId, layer.id);
+                                    {canReorder && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          title="Move layer up"
+                                          disabled={sessionIdx === 0}
+                                          onClick={() =>
+                                            chatId &&
+                                            reorderLayerInSession(
+                                              chatId,
+                                              sessionIdx,
+                                              sessionIdx - 1
+                                            )
                                           }
-                                        }}
-                                        className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-red-600"
-                                      >
-                                        <svg
-                                          xmlns="http://www.w3.org/2000/svg"
-                                          width="16"
-                                          height="16"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          color="currentColor"
-                                          strokeWidth="2"
-                                          stroke="currentColor"
+                                          className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-6 rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-30"
                                         >
-                                          <path
-                                            d="M19.5 5.5L18.8803 15.5251C18.7219 18.0864 18.6428 19.3671 18.0008 20.2879C17.6833 20.7431 17.2747 21.1273 16.8007 21.416C15.8421 22 14.559 22 11.9927 22C9.42312 22 8.1383 22 7.17905 21.4149C6.7048 21.1257 6.296 20.7408 5.97868 20.2848C5.33688 19.3626 5.25945 18.0801 5.10461 15.5152L4.5 5.5"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeWidth="2"
-                                          />
-                                          <path
-                                            d="M3 5.5H21M16.0557 5.5L15.3731 4.09173C14.9196 3.15626 14.6928 2.68852 14.3017 2.39681C14.215 2.3321 14.1231 2.27454 14.027 2.2247C13.5939 2 13.0741 2 12.0345 2C10.9688 2 10.436 2 9.99568 2.23412C9.8981 2.28601 9.80498 2.3459 9.71729 2.41317C9.32164 2.7167 9.10063 3.20155 8.65861 4.17126L8.05292 5.5"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeWidth="2"
-                                          />
-                                          <path
-                                            d="M9.5 16.5L9.5 10.5"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeWidth="2"
-                                          />
-                                          <path
-                                            d="M14.5 16.5L14.5 10.5"
-                                            stroke="currentColor"
-                                            strokeLinecap="round"
-                                            strokeWidth="2"
-                                          />
-                                        </svg>
-                                      </button>
+                                          <ArrowUp className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          title="Move layer down"
+                                          disabled={
+                                            sessionIdx ===
+                                            sessionLayers.length - 1
+                                          }
+                                          onClick={() =>
+                                            chatId &&
+                                            reorderLayerInSession(
+                                              chatId,
+                                              sessionIdx,
+                                              sessionIdx + 1
+                                            )
+                                          }
+                                          className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-6 rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                        >
+                                          <ArrowDown className="h-3.5 w-3.5" />
+                                        </button>
+                                      </>
+                                    )}
 
+                                    <button
+                                      type="button"
+                                      title="Export layer (GeoJSON / CSV)"
+                                      aria-label={`Export ${layer.name}`}
+                                      onClick={() => handleExportLayer(layer)}
+                                      className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      aria-label={`Delete ${layer.name}`}
+                                      title={`Delete ${layer.name}`}
+                                      onClick={() => {
+                                        if (chatId) {
+                                          removeSessionLayer(chatId, layer.id);
+                                        }
+                                      }}
+                                      className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-red-600"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+
+                                    {layer.legend.length > 0 && (
                                       <button
                                         type="button"
                                         aria-label={`Toggle legend for ${layer.name}`}
@@ -1336,90 +2306,87 @@ export default function InsightsViewer({
                                             [layer.id]: !prev[layer.id],
                                           }))
                                         }
-                                        className="justify-center whitespace-nowrap text-sm font-medium transition-colors hover:bg-[hsl(var(--hover))] cursor-pointer flex items-center gap-1 h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-foreground/80"
+                                        className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground"
                                       >
                                         <svg
                                           xmlns="http://www.w3.org/2000/svg"
-                                          width="16"
-                                          height="16"
+                                          width="15"
+                                          height="15"
                                           viewBox="0 0 24 24"
                                           fill="none"
-                                          color="currentColor"
-                                          strokeWidth="2"
                                           stroke="currentColor"
+                                          strokeWidth="2"
                                           className={`transition-transform duration-200 ${
                                             legendExpanded ? "rotate-180" : ""
                                           }`}
                                         >
                                           <path
                                             d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"
-                                            stroke="currentColor"
                                             strokeLinecap="round"
                                             strokeLinejoin="round"
-                                            strokeWidth="2"
                                           />
                                         </svg>
                                       </button>
-                                    </div>
-
-                                    {/* Inline Opacity Slider (when palette button active) */}
-                                    {opacityOpen && (
-                                      <div className="ml-11 mt-1 rounded-md border border-border/70 bg-background/80 p-2">
-                                        <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                                          <span>Opacity</span>
-                                          <span className="tabular-nums font-medium text-foreground">
-                                            {Math.round(layer.opacity * 100)}%
-                                          </span>
-                                        </div>
-                                        <input
-                                          type="range"
-                                          min={0}
-                                          max={100}
-                                          value={Math.round(layer.opacity * 100)}
-                                          onChange={(e) => {
-                                            if (chatId) {
-                                              setSessionLayerOpacity(
-                                                chatId,
-                                                layer.id,
-                                                Number(e.target.value) / 100
-                                              );
-                                            }
-                                          }}
-                                          className="w-full accent-foreground h-1.5 cursor-pointer"
-                                        />
-                                      </div>
-                                    )}
-
-                                    {/* Inline Expanded Class Legend */}
-                                    {legendExpanded && layer.legend.length > 0 && (
-                                      <div className="ml-11 mt-1.5 space-y-1 rounded-md border border-border/60 bg-background/60 p-2">
-                                        {layer.legend.map((entry) => (
-                                          <div
-                                            key={entry.label}
-                                            className="flex items-center justify-between gap-2 text-xs"
-                                          >
-                                            <div className="flex items-center gap-2 min-w-0">
-                                              <span
-                                                className="h-2.5 w-2.5 shrink-0 rounded-[2px] border border-black/15"
-                                                style={{
-                                                  backgroundColor: entry.color,
-                                                }}
-                                              />
-                                              <span className="truncate text-foreground/85">
-                                                {entry.label}
-                                              </span>
-                                            </div>
-                                            {entry.share && (
-                                              <span className="text-[11px] tabular-nums text-muted-foreground">
-                                                {entry.share}
-                                              </span>
-                                            )}
-                                          </div>
-                                        ))}
-                                      </div>
                                     )}
                                   </div>
 
+                                  {opacityOpen && (
+                                    <div className="ml-10 mt-1 rounded-md border border-border/70 bg-background/80 p-2">
+                                      <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
+                                        <span>Opacity</span>
+                                        <span className="tabular-nums font-medium text-foreground">
+                                          {Math.round(layer.opacity * 100)}%
+                                        </span>
+                                      </div>
+                                      <input
+                                        type="range"
+                                        min={0}
+                                        max={100}
+                                        value={Math.round(layer.opacity * 100)}
+                                        onChange={(e) => {
+                                          if (chatId) {
+                                            setSessionLayerOpacity(
+                                              chatId,
+                                              layer.id,
+                                              Number(e.target.value) / 100
+                                            );
+                                          }
+                                        }}
+                                        className="w-full accent-foreground h-1.5 cursor-pointer"
+                                      />
+                                    </div>
+                                  )}
+
+                                  {legendExpanded && layer.legend.length > 0 && (
+                                    <div className="ml-10 mt-1.5 space-y-1 rounded-md border border-border/60 bg-background/60 p-2">
+                                      {layer.legend.map((entry) => (
+                                        <div
+                                          key={entry.label}
+                                          className="flex items-center justify-between gap-2 text-xs"
+                                        >
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <span
+                                              className="h-2.5 w-2.5 shrink-0 rounded-[2px] border border-black/15"
+                                              style={{
+                                                backgroundColor: entry.color,
+                                              }}
+                                            />
+                                            <span className="truncate text-foreground/85">
+                                              {entry.label}
+                                            </span>
+                                          </div>
+                                          {entry.share && (
+                                            <span className="text-[11px] tabular-nums text-muted-foreground">
+                                              {entry.share}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {idx < filteredLayers.length - 1 && (
                                   <div
                                     className="absolute bottom-0 left-0 right-0 h-px"
                                     style={{
@@ -1427,38 +2394,40 @@ export default function InsightsViewer({
                                         "linear-gradient(to right, transparent, hsl(var(--sidebar-border)), transparent)",
                                     }}
                                   />
-                                </div>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </div>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Bottom-left Floating Legend Button & Legend Card (verbatim from pass4/dom/21-map-layers-populated-with-legend.html) */}
-              {combinedLayers.length > 0 && insightsTab === "map" && (
-                <div className="absolute bottom-10 left-2.5 z-[60] flex flex-col items-start gap-2">
-                  {mapLegendOpen && (
-                    <div
-                      role="region"
-                      aria-label="Map legend details"
-                      className="w-60 max-h-72 overflow-y-auto custom-scrollbar rounded-xl border border-border/60 bg-background/90 p-3 text-xs shadow-xl backdrop-blur-xl"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="font-semibold text-foreground">
-                          Legend
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setMapLegendOpen(false)}
-                          className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
-                        >
-                          <CloseIcon size={12} />
-                        </button>
-                      </div>
+            {/* Bottom-left Floating Legend Button & Legend Card */}
+            {combinedLayers.some((l) => l.visible && l.legend.length > 0) && (
+              <div className="absolute bottom-10 left-2.5 z-[60] flex flex-col items-start gap-2">
+                {mapLegendOpen && (
+                  <div
+                    role="region"
+                    aria-label="Map legend details"
+                    className="w-60 max-h-72 overflow-y-auto custom-scrollbar rounded-xl border border-border/60 bg-background/90 p-3 text-xs shadow-xl backdrop-blur-xl"
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-semibold text-foreground">
+                        Legend
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMapLegendOpen(false)}
+                        className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                      >
+                        <CloseIcon size={12} />
+                      </button>
+                    </div>
+                    <div className="space-y-3">
                       {combinedLayers
                         .filter((l) => l.visible && l.legend.length > 0)
                         .map((layer) => (
@@ -1492,358 +2461,438 @@ export default function InsightsViewer({
                           </div>
                         ))}
                     </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  aria-label="Map legend"
+                  aria-expanded={mapLegendOpen}
+                  onClick={() => setMapLegendOpen((prev) => !prev)}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-background/85 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background"
+                >
+                  Legend
+                </button>
+              </div>
+            )}
+
+            {/* Address Search Overlay */}
+            {addressSearchOpen && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[10001] -mt-12 sm:-mt-16">
+                <div className="pointer-events-auto w-full max-w-[75%] sm:max-w-sm px-3">
+                  <div className="bg-background/95 backdrop-blur-sm rounded-lg shadow-xl border border-border p-4 w-full">
+                    <div className="relative">
+                      <input
+                        autoFocus
+                        value={addressQuery}
+                        onChange={(e) => setAddressQuery(e.target.value)}
+                        placeholder="Enter an address or place"
+                        className="flex h-10 rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring w-full pl-10 pr-10"
+                      />
+                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center px-3 text-muted-foreground">
+                        <SearchIcon size={16} />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAddressSearchOpen(false)}
+                        className="cursor-pointer rounded-sm hover:bg-hover h-10 py-2 absolute inset-y-0 right-0 flex items-center px-2.5"
+                      >
+                        <CloseIcon size={16} className="text-foreground" />
+                      </button>
+                    </div>
+
+                    {addressQuery.trim().length > 0 &&
+                      addressSuggestions.length > 0 && (
+                        <div className="mt-2 border border-border rounded-md bg-background max-h-60 overflow-y-auto shadow-md">
+                          <ul>
+                            {addressSuggestions.map((item, idx) => (
+                              <li
+                                key={`${item.title}-${item.subtitle}-${idx}`}
+                                onClick={() => {
+                                  setAddressQuery(
+                                    `${item.title}, ${item.subtitle}`
+                                  );
+                                  setAddressSearchOpen(false);
+                                  mapInstanceRef.current?.flyTo({
+                                    center: item.center,
+                                    zoom: item.zoom,
+                                    duration: 900,
+                                  });
+                                }}
+                                className={`cursor-pointer p-2 hover:bg-muted text-sm ${
+                                  idx === 0 ? "bg-muted/60" : ""
+                                }`}
+                              >
+                                <div className="font-medium text-foreground">
+                                  {item.title}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {item.subtitle}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Bottom Center Floating Map Dock */}
+            <div className="pointer-events-none absolute inset-x-12 bottom-6 z-[10000] flex justify-center text-foreground">
+              {isROIDrawingActive ? (
+                <div className="pointer-events-auto relative flex h-fit w-fit items-center justify-center gap-1 rounded-full border border-foreground/15 bg-background/85 px-2 py-1 shadow-lg backdrop-blur-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoiDrawShape("rectangle");
+                      setRoiVertices([]);
+                      setPendingRoiPolygon(null);
+                    }}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+                      roiDrawShape === "rectangle"
+                        ? "bg-foreground text-background"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
+                  >
+                    <Square className="h-3.5 w-3.5" />
+                    Rectangle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoiDrawShape("polygon");
+                      setRoiVertices([]);
+                      setPendingRoiPolygon(null);
+                    }}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+                      roiDrawShape === "polygon"
+                        ? "bg-foreground text-background"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
+                  >
+                    <Pentagon className="h-3.5 w-3.5" />
+                    Polygon
+                  </button>
+                  {roiDrawShape === "polygon" &&
+                    roiVertices.length >= 3 &&
+                    !pendingRoiPolygon && (
+                      <button
+                        type="button"
+                        onClick={() => finishPolygonRoi(roiVertices)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Finish ({roiVertices.length} pts)
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={cancelRoiDrawing}
+                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div
+                  id="tour-map-toolbar"
+                  className="pointer-events-auto relative flex h-fit w-fit items-center justify-center gap-1 rounded-full border border-border/50 bg-background/85 px-3 py-1 shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl dark:bg-background/75 dark:ring-white/5"
+                >
+                  {/* Basemap Picker Popover */}
+                  {basemapPickerOpen && (
+                    <div
+                      role="dialog"
+                      aria-modal="false"
+                      aria-label="Basemap options"
+                      className="pointer-events-auto absolute bottom-full left-1/2 z-[13000] mb-3 w-60 -translate-x-1/2 rounded-2xl border border-foreground/10 bg-background/95 p-2.5 shadow-xl backdrop-blur-xl"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2 pl-1">
+                        <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/55">
+                          Basemap
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Close basemap picker"
+                          onClick={() => setBasemapPickerOpen(false)}
+                          className="inline-flex cursor-pointer items-center justify-center h-6 w-6 rounded-full text-foreground/60 hover:bg-foreground/10 hover:text-foreground"
+                        >
+                          <CloseIcon size={14} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {BASEMAP_CARDS.map((bm) => {
+                          const selected = basemapOption === bm.id;
+                          return (
+                            <button
+                              key={bm.id}
+                              type="button"
+                              aria-pressed={selected}
+                              title={bm.title}
+                              onClick={() => setBasemapOption(bm.id)}
+                              className={`group flex flex-col items-center gap-1.5 rounded-lg p-1 text-left transition-colors duration-150 cursor-pointer ${
+                                selected
+                                  ? "bg-foreground/10"
+                                  : "hover:bg-foreground/5"
+                              }`}
+                            >
+                              <span
+                                className={`relative block aspect-square w-full overflow-hidden rounded-md transition-all duration-150 ${
+                                  selected
+                                    ? "ring-2 ring-foreground/80"
+                                    : "ring-1 ring-foreground/15 group-hover:ring-foreground/30"
+                                }`}
+                              >
+                                <span
+                                  className="absolute inset-0 bg-cover bg-center bg-muted"
+                                  style={{
+                                    backgroundImage: `url("${bm.previewUrl}")`,
+                                  }}
+                                />
+                                {selected && (
+                                  <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-background/95 text-foreground shadow-sm">
+                                    <CheckCircleIcon size={12} />
+                                  </span>
+                                )}
+                              </span>
+                              <span
+                                className={`block w-full truncate text-center text-[11px] font-medium ${
+                                  selected
+                                    ? "text-foreground"
+                                    : "text-foreground/75"
+                                }`}
+                              >
+                                {bm.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
 
                   <button
+                    id="tour-map-layers"
                     type="button"
-                    aria-label="Map legend"
-                    aria-expanded={mapLegendOpen}
-                    onClick={() => setMapLegendOpen((prev) => !prev)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background dark:bg-background/70 dark:ring-white/5"
+                    aria-label="Map Layers"
+                    title="Map Layers"
+                    onClick={() => setLayersDrawerOpen(!layersDrawerOpen)}
+                    className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
+                      layersDrawerOpen
+                        ? "bg-foreground/15 text-foreground"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
                   >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      color="currentColor"
-                      strokeWidth="2"
-                      stroke="currentColor"
-                    >
-                      <path
-                        d="M8 5.5L20 5.5"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M8 12.5L20 12.5"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M8 19.5L20 19.5"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M4.375 5.5H4.25M4.5 5.5C4.5 5.63807 4.38807 5.75 4.25 5.75C4.11193 5.75 4 5.63807 4 5.5C4 5.36193 4.11193 5.25 4.25 5.25C4.38807 5.25 4.5 5.36193 4.5 5.5Z"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M4.375 12.5H4.25M4.5 12.5C4.5 12.6381 4.38807 12.75 4.25 12.75C4.11193 12.75 4 12.6381 4 12.5C4 12.3619 4.11193 12.25 4.25 12.25C4.38807 12.25 4.5 12.3619 4.5 12.5Z"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M4.375 19.5H4.25M4.5 19.5C4.5 19.6381 4.38807 19.75 4.25 19.75C4.11193 19.75 4 19.6381 4 19.5C4 19.3619 4.11193 19.25 4.25 19.25C4.38807 19.25 4.5 19.3619 4.5 19.5Z"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                      />
-                    </svg>
-                    Legend
+                    <HamburgerLinesIcon size={18} />
                   </button>
-                </div>
-              )}
 
-              {/* Attribute Table Floating Panel */}
-              {attrTableOpen && (
-                <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-[1000] w-[520px] max-w-[92%] h-[200px]">
-                  <section className="h-full w-full flex flex-col bg-background rounded-lg overflow-hidden shadow-md border border-border">
-                    <div className="flex justify-between items-center bg-muted/50 px-3 py-2">
-                      <span className="text-sm font-medium">Attribute Table</span>
-                      <button
-                        type="button"
-                        onClick={() => setAttrTableOpen(false)}
-                        className="inline-flex cursor-pointer items-center justify-center rounded-sm hover:bg-hover h-7 w-7 p-0"
-                      >
-                        <CloseIcon size={16} />
-                      </button>
-                    </div>
-                    <div className="w-full px-2 pt-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled
-                          className="flex items-center justify-between rounded-md border border-input bg-input-background px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50 h-8 w-64 text-xs"
-                        >
-                          <span>No vector layers</span>
-                          <ChevronDownIcon size={14} className="opacity-50" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled
-                          className="inline-flex items-center justify-center rounded-sm disabled:opacity-30 h-8 w-8 p-0 text-muted-foreground"
-                        >
-                          <ZoomToFeatureIcon size={16} strokeWidth={2} />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-col grow overflow-hidden mt-1">
-                      <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-                        No vector layers on the map.
-                      </div>
-                    </div>
-                  </section>
-                </div>
-              )}
+                  <button
+                    id="tour-map-draw-roi"
+                    type="button"
+                    aria-label="Draw ROI"
+                    title="Draw Region of Interest"
+                    onClick={() => {
+                      setMeasureMode("off");
+                      setMeasurePoints([]);
+                      setShowRoiHelp(true);
+                      setIsROIDrawingActive(true);
+                    }}
+                    className="inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors text-foreground hover:bg-foreground/10"
+                  >
+                    <SelectRoiIcon size={18} />
+                  </button>
 
-              {/* Address Search Overlay with Verbatim Suggestions Dropdown (01-map-address-search-suggestions.html) */}
-              {addressSearchOpen && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[10001] -mt-12 sm:-mt-16 md:-mt-20">
-                  <div className="pointer-events-auto w-full max-w-[70%] sm:max-w-[60%] md:max-w-[50%] lg:max-w-[45%] xl:max-w-sm px-3 sm:px-4">
-                    <div className="bg-background/95 backdrop-blur-sm rounded-lg shadow-xl border border-border p-4 w-full min-h-16">
-                      <div className="relative">
-                        <input
-                          autoFocus
-                          value={addressQuery}
-                          onChange={(e) => setAddressQuery(e.target.value)}
-                          placeholder="Enter an address"
-                          className="flex h-10 rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring w-full pl-10 pr-10"
-                        />
-                        <button
-                          type="button"
-                          className="cursor-pointer rounded-sm hover:bg-hover h-10 py-2 absolute inset-y-0 left-0 flex items-center px-2.5"
-                        >
-                          <SearchIcon size={16} className="text-foreground" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAddressSearchOpen(false)}
-                          className="cursor-pointer rounded-sm hover:bg-hover h-10 py-2 absolute inset-y-0 right-0 flex items-center px-2.5"
-                        >
-                          <CloseIcon size={16} className="text-foreground" />
-                        </button>
-                      </div>
+                  <button
+                    type="button"
+                    aria-label="Measure distance or area"
+                    title="Measure distance / area"
+                    onClick={() => {
+                      if (measureMode === "off") {
+                        setMeasureMode("distance");
+                      } else {
+                        setMeasureMode("off");
+                        setMeasurePoints([]);
+                        setMeasureHoverPoint(null);
+                      }
+                    }}
+                    className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
+                      measureMode !== "off"
+                        ? "bg-foreground/15 text-foreground"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
+                  >
+                    <Ruler className="h-[18px] w-[18px]" />
+                  </button>
 
-                      {addressQuery.trim().length > 0 &&
-                        addressSuggestions.length > 0 && (
-                          <div className="relative">
-                            <div className="absolute top-2 left-0 right-0 border border-border rounded-md bg-background z-10 max-h-60 overflow-y-auto shadow-md">
-                              <ul>
-                                {addressSuggestions.map((item, idx) => (
-                                  <li
-                                    key={`${item.title}-${item.subtitle}`}
-                                    onClick={() => {
-                                      setAddressQuery(
-                                        `${item.title}, ${item.subtitle}`
-                                      );
-                                      setAddressSearchOpen(false);
-                                      mapInstanceRef.current?.flyTo({
-                                        center: item.center,
-                                        zoom: item.zoom,
-                                        duration: 900,
-                                      });
-                                    }}
-                                    className={`cursor-pointer p-2 hover:bg-muted text-sm ${
-                                      idx === 0 ? "bg-muted" : ""
-                                    }`}
-                                  >
-                                    <div className="font-medium text-foreground">
-                                      {item.title}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {item.subtitle}
-                                    </div>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          </div>
-                        )}
-                    </div>
-                  </div>
-                </div>
-              )}
+                  <button
+                    id="tour-map-toggle-basemap"
+                    type="button"
+                    aria-label="Basemap"
+                    title="Switch Basemap"
+                    onClick={() => setBasemapPickerOpen(!basemapPickerOpen)}
+                    className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
+                      basemapPickerOpen
+                        ? "bg-foreground/15 text-foreground"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
+                  >
+                    <LayersStackIcon size={18} />
+                  </button>
 
-              {/* Bottom Center Floating 5-Button Map Dock */}
-              {insightsTab === "map" && (
-                <div className="pointer-events-none absolute inset-x-12 bottom-6 z-[10000] flex justify-center text-foreground">
-                  {isROIDrawingActive ? (
-                    <div className="pointer-events-auto relative flex h-fit w-fit -translate-y-px items-center justify-center gap-0.5 rounded-[20px] border border-foreground/10 bg-background/70 p-1 shadow-lg backdrop-blur-xl">
-                      <button
-                        type="button"
-                        onClick={() => setIsROIDrawingActive(false)}
-                        className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm transition-colors bg-destructive text-destructive-foreground h-9 px-3 font-medium rounded-sm hover:bg-red-600 dark:hover:bg-red-700"
-                      >
-                        Exit ROI Mode
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBasemapPickerOpen(!basemapPickerOpen)}
-                        className="inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 text-foreground hover:bg-foreground/10"
-                      >
-                        <LayersStackIcon size={18} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAddressSearchOpen(!addressSearchOpen)}
-                        className="inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 text-foreground hover:bg-foreground/10"
-                      >
-                        <SearchIcon size={18} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      id="tour-map-toolbar"
-                      className="pointer-events-auto relative flex h-fit w-fit -translate-y-px items-center justify-center gap-1 rounded-full border border-border/50 bg-background/80 px-3 py-1 shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl dark:bg-background/70 dark:ring-white/5"
-                    >
-                      {/* Basemap Picker Popover */}
-                      {basemapPickerOpen && (
-                        <div
-                          role="dialog"
-                          aria-modal="false"
-                          aria-label="Basemap options"
-                          className="pointer-events-auto absolute bottom-full left-1/2 z-[13000] mb-3 w-60 -translate-x-1/2 rounded-2xl border border-foreground/10 bg-background/95 p-2.5 shadow-xl backdrop-blur-xl"
-                        >
-                          <div className="mb-2 flex items-center justify-between gap-2 pl-1">
-                            <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/55">
-                              Basemap
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Close basemap picker"
-                              onClick={() => setBasemapPickerOpen(false)}
-                              className="inline-flex cursor-pointer items-center justify-center h-6 w-6 rounded-full text-foreground/60 hover:bg-foreground/10 hover:text-foreground"
-                            >
-                              <CloseIcon size={14} />
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {BASEMAP_CARDS.map((bm) => {
-                              const selected = basemapOption === bm.id;
-                              return (
-                                <button
-                                  key={bm.id}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  title={bm.title}
-                                  onClick={() => setBasemapOption(bm.id)}
-                                  className={`group flex flex-col items-center gap-1.5 rounded-lg p-1 text-left transition-colors duration-150 ${
-                                    selected
-                                      ? "bg-foreground/10"
-                                      : "hover:bg-foreground/5"
-                                  }`}
-                                >
-                                  <span
-                                    className={`relative block aspect-square w-full overflow-hidden rounded-md transition-all duration-150 ${
-                                      selected
-                                        ? "ring-2 ring-foreground/80"
-                                        : "ring-1 ring-foreground/15 group-hover:ring-foreground/30"
-                                    }`}
-                                  >
-                                    <span
-                                      className="absolute inset-0 bg-cover bg-center bg-muted"
-                                      style={{
-                                        backgroundImage: `url("${bm.previewUrl}")`,
-                                      }}
-                                    />
-                                    {selected && (
-                                      <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-background/95 text-foreground shadow-sm">
-                                        <CheckCircleIcon size={12} />
-                                      </span>
-                                    )}
-                                  </span>
-                                  <span
-                                    className={`block w-full truncate text-center text-[11px] font-medium ${
-                                      selected
-                                        ? "text-foreground"
-                                        : "text-foreground/75"
-                                    }`}
-                                  >
-                                    {bm.label}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
+                  <button
+                    id="tour-map-attribute-table"
+                    type="button"
+                    aria-label="Attribute Table"
+                    title="Attribute Table"
+                    onClick={() => setAttrTableOpen(!attrTableOpen)}
+                    className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
+                      attrTableOpen
+                        ? "bg-foreground/15 text-foreground"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
+                  >
+                    <AttributeTableIcon size={18} />
+                  </button>
 
-                      <button
-                        id="tour-map-layers"
-                        type="button"
-                        aria-label="Map Layers"
-                        onClick={() => setLayersDrawerOpen(!layersDrawerOpen)}
-                        className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 ${
-                          layersDrawerOpen
-                            ? "bg-foreground/15 text-foreground"
-                            : "text-foreground hover:bg-foreground/10"
-                        }`}
-                      >
-                        <HamburgerLinesIcon size={18} />
-                      </button>
-
-                      <button
-                        id="tour-map-draw-roi"
-                        type="button"
-                        aria-label="Draw ROI"
-                        onClick={() => {
-                          setShowRoiHelp(true);
-                          setIsROIDrawingActive(true);
-                        }}
-                        className="inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 text-foreground hover:bg-foreground/10"
-                      >
-                        <SelectRoiIcon size={18} />
-                      </button>
-
-                      <button
-                        id="tour-map-toggle-basemap"
-                        type="button"
-                        aria-label="Basemap"
-                        onClick={() => setBasemapPickerOpen(!basemapPickerOpen)}
-                        className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 ${
-                          basemapPickerOpen
-                            ? "bg-foreground/15 text-foreground"
-                            : "text-foreground hover:bg-foreground/10"
-                        }`}
-                      >
-                        <LayersStackIcon size={18} />
-                      </button>
-
-                      <button
-                        id="tour-map-attribute-table"
-                        type="button"
-                        aria-label="Attribute Table"
-                        onClick={() => setAttrTableOpen(!attrTableOpen)}
-                        className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 ${
-                          attrTableOpen
-                            ? "bg-foreground/15 text-foreground"
-                            : "text-foreground hover:bg-foreground/10"
-                        }`}
-                      >
-                        <AttributeTableIcon size={18} />
-                      </button>
-
-                      <button
-                        id="tour-map-search-address"
-                        type="button"
-                        aria-label="Search address"
-                        onClick={() => setAddressSearchOpen(!addressSearchOpen)}
-                        className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors duration-150 ${
-                          addressSearchOpen
-                            ? "bg-foreground/15 text-foreground"
-                            : "text-foreground hover:bg-foreground/10"
-                        }`}
-                      >
-                        <SearchIcon size={18} />
-                      </button>
-                    </div>
-                  )}
+                  <button
+                    id="tour-map-search-address"
+                    type="button"
+                    aria-label="Search address"
+                    title="Search Address"
+                    onClick={() => setAddressSearchOpen(!addressSearchOpen)}
+                    className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
+                      addressSearchOpen
+                        ? "bg-foreground/15 text-foreground"
+                        : "text-foreground hover:bg-foreground/10"
+                    }`}
+                  >
+                    <SearchIcon size={18} />
+                  </button>
                 </div>
               )}
             </div>
           </div>
+
+          {/* Real Interactive Bottom Attribute Table Split Pane */}
+          {attrTableOpen && (
+            <div className="flex h-60 shrink-0 flex-col border-t border-border bg-background z-[10002]">
+              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/50 px-3">
+                <span className="text-xs font-semibold text-foreground shrink-0">
+                  Attribute Table
+                </span>
+                {attrDatasets.length > 0 && (
+                  <>
+                    <select
+                      aria-label="Select vector layer for attribute table"
+                      value={activeAttrDataset?.id ?? ""}
+                      onChange={(e) => {
+                        setAttrLayerId(e.target.value);
+                        setAttrSortCol(null);
+                      }}
+                      className="h-7 max-w-[220px] rounded border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      {attrDatasets.map((ds) => (
+                        <option key={ds.id} value={ds.id}>
+                          {ds.name} ({ds.features.length})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="search"
+                      value={attrSearch}
+                      onChange={(e) => setAttrSearch(e.target.value)}
+                      placeholder="Filter rows..."
+                      className="h-7 w-40 rounded border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground"
+                    />
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {filteredAttrRows.length} rows
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleExportAttrCsv}
+                      className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-hover"
+                    >
+                      <Download className="h-3 w-3" />
+                      CSV
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAttrTableOpen(false)}
+                  aria-label="Close attribute table"
+                  className={`${
+                    attrDatasets.length === 0 ? "ml-auto" : ""
+                  } inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground`}
+                >
+                  <CloseIcon size={14} />
+                </button>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-auto">
+                {!activeAttrDataset || activeAttrDataset.fields.length === 0 ? (
+                  <div className="flex h-full items-center justify-center px-4 text-xs text-muted-foreground">
+                    No vector features or saved ROIs in this session yet. Draw an
+                    ROI or run a vector analysis to inspect attributes.
+                  </div>
+                ) : (
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="sticky top-0 bg-muted/90 backdrop-blur-sm">
+                      <tr className="border-b border-border">
+                        <th className="w-10 px-2 py-1.5 font-medium text-muted-foreground">
+                          #
+                        </th>
+                        {activeAttrDataset.fields.map((col) => (
+                          <th
+                            key={col}
+                            onClick={() => {
+                              if (attrSortCol === col) {
+                                setAttrSortAsc(!attrSortAsc);
+                              } else {
+                                setAttrSortCol(col);
+                                setAttrSortAsc(true);
+                              }
+                            }}
+                            className="cursor-pointer whitespace-nowrap px-2.5 py-1.5 font-medium text-muted-foreground hover:text-foreground select-none"
+                          >
+                            {col}
+                            {attrSortCol === col
+                              ? attrSortAsc
+                                ? " ↑"
+                                : " ↓"
+                              : ""}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {filteredAttrRows.slice(0, 200).map((row) => (
+                        <tr
+                          key={row.idx}
+                          onClick={() => handleZoomToFeature(row.feat)}
+                          title="Click row to zoom to feature"
+                          className="cursor-pointer hover:bg-hover/70"
+                        >
+                          <td className="px-2 py-1.5 text-muted-foreground tabular-nums">
+                            {row.idx + 1}
+                          </td>
+                          {activeAttrDataset.fields.map((col) => (
+                            <td
+                              key={col}
+                              className="max-w-[220px] truncate px-2.5 py-1.5 text-foreground"
+                            >
+                              {String(row.props[col] ?? "")}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

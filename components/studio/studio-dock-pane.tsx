@@ -94,22 +94,48 @@ function ToolDetailView({
   const addJob = useStudioStore((s) => s.addJob);
   const setActiveToolId = useStudioStore((s) => s.setActiveToolId);
   const setDockTab = useStudioStore((s) => s.setDockTab);
+  const setAttributeTableOpen = useStudioStore((s) => s.setAttributeTableOpen);
+  const setCrsText = useStudioStore((s) => s.setCrsText);
 
   const compatible = useMemo(
     () => compatibleLayersForTool(tool, layers),
     [tool, layers]
   );
+  const vectorLayers = useMemo(
+    () => layers.filter((l) => l.kind === "vector"),
+    [layers]
+  );
 
   const [inputLayerId, setInputLayerId] = useState<string>(
     compatible[0]?.id ?? ""
   );
-  const [secondaryLayerId, setSecondaryLayerId] = useState<string>(
-    compatible[1]?.id ?? compatible[0]?.id ?? ""
-  );
+  const [secondaryLayerId, setSecondaryLayerId] = useState<string>(() => {
+    if (tool.id === "zonal_statistics") return vectorLayers[0]?.id ?? "";
+    if (tool.id === "raster_calculator") return compatible[1]?.id ?? "";
+    return compatible[1]?.id ?? compatible[0]?.id ?? "";
+  });
   const [distanceMeters, setDistanceMeters] = useState<string>("500");
-  const [field, setField] = useState<string>(compatible[0]?.fields[0] ?? "");
+  const [field, setField] = useState<string>(() => {
+    if (tool.id === "dissolve") return "__all__";
+    if (tool.id === "calculate_field") return "computed_val";
+    return compatible[0]?.fields[0] ?? "";
+  });
+  const [groupField, setGroupField] = useState<string>(
+    tool.id === "summary_statistics" ? "__all__" : "__none__"
+  );
   const [operator, setOperator] = useState<string>("=");
-  const [value, setValue] = useState<string>("");
+  const [spatialPredicate, setSpatialPredicate] = useState<
+    "intersects" | "contains" | "within" | "nearest"
+  >("intersects");
+  const [value, setValue] = useState<string>(
+    tool.id === "project" ? "EPSG:3857" : ""
+  );
+  const [expression, setExpression] = useState<string>(() => {
+    if (tool.id === "calculate_field") return "$area_ha";
+    if (tool.id === "raster_calculator") return "A * 1.5";
+    return "";
+  });
+  const [reclassRules, setReclassRules] = useState<string>("");
   const [outputName, setOutputName] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -117,32 +143,54 @@ function ToolDetailView({
   const selectedInput =
     compatible.find((l) => l.id === inputLayerId) ?? compatible[0] ?? null;
 
+  const secondaryPool =
+    tool.id === "zonal_statistics" ? vectorLayers : compatible;
+  const selectedSecondary =
+    secondaryPool.find((l) => l.id === secondaryLayerId) ??
+    (tool.id === "raster_calculator" ? undefined : secondaryPool[0]);
+
   const handleRun = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInput) return;
     setErrorMsg(null);
     const start = performance.now();
     try {
-      const secondary = compatible.find((l) => l.id === secondaryLayerId);
       const output = runClientGeoprocessing({
         toolId: tool.id,
         inputLayer: selectedInput,
-        secondaryLayer: secondary,
-        distanceMeters: Number(distanceMeters) || 500,
-        field: field || selectedInput.fields[0],
+        secondaryLayer: selectedSecondary,
+        distanceMeters: Number(distanceMeters),
+        field:
+          tool.id === "zonal_statistics"
+            ? field || selectedSecondary?.fields[0]
+            : field || selectedInput.fields[0],
+        groupField,
         operator,
+        spatialPredicate,
         value,
+        expression,
+        reclassRules,
         outputName: outputName || `${selectedInput.name}_${tool.id}`,
         existingCount: layers.length,
       });
       addLayer(output);
+      if (tool.id === "project") {
+        setCrsText(output.crs);
+      }
+      if (output.kind === "table") {
+        setAttributeTableOpen(true);
+      }
       addJob({
         id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: `${tool.title} (${selectedInput.name})`,
         category: "tool",
         status: "completed",
-        detail: `Created ${output.name} (${output.featureCount} ${
-          output.kind === "table" ? "rows" : "features"
+        detail: `Created ${output.name} (${output.featureCount.toLocaleString("en-US")} ${
+          output.kind === "table"
+            ? "rows"
+            : output.kind === "raster"
+            ? "cells"
+            : "features"
         })`,
         createdAt: new Date().toISOString(),
         durationMs: Math.max(1, Math.round(performance.now() - start)),
@@ -203,48 +251,117 @@ function ToolDetailView({
         </p>
       ) : (
         <form onSubmit={handleRun} className="space-y-3 p-3 text-xs">
+          {/* Primary Input Layer */}
           <div className="space-y-1">
-            <label className="font-medium text-foreground">Input Layer</label>
+            <label className="font-medium text-foreground">
+              {tool.id === "raster_calculator"
+                ? "Raster A (Primary)"
+                : tool.id === "zonal_statistics"
+                ? "Value Raster"
+                : "Input Layer"}
+            </label>
             <select
               value={selectedInput?.id ?? ""}
               onChange={(e) => {
                 setInputLayerId(e.target.value);
                 const found = compatible.find((l) => l.id === e.target.value);
-                setField(found?.fields[0] ?? "");
+                if (tool.id !== "dissolve" && tool.id !== "calculate_field") {
+                  setField(found?.fields[0] ?? "");
+                }
               }}
               className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {compatible.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.name} ({l.featureCount})
+                  {l.name} ({l.featureCount.toLocaleString("en-US")})
                 </option>
               ))}
             </select>
+            {selectedInput?.kind === "raster" && selectedInput.raster && (
+              <p className="text-[11px] text-muted-foreground tabular-nums">
+                {selectedInput.raster.width}×{selectedInput.raster.height} px ·
+                Range {selectedInput.raster.min.toFixed(2)} –{" "}
+                {selectedInput.raster.max.toFixed(2)}
+              </p>
+            )}
           </div>
 
-          {(tool.id === "clip" || tool.id === "spatial_join") && (
+          {/* Secondary Layer (Clip / Spatial Join / Raster Calculator / Zonal Statistics) */}
+          {(tool.id === "clip" ||
+            tool.id === "spatial_join" ||
+            tool.id === "raster_calculator" ||
+            tool.id === "zonal_statistics") && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                {tool.id === "clip" ? "Clip Features" : "Join Features"}
+                {tool.id === "clip"
+                  ? "Clip Polygon Layer"
+                  : tool.id === "spatial_join"
+                  ? "Join Features Layer"
+                  : tool.id === "raster_calculator"
+                  ? "Raster B (Optional)"
+                  : "Zone Polygons Layer"}
               </label>
               <select
                 value={secondaryLayerId}
-                onChange={(e) => setSecondaryLayerId(e.target.value)}
+                onChange={(e) => {
+                  setSecondaryLayerId(e.target.value);
+                  if (tool.id === "zonal_statistics") {
+                    const found = vectorLayers.find(
+                      (l) => l.id === e.target.value
+                    );
+                    setField(found?.fields[0] ?? "");
+                  }
+                }}
                 className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {compatible.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} ({l.featureCount})
-                  </option>
-                ))}
+                {tool.id === "raster_calculator" && (
+                  <option value="">None (single-raster expression)</option>
+                )}
+                {secondaryPool.length === 0 ? (
+                  <option value="">No compatible layer available</option>
+                ) : (
+                  secondaryPool.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} ({l.featureCount.toLocaleString("en-US")})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           )}
 
+          {/* Spatial Join Predicate */}
+          {tool.id === "spatial_join" && (
+            <div className="space-y-1">
+              <label className="font-medium text-foreground">
+                Spatial Relationship
+              </label>
+              <select
+                value={spatialPredicate}
+                onChange={(e) =>
+                  setSpatialPredicate(
+                    e.target.value as
+                      | "intersects"
+                      | "contains"
+                      | "within"
+                      | "nearest"
+                  )
+                }
+                className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="intersects">Intersects</option>
+                <option value="contains">Contains</option>
+                <option value="within">Within</option>
+                <option value="nearest">Nearest feature (adds distance)</option>
+              </select>
+            </div>
+          )}
+
+          {/* Buffer Distance */}
           {tool.id === "buffer" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                Distance (metres)
+                Distance (metres, negative to inset polygons)
               </label>
               <input
                 type="number"
@@ -255,12 +372,9 @@ function ToolDetailView({
             </div>
           )}
 
-          {(tool.id === "filter" ||
-            tool.id === "summary_statistics" ||
-            tool.id === "dissolve" ||
-            tool.id === "calculate_field") &&
-            selectedInput &&
-            selectedInput.fields.length > 0 && (
+          {/* Filter Field / Operator / Value */}
+          {tool.id === "filter" && selectedInput && (
+            <>
               <div className="space-y-1">
                 <label className="font-medium text-foreground">Field</label>
                 <select
@@ -275,39 +389,172 @@ function ToolDetailView({
                   ))}
                 </select>
               </div>
-            )}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <label className="font-medium text-foreground">
+                    Operator
+                  </label>
+                  <select
+                    value={operator}
+                    onChange={(e) => setOperator(e.target.value)}
+                    className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="=">=</option>
+                    <option value="!=">!=</option>
+                    <option value=">">&gt;</option>
+                    <option value=">=">&gt;=</option>
+                    <option value="<">&lt;</option>
+                    <option value="<=">&lt;=</option>
+                    <option value="contains">contains</option>
+                    <option value="starts_with">starts with</option>
+                    <option value="is_not_empty">not empty</option>
+                  </select>
+                </div>
+                <div className="col-span-2 space-y-1">
+                  <label className="font-medium text-foreground">Value</label>
+                  <input
+                    type="text"
+                    value={value}
+                    disabled={operator === "is_not_empty"}
+                    onChange={(e) => setValue(e.target.value)}
+                    placeholder="Enter value"
+                    className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
-          {tool.id === "filter" && (
-            <div className="grid grid-cols-3 gap-2">
+          {/* Summary Statistics Fields */}
+          {tool.id === "summary_statistics" && selectedInput && (
+            <>
               <div className="space-y-1">
-                <label className="font-medium text-foreground">Operator</label>
+                <label className="font-medium text-foreground">
+                  Metric Field
+                </label>
                 <select
-                  value={operator}
-                  onChange={(e) => setOperator(e.target.value)}
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
                   className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="=">=</option>
-                  <option value="!=">!=</option>
-                  <option value=">">&gt;</option>
-                  <option value=">=">&gt;=</option>
-                  <option value="<">&lt;</option>
-                  <option value="<=">&lt;=</option>
-                  <option value="contains">contains</option>
+                  {selectedInput.fields.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div className="col-span-2 space-y-1">
-                <label className="font-medium text-foreground">Value</label>
+              <div className="space-y-1">
+                <label className="font-medium text-foreground">
+                  Group By Field (Optional)
+                </label>
+                <select
+                  value={groupField}
+                  onChange={(e) => setGroupField(e.target.value)}
+                  className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="__all__">None (overall summary)</option>
+                  {selectedInput.fields.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+
+          {/* Calculate Field */}
+          {tool.id === "calculate_field" && selectedInput && (
+            <>
+              <div className="space-y-1">
+                <label className="font-medium text-foreground">
+                  Target Field Name (new or existing)
+                </label>
                 <input
                   type="text"
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  placeholder="Enter value"
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
+                  placeholder="e.g. density_per_ha"
                   className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
-            </div>
+              <div className="space-y-1">
+                <label className="font-medium text-foreground">
+                  Expression
+                </label>
+                <input
+                  type="text"
+                  value={expression}
+                  onChange={(e) => setExpression(e.target.value)}
+                  placeholder="e.g. $area_ha * 100 or round(val / 10, 2)"
+                  className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {["$area_ha", "$area_m2", "$perimeter_m", ...selectedInput.fields.slice(0, 4)].map(
+                    (chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() =>
+                          setExpression((prev) =>
+                            prev ? `${prev} ${chip}` : chip
+                          )
+                        }
+                        className="cursor-pointer rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+                      >
+                        {chip}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            </>
           )}
 
+          {/* Dissolve */}
+          {tool.id === "dissolve" && selectedInput && (
+            <>
+              <div className="space-y-1">
+                <label className="font-medium text-foreground">
+                  Dissolve By Field
+                </label>
+                <select
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
+                  className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="__all__">Dissolve all features into one</option>
+                  {selectedInput.fields.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedInput.fields.length > 0 && (
+                <div className="space-y-1">
+                  <label className="font-medium text-foreground">
+                    Aggregate Numeric Field (Optional)
+                  </label>
+                  <select
+                    value={groupField}
+                    onChange={(e) => setGroupField(e.target.value)}
+                    className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="__none__">None</option>
+                    {selectedInput.fields.map((f) => (
+                      <option key={f} value={f}>
+                        {f} (sum &amp; mean)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Project CRS */}
           {tool.id === "project" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
@@ -318,15 +565,100 @@ function ToolDetailView({
                 onChange={(e) => setValue(e.target.value)}
                 className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <option value="EPSG:4326">WGS 84 (EPSG:4326)</option>
+                <option value="EPSG:4326">WGS 84 Geographic (EPSG:4326)</option>
                 <option value="EPSG:3857">Web Mercator (EPSG:3857)</option>
-                <option value="EPSG:32618">WGS 84 / UTM zone 18N</option>
+                <option value="EPSG:32610">WGS 84 / UTM zone 10N (EPSG:32610)</option>
+                <option value="EPSG:32618">WGS 84 / UTM zone 18N (EPSG:32618)</option>
+                <option value="EPSG:32632">WGS 84 / UTM zone 32N (EPSG:32632)</option>
+                <option value="EPSG:32650">WGS 84 / UTM zone 50N (EPSG:32650)</option>
+                <option value="EPSG:32722">WGS 84 / UTM zone 22S (EPSG:32722)</option>
               </select>
             </div>
           )}
 
+          {/* Raster Calculator */}
+          {tool.id === "raster_calculator" && (
+            <div className="space-y-1">
+              <label className="font-medium text-foreground">
+                Map Algebra Expression (use A and optional B)
+              </label>
+              <input
+                type="text"
+                value={expression}
+                onChange={(e) => setExpression(e.target.value)}
+                placeholder="(B - A) / (B + A)"
+                className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {["(B - A) / (B + A)", "A * 1.8 + 32", "sqrt(abs(A))"].map(
+                  (preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setExpression(preset)}
+                      className="cursor-pointer rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+                    >
+                      {preset}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Reclassify */}
+          {tool.id === "reclassify" && (
+            <div className="space-y-1">
+              <label className="font-medium text-foreground">
+                Range Breakpoints (min..max:class, leave blank for 4 equal bands)
+              </label>
+              <textarea
+                rows={3}
+                value={reclassRules}
+                onChange={(e) => setReclassRules(e.target.value)}
+                placeholder={
+                  selectedInput?.raster
+                    ? `${selectedInput.raster.min.toFixed(0)}..${(
+                        (selectedInput.raster.min + selectedInput.raster.max) /
+                        2
+                      ).toFixed(0)}:1\n${(
+                        (selectedInput.raster.min + selectedInput.raster.max) /
+                        2
+                      ).toFixed(0)}..${selectedInput.raster.max.toFixed(0)}:2`
+                    : "0..100:1\n100..250:2\n250..500:3"
+                }
+                className="w-full rounded-md border border-input bg-input-background p-2 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+          )}
+
+          {/* Zonal Statistics Zone Field */}
+          {tool.id === "zonal_statistics" &&
+            selectedSecondary &&
+            selectedSecondary.fields.length > 0 && (
+              <div className="space-y-1">
+                <label className="font-medium text-foreground">
+                  Zone Label Field
+                </label>
+                <select
+                  value={field}
+                  onChange={(e) => setField(e.target.value)}
+                  className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {selectedSecondary.fields.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+          {/* Output Layer Name */}
           <div className="space-y-1">
-            <label className="font-medium text-foreground">Output Layer Name</label>
+            <label className="font-medium text-foreground">
+              Output Layer Name
+            </label>
             <input
               type="text"
               value={outputName}
@@ -483,7 +815,11 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
           className="mt-0 min-h-0 flex-1 overflow-y-auto"
         >
           {activeTool ? (
-            <ToolDetailView tool={activeTool} mapActionsRef={mapActionsRef} />
+            <ToolDetailView
+              key={activeTool.id}
+              tool={activeTool}
+              mapActionsRef={mapActionsRef}
+            />
           ) : (
             <div className="px-2 py-2">
               <label htmlFor="studio-find-tool" className="sr-only">
@@ -537,6 +873,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
                       role="treeitem"
                       aria-level={1}
                       aria-expanded={tbOpen}
+                      aria-selected={false}
                       data-node={tb.id}
                       className="outline-none"
                     >
@@ -562,6 +899,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
                                 role="treeitem"
                                 aria-level={2}
                                 aria-expanded={tsOpen}
+                                aria-selected={false}
                                 data-node={ts.id}
                                 className="outline-none"
                               >

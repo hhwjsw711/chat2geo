@@ -214,7 +214,7 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
       </footer>
 
       {/* Assets Library Modal */}
-      <StudioAssetsLibraryModal />
+      <StudioAssetsLibraryModal mapActionsRef={mapActionsRef} />
     </div>
   );
 }

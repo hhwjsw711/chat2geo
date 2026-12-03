@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import {
   DropdownMenu,
@@ -153,6 +153,10 @@ function RibbonGroup({
 export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const ribbonTab = useStudioStore((s) => s.ribbonTab);
   const setRibbonTab = useStudioStore((s) => s.setRibbonTab);
@@ -292,7 +296,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".geojson,.json,.csv,.zip,.tif,.tiff"
+        accept=".geojson,.json,.csv,.zip,.tif,.tiff,.asc"
         className="hidden"
         onChange={handleFileSelected}
       />
@@ -729,7 +733,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                           className="flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 text-[13px] capitalize focus:bg-hover"
                         >
                           <span>{t}</span>
-                          <MenuCheck visible={(theme ?? "light") === t} />
+                          <MenuCheck visible={mounted && (theme ?? "light") === t} />
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>

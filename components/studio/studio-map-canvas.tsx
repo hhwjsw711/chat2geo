@@ -104,7 +104,8 @@ export default function StudioMapCanvas({
     map.addControl(
       new maplibregl.AttributionControl({
         compact: false,
-        customAttribution: '<span style="font-weight: 500;">Google Maps</span>',
+        customAttribution:
+          '<span style="font-weight: 500;">Esri World Imagery / OpenStreetMap</span>',
       }),
       "bottom-right"
     );
@@ -133,37 +134,74 @@ export default function StudioMapCanvas({
     map.on("click", (e) => {
       const state = useStudioStore.getState();
       if (state.mapTool !== "identify") return;
-      const queryLayerIds = syncedLayerIdsRef.current.filter((lid) =>
-        Boolean(map.getLayer(lid))
+      const queryLayerIds = syncedLayerIdsRef.current.filter(
+        (lid) => !lid.endsWith("-raster") && Boolean(map.getLayer(lid))
       );
-      if (queryLayerIds.length === 0) {
-        setIdentifiedFeature({
-          lngLat: [e.lngLat.lng, e.lngLat.lat],
-          layerId: "basemap",
-          layerName: "Basemap",
-          properties: {
-            Latitude: Number(e.lngLat.lat.toFixed(5)),
-            Longitude: Number(e.lngLat.lng.toFixed(5)),
-          },
+      if (queryLayerIds.length > 0) {
+        const hits = map.queryRenderedFeatures(e.point, {
+          layers: queryLayerIds,
         });
-        return;
+        if (hits.length > 0) {
+          const hit = hits[0];
+          const parentId = (hit.layer.id || "").replace(/-(fill|line|circle)$/, "");
+          const matchedLayer = state.layers.find((l) => l.id === parentId);
+          setIdentifiedFeature({
+            lngLat: [e.lngLat.lng, e.lngLat.lat],
+            layerId: parentId,
+            layerName: matchedLayer?.name ?? parentId,
+            properties: (hit.properties as Record<string, unknown>) ?? {},
+          });
+          return;
+        }
       }
-      const hits = map.queryRenderedFeatures(e.point, {
-        layers: queryLayerIds,
+
+      // Check visible raster layers for pixel value at clicked lngLat
+      for (const layer of state.layers) {
+        if (!layer.visible || layer.kind !== "raster" || !layer.raster) continue;
+        const { bbox, width, height, values, min, max, noData } = layer.raster;
+        const [west, south, east, north] = bbox;
+        if (
+          e.lngLat.lng >= west &&
+          e.lngLat.lng <= east &&
+          e.lngLat.lat >= south &&
+          e.lngLat.lat <= north
+        ) {
+          const col = Math.min(
+            width - 1,
+            Math.max(0, Math.floor(((e.lngLat.lng - west) / Math.max(1e-9, east - west)) * width))
+          );
+          const row = Math.min(
+            height - 1,
+            Math.max(0, Math.floor(((north - e.lngLat.lat) / Math.max(1e-9, north - south)) * height))
+          );
+          const pixelVal = values[row * width + col];
+          setIdentifiedFeature({
+            lngLat: [e.lngLat.lng, e.lngLat.lat],
+            layerId: layer.id,
+            layerName: layer.name,
+            properties: {
+              Value:
+                !Number.isFinite(pixelVal) || (noData !== undefined && pixelVal === noData)
+                  ? "NoData"
+                  : Number(pixelVal.toFixed(4)),
+              "Pixel (row, col)": `${row}, ${col}`,
+              "Layer Range": `${min.toFixed(2)} – ${max.toFixed(2)}`,
+              CRS: layer.crs,
+            },
+          });
+          return;
+        }
+      }
+
+      setIdentifiedFeature({
+        lngLat: [e.lngLat.lng, e.lngLat.lat],
+        layerId: "basemap",
+        layerName: "Basemap",
+        properties: {
+          Latitude: Number(e.lngLat.lat.toFixed(5)),
+          Longitude: Number(e.lngLat.lng.toFixed(5)),
+        },
       });
-      if (hits.length > 0) {
-        const hit = hits[0];
-        const parentId = (hit.layer.id || "").replace(/-(fill|line|circle)$/, "");
-        const matchedLayer = state.layers.find((l) => l.id === parentId);
-        setIdentifiedFeature({
-          lngLat: [e.lngLat.lng, e.lngLat.lat],
-          layerId: parentId,
-          layerName: matchedLayer?.name ?? parentId,
-          properties: (hit.properties as Record<string, unknown>) ?? {},
-        });
-      } else {
-        setIdentifiedFeature(null);
-      }
     });
 
     mapRef.current = map;
@@ -236,18 +274,18 @@ export default function StudioMapCanvas({
     map.getCanvas().style.cursor = mapTool === "identify" ? "crosshair" : "";
   }, [mapTool]);
 
-  // Sync user vector layers to MapLibre in drawing order
+  // Sync user vector AND raster layers to MapLibre in drawing order
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
 
-    // Remove previously synced vector layers/sources
+    // Remove previously synced layers/sources
     for (const lid of syncedLayerIdsRef.current) {
       if (map.getLayer(lid)) map.removeLayer(lid);
     }
     const existingSources = new Set(
       syncedLayerIdsRef.current.map((lid) =>
-        lid.replace(/-(fill|line|circle)$/, "")
+        lid.replace(/-(fill|line|circle|raster)$/, "")
       )
     );
     existingSources.forEach((sid) => {
@@ -258,13 +296,57 @@ export default function StudioMapCanvas({
     // Draw bottom-to-top so layers[0] renders on top
     const ordered = [...layers].reverse();
     for (const layer of ordered) {
+      const visibility = layer.visible ? "visible" : "none";
+
+      if (layer.kind === "raster" && layer.raster) {
+        const rasterLayerId = `${layer.id}-raster`;
+        const [west, south, east, north] = layer.raster.bbox;
+        if (layer.raster.tileUrl) {
+          map.addSource(layer.id, {
+            type: "raster",
+            tiles: [layer.raster.tileUrl],
+            tileSize: 256,
+          });
+          map.addLayer({
+            id: rasterLayerId,
+            type: "raster",
+            source: layer.id,
+            layout: { visibility },
+            paint: { "raster-opacity": layer.opacity ?? 0.85 },
+          });
+          nextLayerIds.push(rasterLayerId);
+        } else if (layer.raster.dataUrl) {
+          map.addSource(layer.id, {
+            type: "image",
+            url: layer.raster.dataUrl,
+            coordinates: [
+              [west, north],
+              [east, north],
+              [east, south],
+              [west, south],
+            ],
+          });
+          map.addLayer({
+            id: rasterLayerId,
+            type: "raster",
+            source: layer.id,
+            layout: { visibility },
+            paint: {
+              "raster-opacity": layer.opacity ?? 0.85,
+              "raster-resampling": "nearest",
+            },
+          });
+          nextLayerIds.push(rasterLayerId);
+        }
+        continue;
+      }
+
       if (layer.kind !== "vector" || !layer.geojson) continue;
       map.addSource(layer.id, {
         type: "geojson",
         data: layer.geojson,
       });
 
-      const visibility = layer.visible ? "visible" : "none";
       const fillId = `${layer.id}-fill`;
       const lineId = `${layer.id}-line`;
       const circleId = `${layer.id}-circle`;
@@ -276,15 +358,19 @@ export default function StudioMapCanvas({
         filter: ["==", ["geometry-type"], "Polygon"],
         layout: { visibility },
         paint: {
-          "fill-color": layer.color,
-          "fill-opacity": 0.35,
+          "fill-color": ["coalesce", ["get", "color"], layer.color],
+          "fill-opacity": Math.min(0.65, (layer.opacity ?? 0.85) * 0.55),
         },
       });
       map.addLayer({
         id: lineId,
         type: "line",
         source: layer.id,
-        filter: ["any", ["==", ["geometry-type"], "Polygon"], ["==", ["geometry-type"], "LineString"]],
+        filter: [
+          "any",
+          ["==", ["geometry-type"], "Polygon"],
+          ["==", ["geometry-type"], "LineString"],
+        ],
         layout: { visibility },
         paint: {
           "line-color": layer.color,
