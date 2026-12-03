@@ -1,18 +1,42 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import crypto from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { resolveRequestContext } from "@/lib/backend/auth";
 
-export async function GET() {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) {
+export async function GET(req: NextRequest) {
+  const ctx = await resolveRequestContext(req);
+  if (!ctx) {
     return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
   }
 
-  const { ARCGIS_CLIENT_ID, ARCGIS_REDIRECT_URI } = process.env;
+  const clientId = process.env.ARCGIS_CLIENT_ID || process.env.ESRI_CLIENT_ID;
+  const origin = new URL(req.url).origin;
+  const redirectUri =
+    process.env.ARCGIS_REDIRECT_URI ||
+    process.env.ESRI_REDIRECT_URI ||
+    `${origin}/api/auth/esri/callback`;
 
-  const authorizationUrl = `https://www.arcgis.com/sharing/rest/oauth2/authorize?client_id=${ARCGIS_CLIENT_ID}&response_type=code&redirect_uri=${encodeURIComponent(
-    ARCGIS_REDIRECT_URI!
-  )}`;
+  if (!clientId) {
+    return NextResponse.json(
+      { error: "ArcGIS Online OAuth is not configured on this server." },
+      { status: 503 }
+    );
+  }
 
-  return NextResponse.redirect(authorizationUrl);
+  const state = crypto.randomBytes(24).toString("hex");
+  const authorizationUrl =
+    `https://www.arcgis.com/sharing/rest/oauth2/authorize` +
+    `?client_id=${encodeURIComponent(clientId)}` +
+    `&response_type=code` +
+    `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+    `&state=${encodeURIComponent(state)}`;
+
+  const response = NextResponse.redirect(authorizationUrl);
+  response.cookies.set("arcgis_oauth_state", state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 600,
+    path: "/",
+  });
+  return response;
 }

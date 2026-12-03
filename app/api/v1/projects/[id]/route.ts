@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { deleteProject, updateProject } from "@/lib/backend/store";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { deleteProject, flushSupabaseSyncs, updateProject } from "@/lib/backend/store";
 
 export async function PATCH(
   request: Request,
@@ -8,11 +8,14 @@ export async function PATCH(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  if (!hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
+    return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { id } = await context.params;
   let body: {
     name?: string;
@@ -23,7 +26,7 @@ export async function PATCH(
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
   }
 
   const updated = updateProject(ctx.userId, id, {
@@ -33,9 +36,10 @@ export async function PATCH(
     visibility: body.visibility,
   });
   if (!updated) {
-    return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    return apiV1Error("NOT_FOUND", "Project not found.", 404, { rateKey: ctx.userId });
   }
-  return NextResponse.json({ project: updated });
+  await flushSupabaseSyncs();
+  return apiV1Json({ project: updated }, { rateKey: ctx.userId });
 }
 
 export async function DELETE(
@@ -44,18 +48,24 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  if (!hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
+    return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { id } = await context.params;
   const deleted = deleteProject(ctx.userId, id);
   if (!deleted) {
-    return NextResponse.json(
-      { error: "Project not found or cannot delete default workspace" },
-      { status: 400 }
+    return apiV1Error(
+      "INVALID_OPERATION",
+      "Project not found or cannot delete default workspace.",
+      400,
+      { rateKey: ctx.userId }
     );
   }
-  return NextResponse.json({ deleted: true, id });
+  await flushSupabaseSyncs();
+  return apiV1Json({ deleted: true, id }, { rateKey: ctx.userId });
 }

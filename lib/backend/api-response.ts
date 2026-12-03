@@ -46,11 +46,63 @@ export function checkApiRateLimit(key: string, limit = RATE_LIMIT_MAX_REQUESTS):
   };
 }
 
+export function peekApiRateLimit(
+  key: string,
+  limit = RATE_LIMIT_MAX_REQUESTS
+): RateLimitState {
+  const now = Date.now();
+  const existing = rateBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    return {
+      limit,
+      remaining: limit,
+      resetSeconds: Math.ceil((now + RATE_LIMIT_WINDOW_MS) / 1000),
+      exceeded: false,
+    };
+  }
+  return {
+    limit,
+    remaining: Math.max(0, limit - existing.count),
+    resetSeconds: Math.ceil(existing.resetAt / 1000),
+    exceeded: existing.count > limit,
+  };
+}
+
+export function enforceRateLimit(
+  rateKey: string,
+  limit = RATE_LIMIT_MAX_REQUESTS
+): NextResponse | null {
+  const rate = checkApiRateLimit(rateKey || "anonymous", limit);
+  if (!rate.exceeded) return null;
+  const requestId = newRequestId();
+  const retryAfter = Math.max(1, rate.resetSeconds - Math.floor(Date.now() / 1000));
+  return NextResponse.json(
+    {
+      error: {
+        code: "RATE_LIMIT_EXCEEDED",
+        message: `Rate limit of ${rate.limit} requests per minute exceeded. Retry after ${retryAfter}s.`,
+        timestamp: new Date().toISOString(),
+        requestId,
+      },
+    },
+    {
+      status: 429,
+      headers: {
+        "X-Request-ID": requestId,
+        "X-RateLimit-Limit": String(rate.limit),
+        "X-RateLimit-Remaining": "0",
+        "X-RateLimit-Reset": String(rate.resetSeconds),
+        "Retry-After": String(retryAfter),
+      },
+    }
+  );
+}
+
 export function buildApiHeaders(
   requestId: string,
   rateKey?: string
 ): Record<string, string> {
-  const rate = checkApiRateLimit(rateKey || "anonymous");
+  const rate = peekApiRateLimit(rateKey || "anonymous");
   return {
     "X-Request-ID": requestId,
     "X-RateLimit-Limit": String(rate.limit),

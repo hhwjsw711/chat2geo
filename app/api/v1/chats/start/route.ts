@@ -1,11 +1,13 @@
 import crypto from "crypto";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatLayer,
   addChatReport,
   appendChatMessage,
   createAnalysisJob,
+  getUsageSummary,
   incrementUsage,
   updateAnalysisJob,
   upsertChatSession,
@@ -28,6 +30,8 @@ export async function POST(request: Request) {
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(`${ctx.userId}:chat`, 30);
+  if (rateLimited) return rateLimited;
 
   let body: {
     title?: string;
@@ -54,6 +58,29 @@ export async function POST(request: Request) {
     (body.title || "").trim() ||
     (prompt ? (prompt.length > 52 ? `${prompt.slice(0, 49)}...` : prompt) : "Untitled Chat");
 
+  if (prompt) {
+    const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+    if (usage.messagesLimit >= 0 && usage.messagesUsed >= usage.messagesLimit) {
+      return apiV1Error(
+        "QUOTA_EXCEEDED",
+        `Monthly message quota exceeded (${usage.messagesUsed}/${usage.messagesLimit}).`,
+        402,
+        { rateKey: ctx.userId }
+      );
+    }
+    if (
+      usage.analysisCreditsLimit >= 0 &&
+      usage.analysisCreditsUsed >= usage.analysisCreditsLimit
+    ) {
+      return apiV1Error(
+        "QUOTA_EXCEEDED",
+        `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+        402,
+        { rateKey: ctx.userId }
+      );
+    }
+  }
+
   const session = upsertChatSession(ctx.userId, {
     id: chatId,
     projectId: body.project_id,
@@ -62,6 +89,7 @@ export async function POST(request: Request) {
   });
 
   if (!prompt) {
+    await flushSupabaseSyncs();
     return apiV1Json({ chat: session }, { status: 201, rateKey: ctx.userId });
   }
 
@@ -137,13 +165,16 @@ export async function POST(request: Request) {
     };
     appendChatMessage(ctx.userId, chatId, assistantMsg);
 
+    const updatedChat = upsertChatSession(ctx.userId, {
+      id: chatId,
+      roiName: result.regionName,
+      roiPolygon: result.roiPolygon,
+    });
+    await flushSupabaseSyncs();
+
     return apiV1Json(
       {
-        chat: upsertChatSession(ctx.userId, {
-          id: chatId,
-          roiName: result.regionName,
-          roiPolygon: result.roiPolygon,
-        }),
+        chat: updatedChat,
         job: completedJob,
         message: assistantMsg,
         report_id: result.report.id,
@@ -164,6 +195,7 @@ export async function POST(request: Request) {
       errorMessage: msg,
       completedAt: new Date().toISOString(),
     });
+    await flushSupabaseSyncs();
     return apiV1Error("ANALYSIS_FAILED", msg, 422, {
       rateKey: ctx.userId,
       details: { chat_id: chatId, job_id: jobId },

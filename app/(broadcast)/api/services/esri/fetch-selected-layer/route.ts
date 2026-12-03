@@ -1,15 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/utils/supabase/server";
+import { resolveRequestContext } from "@/lib/backend/auth";
+
+const ALLOWED_ARCGIS_HOST = /(^|\.)(arcgis\.com|arcgisonline\.com|esri\.com)$/i;
+
+function validateArcgisLayerUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (!ALLOWED_ARCGIS_HOST.test(parsed.hostname)) return null;
+    // Strip trailing slashes and disallow query injection in base URL
+    if (parsed.search || parsed.hash) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(req: NextRequest) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data?.user) {
+  const ctx = await resolveRequestContext(req);
+  if (!ctx) {
     return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
   }
 
   const token = req.cookies.get("arcgis_access_token")?.value;
-
   if (!token) {
     return NextResponse.json(
       { error: "Access token is missing" },
@@ -18,25 +32,41 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const layerUrl = searchParams.get("layerUrl");
-
-  if (!layerUrl) {
+  const rawLayerUrl = searchParams.get("layerUrl");
+  if (!rawLayerUrl) {
     return NextResponse.json(
       { error: "Layer URL is missing" },
       { status: 400 }
     );
   }
 
+  const validatedUrl = validateArcgisLayerUrl(rawLayerUrl);
+  if (!validatedUrl) {
+    return NextResponse.json(
+      {
+        error:
+          "Invalid layerUrl: only HTTPS ArcGIS Online / Esri service endpoints (*.arcgis.com, *.arcgisonline.com, *.esri.com) are permitted.",
+      },
+      { status: 400 }
+    );
+  }
+
   try {
-    const queryUrl = `${layerUrl}/0/query?f=pgeojson&where=1=1`;
+    const cleanBase = validatedUrl.toString().replace(/\/+$/, "");
+    const queryUrl = `${cleanBase}/0/query?f=pgeojson&where=1=1`;
     const response = await fetch(queryUrl, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to import layer: ${response.statusText}`);
+      return NextResponse.json(
+        { error: `Failed to import layer: ${response.statusText}` },
+        { status: 502 }
+      );
     }
 
     const layerData = await response.json();

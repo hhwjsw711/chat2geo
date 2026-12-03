@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, FormEvent, useTransition } from "react";
 
-import { login, signInWithGoogle } from "@/app/(auth)/login/actions";
+import { login, signInWithGoogle, verifyLoginMfa } from "@/app/(auth)/login/actions";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import { AuthBrandingPanel } from "@/components/auth/auth-branding-panel";
 import { PasswordVisibilityButton } from "@/components/auth/password-visibility-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 
 const FOOTER_LINKS = [
   { label: "Product", href: "https://georetina.com/" },
@@ -24,12 +24,24 @@ const FOOTER_LINKS = [
   { label: "Status", href: "https://status.georetina.ai" },
 ];
 
+interface PendingMfaState {
+  factorId: string;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+  userOrganization: string;
+  licenseStartString: string;
+  licenseEndString: string;
+}
+
 export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [loading, setLoading] = useState<boolean>(false);
   const [googleLoading, setGoogleLoading] = useState<boolean>(false);
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [mfaState, setMfaState] = useState<PendingMfaState | null>(null);
+  const [mfaCode, setMfaCode] = useState<string>("");
   const router = useRouter();
   const { setUserData } = useUserStore();
 
@@ -57,6 +69,16 @@ export default function Login() {
 
     if (result?.error) {
       setError(result.error);
+    } else if (result?.mfaRequired && result.factorId) {
+      setMfaState({
+        factorId: result.factorId,
+        userName: result.userName!,
+        userEmail: result.userEmail!,
+        userRole: result.userRole!,
+        userOrganization: result.userOrganization!,
+        licenseStartString: result.licenseStartString!,
+        licenseEndString: result.licenseEndString!,
+      });
     } else if (result?.success) {
       setUserData(
         result.userName!,
@@ -71,6 +93,31 @@ export default function Login() {
       });
     }
 
+    setLoading(false);
+  };
+
+  const handleVerifyMfa = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!mfaState) return;
+    setError(null);
+    setLoading(true);
+
+    const res = await verifyLoginMfa(mfaState.factorId, mfaCode);
+    if (res?.error) {
+      setError(res.error);
+    } else if (res?.success) {
+      setUserData(
+        mfaState.userName,
+        mfaState.userEmail,
+        mfaState.userRole,
+        mfaState.userOrganization,
+        mfaState.licenseStartString,
+        mfaState.licenseEndString
+      );
+      startTransition(() => {
+        router.push("/");
+      });
+    }
     setLoading(false);
   };
 
@@ -101,79 +148,134 @@ export default function Login() {
 
           <div className="flex flex-col space-y-2 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">
-              Sign in to GeoRetina AI
+              {mfaState ? "Two-Factor Verification" : "Sign in to GeoRetina AI"}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Risk and conservation insights, just a prompt away
+              {mfaState
+                ? "Enter the 6-digit code from your authenticator app"
+                : "Risk and conservation insights, just a prompt away"}
             </p>
           </div>
 
-          <p className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
-            New accounts require an organization email.
-          </p>
+          {!mfaState && (
+            <p className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
+              New accounts require an organization email.
+            </p>
+          )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" method="post">
-            <div className="flex flex-col space-y-1">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                placeholder="name@company.com"
-                autoComplete="email"
-                required
-              />
-            </div>
+          {mfaState ? (
+            <form onSubmit={handleVerifyMfa} className="space-y-4">
+              <div className="flex flex-col space-y-1">
+                <Label htmlFor="mfa-code" className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  Authenticator Code
+                </Label>
+                <Input
+                  id="mfa-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  required
+                  className="text-center font-mono text-lg tracking-widest"
+                />
+              </div>
 
-            <div className="flex flex-col space-y-1">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <Link
-                  href="/reset-password"
-                  className="text-xs text-muted-foreground hover:text-primary"
-                >
-                  Forgot password?
+              {error && (
+                <p className="text-destructive text-sm">
+                  <strong>Error:</strong> {error}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                disabled={loading || isPending || mfaCode.length !== 6}
+                className="w-full rounded-full"
+              >
+                {(loading || isPending) && <Loader2 className="animate-spin" />}
+                Verify &amp; Continue
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full text-xs"
+                onClick={() => {
+                  setMfaState(null);
+                  setMfaCode("");
+                  setError(null);
+                }}
+              >
+                Back to password sign-in
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4" method="post">
+              <div className="flex flex-col space-y-1">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  placeholder="name@company.com"
+                  autoComplete="email"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <Link
+                    href="/reset-password"
+                    className="text-xs text-muted-foreground hover:text-primary"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    required
+                    className="pr-10"
+                  />
+                  <PasswordVisibilityButton
+                    visible={showPassword}
+                    onToggle={() => setShowPassword((prev) => !prev)}
+                  />
+                </div>
+              </div>
+
+              {error && (
+                <p className="text-destructive text-sm">
+                  <strong>Error:</strong> {error}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                disabled={loading || isPending}
+                className="w-full rounded-full"
+              >
+                {(loading || isPending) && <Loader2 className="animate-spin" />}
+                Sign in
+              </Button>
+
+              <div className="text-center text-sm">
+                Don&apos;t have an account?{" "}
+                <Link href="/signup" className="underline hover:text-primary">
+                  Sign up
                 </Link>
               </div>
-              <div className="relative">
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                  required
-                  className="pr-10"
-                />
-                <PasswordVisibilityButton
-                  visible={showPassword}
-                  onToggle={() => setShowPassword((prev) => !prev)}
-                />
-              </div>
-            </div>
-
-            {error && (
-              <p className="text-destructive text-sm">
-                <strong>Error:</strong> {error}
-              </p>
-            )}
-
-            <Button
-              type="submit"
-              disabled={loading || isPending}
-              className="w-full rounded-full"
-            >
-              {(loading || isPending) && <Loader2 className="animate-spin" />}
-              Sign in
-            </Button>
-
-            <div className="text-center text-sm">
-              Don&apos;t have an account?{" "}
-              <Link href="/signup" className="underline hover:text-primary">
-                Sign up
-              </Link>
-            </div>
-          </form>
+            </form>
+          )}
 
           <div className="relative">
             <div className="absolute inset-0 flex items-center">

@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import { updateChatMessageFeedback } from "@/lib/backend/store";
 
 export async function POST(
@@ -8,25 +9,26 @@ export async function POST(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+      rateKey: ctx.userId,
+    });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const { chatId } = await context.params;
   let body: { messageId?: string; feedback?: "up" | "down" | null };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
   }
 
   if (!body.messageId) {
-    return NextResponse.json(
-      { error: "messageId is required" },
-      { status: 400 }
-    );
+    return apiV1Error("BAD_REQUEST", "messageId is required", 400, { rateKey: ctx.userId });
   }
 
   const feedback =
@@ -37,11 +39,15 @@ export async function POST(
     body.messageId,
     feedback
   );
+  await flushSupabaseSyncs();
 
-  return NextResponse.json({
-    persisted: updated,
-    chatId,
-    messageId: body.messageId,
-    feedback,
-  });
+  return apiV1Json(
+    {
+      persisted: updated,
+      chatId,
+      messageId: body.messageId,
+      feedback,
+    },
+    { rateKey: ctx.userId }
+  );
 }

@@ -1,5 +1,5 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Error, buildApiHeaders, newRequestId } from "@/lib/backend/api-response";
+import { apiV1Error, buildApiHeaders, enforceRateLimit, newRequestId } from "@/lib/backend/api-response";
 import { getAnalysisJob, getReportById } from "@/lib/backend/store";
 import { renderReportToStandaloneHtml } from "@/lib/geospatial/report-composer";
 
@@ -16,6 +16,8 @@ export async function GET(
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const { jobId, kind } = await context.params;
   const job = getAnalysisJob(ctx.userId, jobId);

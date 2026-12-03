@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   createApiKey,
   getUsageSummary,
@@ -19,6 +21,8 @@ export async function GET(request: Request) {
       { status: 403 }
     );
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const keys = listApiKeys(ctx.userId).map((k) => ({
     id: k.id,
@@ -27,6 +31,7 @@ export async function GET(request: Request) {
     scopes: k.scopes,
     requestCount: k.requestCount,
     lastUsedAt: k.lastUsedAt ?? null,
+    expiresAt: k.expiresAt ?? null,
     revokedAt: k.revokedAt ?? null,
     createdAt: k.createdAt,
   }));
@@ -58,8 +63,10 @@ export async function POST(request: Request) {
       { status: 403 }
     );
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
-  let body: { name?: string; scopes?: string[] };
+  let body: { name?: string; scopes?: string[]; expiresAt?: string | null; expiresInDays?: number | null };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -72,12 +79,29 @@ export async function POST(request: Request) {
     );
   }
 
+  let expiresAt: string | null = null;
+  if (typeof body.expiresAt === "string" && body.expiresAt.trim()) {
+    const parsed = Date.parse(body.expiresAt);
+    if (!Number.isFinite(parsed) || parsed <= Date.now()) {
+      return NextResponse.json(
+        { error: "expiresAt must be a valid future ISO timestamp" },
+        { status: 400 }
+      );
+    }
+    expiresAt = new Date(parsed).toISOString();
+  } else if (typeof body.expiresInDays === "number" && body.expiresInDays > 0) {
+    const days = Math.min(3650, Math.max(1, Math.floor(body.expiresInDays)));
+    expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
+  }
+
   const { record, plaintextKey } = createApiKey(ctx.userId, {
     name: body.name.trim().slice(0, 120),
     scopes: sanitizeApiKeyScopes(body.scopes),
     ownerRole: ctx.role,
     ownerTier: ctx.tier,
+    expiresAt,
   });
+  await flushSupabaseSyncs();
 
   return NextResponse.json(
     {
@@ -88,6 +112,7 @@ export async function POST(request: Request) {
         scopes: record.scopes,
         requestCount: record.requestCount,
         lastUsedAt: record.lastUsedAt,
+        expiresAt: record.expiresAt ?? null,
         revokedAt: record.revokedAt,
         createdAt: record.createdAt,
       },

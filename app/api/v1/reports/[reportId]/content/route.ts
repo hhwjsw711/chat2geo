@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import {
+  apiV1Error,
+  apiV1Json,
+  buildApiHeaders,
+  enforceRateLimit,
+  newRequestId,
+} from "@/lib/backend/api-response";
 import { getReportById } from "@/lib/backend/store";
 
 export async function GET(
@@ -8,12 +15,20 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
+  if (!hasScope(ctx, "analyses:read")) {
+    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:read required", 403, {
+      rateKey: ctx.userId,
+    });
+  }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { reportId } = await context.params;
   const found = getReportById(ctx.userId, reportId);
   if (!found) {
-    return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });
   }
   const { searchParams } = new URL(request.url);
   if (searchParams.get("format") === "markdown") {
@@ -46,10 +61,16 @@ export async function GET(
     ];
     return new NextResponse(lines.join("\n"), {
       status: 200,
-      headers: { "Content-Type": "text/markdown; charset=utf-8" },
+      headers: {
+        ...buildApiHeaders(newRequestId(), ctx.userId),
+        "Content-Type": "text/markdown; charset=utf-8",
+      },
     });
   }
-  return NextResponse.json({
-    report: found.report,
-  });
+  return apiV1Json(
+    {
+      report: found.report,
+    },
+    { rateKey: ctx.userId }
+  );
 }

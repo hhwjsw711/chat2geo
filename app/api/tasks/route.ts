@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import { createTask, listTasks } from "@/lib/backend/store";
 
 export async function GET(request: Request) {
@@ -7,6 +9,12 @@ export async function GET(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasScope(ctx, "analyses:read")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const tasks = listTasks(ctx.userId);
   return NextResponse.json({ tasks });
 }
@@ -16,6 +24,12 @@ export async function POST(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasScope(ctx, "analyses:write")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   let body: {
     title?: string;
     prompt?: string;
@@ -47,6 +61,7 @@ export async function POST(request: Request) {
     cronExpression: body.cronExpression,
     projectId: body.projectId,
   });
+  await flushSupabaseSyncs();
 
   return NextResponse.json({ task }, { status: 201 });
 }

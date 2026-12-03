@@ -1,7 +1,7 @@
 // In production, this is handled in the database. You can use the Supabase UI to add a new row to the `user_roles` table.
 "use server";
 
-export type UserRole = "ADMIN" | "USER" | "TRIAL";
+export type UserRole = "ADMIN" | "USER" | "TRIAL" | "VIEWER";
 export type SubscriptionTier = "Essentials" | "Pro" | "Enterprise";
 
 export interface PermissionSet {
@@ -65,11 +65,32 @@ const PERMISSION_MATRIX: Record<
       experimental: false,
     },
   },
+  VIEWER: {
+    Essentials: {
+      maxRequests: 0,
+      maxDocs: 0,
+      maxArea: 0,
+      experimental: false,
+    },
+    Pro: {
+      maxRequests: 0,
+      maxDocs: 0,
+      maxArea: 0,
+      experimental: false,
+    },
+    Enterprise: {
+      maxRequests: 0,
+      maxDocs: 0,
+      maxArea: 0,
+      experimental: false,
+    },
+  },
 };
 
 export async function getPermissionSet(
   role: UserRole,
   subscriptionTier: SubscriptionTier
 ): Promise<PermissionSet> {
-  return Promise.resolve(PERMISSION_MATRIX[role][subscriptionTier]);
+  const roleEntry = PERMISSION_MATRIX[role] ?? PERMISSION_MATRIX.VIEWER;
+  return Promise.resolve(roleEntry[subscriptionTier] ?? roleEntry.Essentials);
 }

@@ -1,10 +1,13 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
   createAnalysisJob,
   createTask,
+  getUsageSummary,
   incrementUsage,
   listTasks,
   updateAnalysisJob,
@@ -24,6 +27,24 @@ export async function POST(
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!hasScope(ctx, "analyses:write")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+  const rateLimited = enforceRateLimit(`${ctx.userId}:analyses`, 30);
+  if (rateLimited) return rateLimited;
+
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+  if (
+    usage.analysisCreditsLimit >= 0 &&
+    usage.analysisCreditsUsed >= usage.analysisCreditsLimit
+  ) {
+    return NextResponse.json(
+      {
+        error: `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+      },
+      { status: 402 }
+    );
   }
 
   const { id } = await context.params;
@@ -51,7 +72,7 @@ export async function POST(
   try {
     const result = await executeGeospatialAnalysis({
       analysisType: (task.analysisType as AnalysisTypeId) || "lulc_dynamic_world",
-      locationQuery: task.location || "Central Park, New York",
+      locationQuery: task.location || undefined,
       prompt: task.prompt,
     });
 
@@ -90,7 +111,7 @@ export async function POST(
       status: task.kind === "run" ? "completed" : task.status,
     });
 
-    // If this was a recurring schedule, also log a completed run entry so it appears in the Completed tab!
+    // If this was a recurring schedule, also log a completed run entry so it appears in the Completed tab
     let runRecord = null;
     if (task.kind === "schedule") {
       runRecord = createTask(ctx.userId, {
@@ -111,6 +132,7 @@ export async function POST(
         durationSeconds,
       });
     }
+    await flushSupabaseSyncs();
 
     return NextResponse.json({
       task: updatedTask,
@@ -134,6 +156,7 @@ export async function POST(
       outcome: "failed",
       lastResultSummary: msg,
     });
+    await flushSupabaseSyncs();
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

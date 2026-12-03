@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   createDocument,
   getUsageSummary,
@@ -82,6 +84,9 @@ export async function GET(request: Request) {
   if (!hasScope(ctx, "read")) {
     return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { searchParams } = new URL(request.url);
   const groupId = searchParams.get("groupId");
   const groups = listDocumentGroups(ctx.userId);
@@ -111,18 +116,20 @@ export async function POST(request: Request) {
   if (!hasScope(ctx, "write")) {
     return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
-  // Enforce per-user document quota
+  // Enforce per-user document quota (limit >= 0 means capped, -1 means unlimited)
   const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
   if (
-    usage.knowledgeBaseDocsLimit > 0 &&
+    usage.knowledgeBaseDocsLimit >= 0 &&
     usage.knowledgeBaseDocsCount >= usage.knowledgeBaseDocsLimit
   ) {
     return NextResponse.json(
       {
         error: `Knowledge Base document limit reached (${usage.knowledgeBaseDocsLimit} documents).`,
       },
-      { status: 403 }
+      { status: 402 }
     );
   }
 
@@ -150,6 +157,16 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "File size must be between 1 byte and 10 MB" },
         { status: 413 }
+      );
+    }
+
+    if (
+      usage.storageLimitBytes >= 0 &&
+      usage.storageBytesUsed + file.size > usage.storageLimitBytes
+    ) {
+      return NextResponse.json(
+        { error: "Uploading this file would exceed your workspace storage quota." },
+        { status: 402 }
       );
     }
 
@@ -185,6 +202,7 @@ export async function POST(request: Request) {
       contentText: extracted.text,
       groupId,
     });
+    await flushSupabaseSyncs();
 
     return NextResponse.json(
       {
@@ -237,6 +255,15 @@ export async function POST(request: Request) {
       { status: 413 }
     );
   }
+  if (
+    usage.storageLimitBytes >= 0 &&
+    usage.storageBytesUsed + contentBytes > usage.storageLimitBytes
+  ) {
+    return NextResponse.json(
+      { error: "Saving this document would exceed your workspace storage quota." },
+      { status: 402 }
+    );
+  }
 
   const groupId = body.groupId?.trim() || null;
   if (groupId && !userOwnsDocumentGroup(ctx.userId, groupId)) {
@@ -256,6 +283,7 @@ export async function POST(request: Request) {
     contentText: body.content,
     groupId,
   });
+  await flushSupabaseSyncs();
 
   return NextResponse.json(
     {

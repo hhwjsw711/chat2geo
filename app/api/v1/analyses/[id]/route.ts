@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { getAnalysisJob } from "@/lib/backend/store";
 
 export async function GET(
@@ -8,12 +8,20 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
+  if (!hasScope(ctx, "analyses:read")) {
+    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:read required", 403, {
+      rateKey: ctx.userId,
+    });
+  }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { id } = await context.params;
   const job = getAnalysisJob(ctx.userId, id);
   if (!job) {
-    return NextResponse.json({ error: "Analysis job not found" }, { status: 404 });
+    return apiV1Error("NOT_FOUND", "Analysis job not found", 404, { rateKey: ctx.userId });
   }
-  return NextResponse.json({ analysis: job });
+  return apiV1Json({ analysis: job }, { rateKey: ctx.userId });
 }

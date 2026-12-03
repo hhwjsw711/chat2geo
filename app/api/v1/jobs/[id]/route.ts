@@ -1,5 +1,5 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { getAnalysisJob } from "@/lib/backend/store";
 
 export async function GET(
@@ -15,6 +15,8 @@ export async function GET(
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const { id } = await context.params;
   const job = getAnalysisJob(ctx.userId, id);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
 import { searchKnowledgeBaseLocal } from "@/lib/backend/store";
 
 export async function POST(request: Request) {
@@ -7,6 +8,12 @@ export async function POST(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasScope(ctx, "read")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   let body: { query?: string; limit?: number };
   try {
     body = (await request.json()) as typeof body;

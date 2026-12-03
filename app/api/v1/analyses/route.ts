@@ -1,9 +1,11 @@
 import crypto from "crypto";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
   createAnalysisJob,
+  getUsageSummary,
   incrementUsage,
   listAnalysisJobs,
   updateAnalysisJob,
@@ -28,6 +30,9 @@ export async function GET(request: Request) {
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const jobs = listAnalysisJobs(ctx.userId);
   return apiV1Json({ analyses: jobs, total: jobs.length }, { rateKey: ctx.userId });
 }
@@ -42,6 +47,8 @@ export async function POST(request: Request) {
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(`${ctx.userId}:analyses`, 30);
+  if (rateLimited) return rateLimited;
 
   let body: {
     analysis_type?: string;
@@ -73,6 +80,20 @@ export async function POST(request: Request) {
       { rateKey: ctx.userId }
     );
   }
+
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+  if (
+    usage.analysisCreditsLimit >= 0 &&
+    usage.analysisCreditsUsed >= usage.analysisCreditsLimit
+  ) {
+    return apiV1Error(
+      "QUOTA_EXCEEDED",
+      `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+      402,
+      { rateKey: ctx.userId }
+    );
+  }
+
   const analysisType = rawType as AnalysisTypeId;
 
   const jobId = crypto.randomUUID();
@@ -125,6 +146,7 @@ export async function POST(request: Request) {
       reportId: result.report.id,
       completedAt: new Date().toISOString(),
     });
+    await flushSupabaseSyncs();
 
     return apiV1Json(
       {
@@ -148,6 +170,7 @@ export async function POST(request: Request) {
       errorMessage: msg,
       completedAt: new Date().toISOString(),
     });
+    await flushSupabaseSyncs();
     return apiV1Error("ANALYSIS_FAILED", msg, 422, {
       rateKey: ctx.userId,
       details: { job_id: jobId },

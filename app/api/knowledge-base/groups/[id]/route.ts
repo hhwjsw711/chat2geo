@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   deleteDocumentGroup,
   renameDocumentGroup,
@@ -16,6 +18,9 @@ export async function PATCH(
   if (!hasScope(ctx, "write")) {
     return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { id } = await context.params;
   let body: { name?: string };
   try {
@@ -33,6 +38,7 @@ export async function PATCH(
   if (!updated) {
     return NextResponse.json({ error: "Group not found" }, { status: 404 });
   }
+  await flushSupabaseSyncs();
   return NextResponse.json({ group: updated });
 }
 
@@ -47,10 +53,14 @@ export async function DELETE(
   if (!hasScope(ctx, "write")) {
     return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { id } = await context.params;
   const deleted = deleteDocumentGroup(ctx.userId, id);
   if (!deleted) {
     return NextResponse.json({ error: "Group not found" }, { status: 404 });
   }
+  await flushSupabaseSyncs();
   return NextResponse.json({ deleted: true, id });
 }

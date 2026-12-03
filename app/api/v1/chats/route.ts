@@ -1,6 +1,7 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   deleteChatSessionsBulk,
   listChats,
@@ -11,11 +12,15 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
   if (!hasScope(ctx, "chats:read")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:read required", 403, {
+      rateKey: ctx.userId,
+    });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const { searchParams } = new URL(request.url);
   const projectId = searchParams.get("projectId");
@@ -41,25 +46,32 @@ export async function GET(request: Request) {
     updatedAt: c.updatedAt,
   }));
 
-  return NextResponse.json({
-    chats: sliced,
-    pagination: {
-      total: all.length,
-      limit,
-      offset,
-      hasMore: offset + limit < all.length,
+  return apiV1Json(
+    {
+      chats: sliced,
+      pagination: {
+        total: all.length,
+        limit,
+        offset,
+        hasMore: offset + limit < all.length,
+      },
     },
-  });
+    { rateKey: ctx.userId }
+  );
 }
 
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+      rateKey: ctx.userId,
+    });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   let body: {
     id?: string;
@@ -79,9 +91,9 @@ export async function POST(request: Request) {
     projectId: body.projectId,
     projectName: body.projectName,
   });
+  await flushSupabaseSyncs();
 
-  // Include both flat official API v1 fields and { chat } for backward compatibility
-  return NextResponse.json(
+  return apiV1Json(
     {
       id: chat.id,
       title: chat.title,
@@ -90,24 +102,28 @@ export async function POST(request: Request) {
       createdAt: chat.createdAt,
       chat,
     },
-    { status: 201 }
+    { status: 201, rateKey: ctx.userId }
   );
 }
 
 export async function PATCH(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+      rateKey: ctx.userId,
+    });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   let body: { chatIds?: string[]; projectId?: string; chatId?: string; title?: string };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
   }
 
   // Rename single chat
@@ -116,59 +132,73 @@ export async function PATCH(request: Request) {
       id: body.chatId,
       title: body.title.trim().slice(0, 180),
     });
-    return NextResponse.json({ chat: updated });
+    await flushSupabaseSyncs();
+    return apiV1Json({ chat: updated }, { rateKey: ctx.userId });
   }
 
   // Bulk move chats to another project
   if (Array.isArray(body.chatIds) && body.chatIds.length > 0 && body.projectId) {
     const result = moveChatsToProject(ctx.userId, body.chatIds, body.projectId);
     if (!result) {
-      return NextResponse.json(
-        { error: "Target project not found" },
-        { status: 404 }
-      );
+      return apiV1Error("NOT_FOUND", "Target project not found", 404, {
+        rateKey: ctx.userId,
+      });
     }
-    return NextResponse.json({
-      movedCount: result.movedCount,
-      projectId: result.project.id,
-      projectName: result.project.name,
-    });
+    await flushSupabaseSyncs();
+    return apiV1Json(
+      {
+        movedCount: result.movedCount,
+        projectId: result.project.id,
+        projectName: result.project.name,
+      },
+      { rateKey: ctx.userId }
+    );
   }
 
-  return NextResponse.json(
-    { error: "Provide chatIds + projectId, or chatId + title" },
-    { status: 400 }
+  return apiV1Error(
+    "BAD_REQUEST",
+    "Provide chatIds + projectId, or chatId + title",
+    400,
+    { rateKey: ctx.userId }
   );
 }
 
 export async function DELETE(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+      rateKey: ctx.userId,
+    });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
-  let body: { chatIds?: string[]; ids?: string[] };
+  let body: { chatIds?: string[]; ids?: string[]; id?: string; chatId?: string };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
   }
 
   const ids = Array.isArray(body.chatIds)
     ? body.chatIds
     : Array.isArray(body.ids)
       ? body.ids
-      : [];
+      : typeof body.chatId === "string" && body.chatId.trim()
+        ? [body.chatId.trim()]
+        : typeof body.id === "string" && body.id.trim()
+          ? [body.id.trim()]
+          : [];
   if (ids.length === 0) {
-    return NextResponse.json(
-      { error: "chatIds array is required" },
-      { status: 400 }
-    );
+    return apiV1Error("BAD_REQUEST", "chatIds array (or id/chatId) is required", 400, {
+      rateKey: ctx.userId,
+    });
   }
 
   const deletedCount = deleteChatSessionsBulk(ctx.userId, ids);
-  return NextResponse.json({ deleted: true, deletedCount, ids });
+  await flushSupabaseSyncs();
+  return apiV1Json({ deleted: true, deletedCount, ids }, { rateKey: ctx.userId });
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import { deleteTask, updateTask, type AllowedTaskPatch } from "@/lib/backend/store";
 
 export async function PATCH(
@@ -13,6 +15,8 @@ export async function PATCH(
   if (!hasScope(ctx, "analyses:write")) {
     return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const { id } = await context.params;
   let body: Record<string, unknown>;
@@ -51,6 +55,7 @@ export async function PATCH(
   if (!updated) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
+  await flushSupabaseSyncs();
   return NextResponse.json({ task: updated });
 }
 
@@ -65,11 +70,14 @@ export async function DELETE(
   if (!hasScope(ctx, "analyses:write")) {
     return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const { id } = await context.params;
   const deleted = deleteTask(ctx.userId, id);
   if (!deleted) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
+  await flushSupabaseSyncs();
   return NextResponse.json({ deleted: true, id });
 }

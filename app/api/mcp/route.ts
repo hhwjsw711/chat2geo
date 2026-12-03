@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
   getReportById,
+  getUsageSummary,
+  incrementUsage,
   listProjects,
   searchKnowledgeBaseLocal,
 } from "@/lib/backend/store";
@@ -35,7 +39,7 @@ const MCP_TOOLS = [
   {
     name: "georetina_run_analysis",
     description:
-      "Execute a live geospatial analysis (lulc_dynamic_world, urban_heat_island, air_pollution, climate_risk, lulc_change, roi_spatial_profile) and return structured KPIs, data tables, and a report ID.",
+      "Execute a live geospatial analysis across any supported pipeline in the GeoRetina catalog and return structured KPIs, data tables, and a report ID.",
     inputSchema: {
       type: "object",
       properties: {
@@ -97,6 +101,12 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
+  if (!hasScope(ctx, "mcp")) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32003, message: "Insufficient scope: mcp required" } },
+      { status: 403 }
+    );
+  }
 
   let rpc: {
     jsonrpc?: string;
@@ -139,23 +149,76 @@ export async function POST(request: Request) {
     const toolName = String(rpc.params?.name ?? "");
     const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>;
 
+    const limit = toolName === "georetina_run_analysis" ? 30 : 120;
+    const rateLimited = enforceRateLimit(
+      toolName === "georetina_run_analysis" ? `${ctx.userId}:analyses` : ctx.userId,
+      limit
+    );
+    if (rateLimited) {
+      return NextResponse.json(
+        {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32029, message: "Rate limit exceeded. Please retry later." },
+        },
+        { status: 429, headers: rateLimited.headers }
+      );
+    }
+
     try {
       let data: unknown;
       switch (toolName) {
         case "georetina_list_analyses":
           data = ANALYSIS_CATALOG;
           break;
-        case "georetina_geocode":
-          data = await geocodeLocation(String(args.query ?? ""), { limit: 3 });
+        case "georetina_geocode": {
+          const query = String(args.query ?? "").trim();
+          if (!query) {
+            return NextResponse.json({
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32602, message: "query parameter is required" },
+            });
+          }
+          data = await geocodeLocation(query, { limit: 3 });
           break;
+        }
         case "georetina_run_analysis": {
+          const location = String(args.location ?? "").trim();
+          if (!location) {
+            return NextResponse.json({
+              jsonrpc: "2.0",
+              id,
+              error: { code: -32602, message: "location parameter is required" },
+            });
+          }
+          const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+          if (
+            usage.analysisCreditsLimit >= 0 &&
+            usage.analysisCreditsUsed >= usage.analysisCreditsLimit
+          ) {
+            return NextResponse.json(
+              {
+                jsonrpc: "2.0",
+                id,
+                error: {
+                  code: -32002,
+                  message: `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+                },
+              },
+              { status: 402 }
+            );
+          }
+
           const output = await executeGeospatialAnalysis({
             analysisType: (String(args.analysis_type || "lulc_dynamic_world") as AnalysisTypeId),
-            locationQuery: String(args.location || "Central Park, New York"),
+            locationQuery: location,
             startDate: args.start_date ? String(args.start_date) : undefined,
             endDate: args.end_date ? String(args.end_date) : undefined,
           });
           addChatReport(ctx.userId, null, output.report);
+          incrementUsage(ctx.userId, { analysisCredits: 1 });
+          await flushSupabaseSyncs();
           data = {
             title: output.title,
             region: output.regionName,

@@ -1,9 +1,12 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
   computeNextRunFromCron,
   createAnalysisJob,
+  createTask,
+  getUsageSummary,
   incrementUsage,
   listDueScheduledTasks,
   updateAnalysisJob,
@@ -38,6 +41,15 @@ export async function GET(request: Request) {
   const results: Array<{ taskId: string; status: string; jobId?: string }> = [];
 
   for (const task of due) {
+    const usage = getUsageSummary(task.userId, "USER", "Essentials");
+    if (
+      usage.analysisCreditsLimit >= 0 &&
+      usage.analysisCreditsUsed >= usage.analysisCreditsLimit
+    ) {
+      results.push({ taskId: task.id, status: "skipped_quota" });
+      continue;
+    }
+
     const startedAt = Date.now();
     const jobId = crypto.randomUUID();
     createAnalysisJob({
@@ -56,11 +68,12 @@ export async function GET(request: Request) {
     try {
       const outcome = await executeGeospatialAnalysis({
         analysisType: task.analysisType as AnalysisTypeId,
-        locationQuery: task.location,
+        locationQuery: task.location || undefined,
         prompt: task.prompt,
       });
 
       addChatReport(task.userId, task.lastChatId ?? null, outcome.report);
+      const completedAt = new Date().toISOString();
       updateAnalysisJob(
         jobId,
         {
@@ -76,7 +89,7 @@ export async function GET(request: Request) {
           },
           layerData: outcome.layer,
           reportId: outcome.report.id,
-          completedAt: new Date().toISOString(),
+          completedAt,
         },
         task.userId
       );
@@ -89,29 +102,50 @@ export async function GET(request: Request) {
       updateTask(task.userId, task.id, {
         outcome: "succeeded",
         durationSeconds,
-        lastRunAt: now.toISOString(),
+        lastRunAt: completedAt,
         nextRunAt: computeNextRunFromCron(task.cronExpression, now),
         lastResultSummary: outcome.summaryParagraph,
         lastJobId: jobId,
       });
-      incrementUsage(task.userId, { analysisCredits: 2 });
+
+      // Log a completed run record so cron executions appear in the Tasks Completed tab
+      const runRecord = createTask(task.userId, {
+        title: task.title,
+        prompt: task.prompt,
+        analysisType: task.analysisType,
+        location: task.location,
+        kind: "run",
+        projectId: task.projectId,
+        durationSeconds,
+        status: "completed",
+        outcome: "succeeded",
+        lastResultSummary: outcome.summaryParagraph,
+        lastJobId: jobId,
+      });
+      updateTask(task.userId, runRecord.id, {
+        lastRunAt: completedAt,
+        durationSeconds,
+      });
+
+      incrementUsage(task.userId, { analysisCredits: 1 });
       results.push({ taskId: task.id, status: "succeeded", jobId });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Scheduled execution failed";
+      const failedAt = new Date().toISOString();
       updateAnalysisJob(
         jobId,
         {
           status: "failed",
           progress: 100,
           errorMessage: msg,
-          completedAt: new Date().toISOString(),
+          completedAt: failedAt,
         },
         task.userId
       );
       const now = new Date();
       updateTask(task.userId, task.id, {
         outcome: "failed",
-        lastRunAt: now.toISOString(),
+        lastRunAt: failedAt,
         nextRunAt: computeNextRunFromCron(task.cronExpression, now),
         lastResultSummary: `Run failed: ${msg}`,
         lastJobId: jobId,
@@ -119,6 +153,8 @@ export async function GET(request: Request) {
       results.push({ taskId: task.id, status: "failed", jobId });
     }
   }
+
+  await flushSupabaseSyncs();
 
   return NextResponse.json({
     checkedAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   ApiDocBookIcon,
@@ -32,11 +32,25 @@ export default function ApiDocsViewer({
   const [copiedBaseUrl, setCopiedBaseUrl] = useState(false);
   const [activeId, setActiveId] = useState<string>(tocItems[0]?.id || "quick-start");
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
+  const [runtimeBaseUrl, setRuntimeBaseUrl] = useState(baseUrl);
   const articleRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location?.origin) {
+      setRuntimeBaseUrl(`${window.location.origin}/api/v1`);
+    }
+  }, []);
+
+  const resolvedArticleHtml = useMemo(() => {
+    if (!runtimeBaseUrl || runtimeBaseUrl === baseUrl) return articleHtml;
+    return articleHtml
+      .replaceAll("https://app.georetina.ai/api/v1", runtimeBaseUrl)
+      .replaceAll("https://api.georetina.ai/api/v1", runtimeBaseUrl);
+  }, [articleHtml, baseUrl, runtimeBaseUrl]);
 
   const handleCopyBaseUrl = async () => {
     try {
-      await navigator.clipboard.writeText(baseUrl);
+      await navigator.clipboard.writeText(runtimeBaseUrl);
       setCopiedBaseUrl(true);
       toast.success("Copied API base URL");
       setTimeout(() => setCopiedBaseUrl(false), 1800);
@@ -171,7 +185,7 @@ export default function ApiDocsViewer({
               API base URL
             </span>
             <code className="rounded-md border border-border bg-background px-2.5 py-1 font-mono text-xs text-foreground">
-              {baseUrl}
+              {runtimeBaseUrl}
             </code>
             <button
               type="button"
@@ -197,7 +211,7 @@ export default function ApiDocsViewer({
             <article
               ref={articleRef}
               className="min-w-0 rounded-lg border border-border bg-card px-5 py-6 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)] sm:px-6 sm:py-7 lg:px-8 lg:py-8"
-              dangerouslySetInnerHTML={{ __html: articleHtml }}
+              dangerouslySetInnerHTML={{ __html: resolvedArticleHtml }}
             />
 
             <aside className="hidden xl:block">

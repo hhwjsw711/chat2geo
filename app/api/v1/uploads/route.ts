@@ -1,6 +1,7 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
-import { createDocument, listDocuments } from "@/lib/backend/store";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
+import { createDocument, getUsageSummary, listDocuments } from "@/lib/backend/store";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 
@@ -9,11 +10,13 @@ export async function GET(request: Request) {
   if (!ctx) {
     return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "vectors:read") && !hasScope(ctx, "read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:read' scope.", 403, {
+  if (!hasScope(ctx, "vectors:read") && !hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
+    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:read' or 'chats:read' scope.", 403, {
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const docs = listDocuments(ctx.userId);
   return apiV1Json(
@@ -38,11 +41,13 @@ export async function POST(request: Request) {
   if (!ctx) {
     return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "write")) {
+  if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
     return apiV1Error("FORBIDDEN", "API key lacks 'vectors:write' scope.", 403, {
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
 
   const contentType = request.headers.get("content-type") || "";
   let fileName = "";
@@ -97,6 +102,30 @@ export async function POST(request: Request) {
     mimeType = body.mime_type || (body.geojson ? "application/geo+json" : "text/plain");
   }
 
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+  if (
+    usage.knowledgeBaseDocsLimit >= 0 &&
+    usage.knowledgeBaseDocsCount >= usage.knowledgeBaseDocsLimit
+  ) {
+    return apiV1Error(
+      "QUOTA_EXCEEDED",
+      `Document quota exceeded (${usage.knowledgeBaseDocsCount}/${usage.knowledgeBaseDocsLimit}).`,
+      402,
+      { rateKey: ctx.userId }
+    );
+  }
+  if (
+    usage.storageLimitBytes >= 0 &&
+    usage.storageBytesUsed + sizeBytes > usage.storageLimitBytes
+  ) {
+    return apiV1Error(
+      "STORAGE_QUOTA_EXCEEDED",
+      "Uploading this file would exceed your workspace storage quota.",
+      402,
+      { rateKey: ctx.userId }
+    );
+  }
+
   const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
   const estimatedPages = Math.max(1, Math.ceil(contentText.length / 3000));
   const created = createDocument(ctx.userId, {
@@ -108,6 +137,7 @@ export async function POST(request: Request) {
     sizeBytes,
     contentText,
   });
+  await flushSupabaseSyncs();
 
   return apiV1Json(
     {

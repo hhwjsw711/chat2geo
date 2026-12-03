@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
-import { deleteMemory } from "@/lib/backend/store";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { deleteMemory, flushSupabaseSyncs } from "@/lib/backend/store";
 
 export async function DELETE(
   request: Request,
@@ -8,12 +8,19 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
+  if (!hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
+    return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
+  }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { memoryId } = await context.params;
   const deleted = deleteMemory(ctx.userId, memoryId);
   if (!deleted) {
-    return NextResponse.json({ error: "Memory not found" }, { status: 404 });
+    return apiV1Error("NOT_FOUND", "Memory not found.", 404, { rateKey: ctx.userId });
   }
-  return NextResponse.json({ deleted: true, id: memoryId });
+  await flushSupabaseSyncs();
+  return apiV1Json({ deleted: true, id: memoryId }, { rateKey: ctx.userId });
 }

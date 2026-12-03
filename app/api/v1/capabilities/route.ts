@@ -1,5 +1,5 @@
 import { resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Json } from "@/lib/backend/api-response";
+import { apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { isUsingEphemeralTmpStore } from "@/lib/backend/store";
 import { resolveStorageRuntimeMode } from "@/lib/backend/supabase-sync";
 import { ANALYSIS_CATALOG } from "@/lib/geospatial/analysis-engine";
@@ -7,6 +7,10 @@ import { getLlmProviderInfo } from "@/lib/ai/provider";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
+  const rateKey = ctx?.userId || "public";
+  const rateLimited = enforceRateLimit(rateKey);
+  if (rateLimited) return rateLimited;
+
   const storageMode = await resolveStorageRuntimeMode(isUsingEphemeralTmpStore());
 
   return apiV1Json(
@@ -31,6 +35,7 @@ export async function GET(request: Request) {
         "/api/v1/memories",
         "/api/v1/reports/{reportId}",
         "/api/v1/usage",
+        "/api/v1/billing",
       ],
       analyses: ANALYSIS_CATALOG,
       total_analyses: ANALYSIS_CATALOG.length,
@@ -53,6 +58,6 @@ export async function GET(request: Request) {
           : {}),
       },
     },
-    { rateKey: ctx?.userId || "public" }
+    { rateKey }
   );
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
+import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import { revokeApiKey } from "@/lib/backend/store";
 
 export async function DELETE(
@@ -16,11 +18,15 @@ export async function DELETE(
       { status: 403 }
     );
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   const { id } = await context.params;
   const revoked = revokeApiKey(ctx.userId, id);
   if (!revoked) {
     return NextResponse.json({ error: "API key not found" }, { status: 404 });
   }
+  await flushSupabaseSyncs();
   return NextResponse.json({
     revoked: true,
     id: revoked.id,

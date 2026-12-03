@@ -1,5 +1,5 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
-import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
+import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { ANALYSIS_CATALOG } from "@/lib/geospatial/analysis-engine";
 
 export async function GET(request: Request) {
@@ -12,6 +12,9 @@ export async function GET(request: Request) {
       rateKey: ctx.userId,
     });
   }
+  const rateLimited = enforceRateLimit(ctx.userId);
+  if (rateLimited) return rateLimited;
+
   return apiV1Json(
     {
       catalog: ANALYSIS_CATALOG,
