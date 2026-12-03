@@ -9,6 +9,7 @@ import type {
 } from "@/stores/use-chat-analysis-store";
 import { geocodeLocation, type GeocodedPlace } from "./geocoder";
 import { composeGeoRetinaReport } from "./report-composer";
+import { tryExecuteGeeAnalysis } from "./gee-engine";
 
 export type AnalysisTypeId =
   | "lulc_dynamic_world"
@@ -544,6 +545,27 @@ export async function executeGeospatialAnalysis(
   const endDate = input.endDate || catalogMeta.defaultPeriod.endDate;
   const periodLabel = `${startDate} to ${endDate}`;
   const [lng, lat] = metrics.center;
+
+  // --------------------------------------------------------------------------
+  // 0. Live Google Earth Engine Satellite Engine (when GCP_SERVICE_ACCOUNT_KEY is configured)
+  // --------------------------------------------------------------------------
+  const geeResult = await tryExecuteGeeAnalysis({
+    analysisType: input.analysisType,
+    regionName,
+    roiPolygon: polygon,
+    bounds: metrics.bounds,
+    center: metrics.center,
+    zoom: metrics.zoom,
+    areaSqKm: metrics.areaSqKm,
+    perimeterKm: metrics.perimeterKm,
+    startDate,
+    endDate,
+    startDate2: input.startDate2,
+    endDate2: input.endDate2,
+  });
+  if (geeResult) {
+    return geeResult;
+  }
 
   // --------------------------------------------------------------------------
   // 1. Urban Heat Island & Thermal Stress (Open-Meteo ERA5 / GEE)

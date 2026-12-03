@@ -419,7 +419,9 @@ export default function InsightsViewer({
     }
   }, [basemapOption]);
 
-  // Sync live analysis overlay (dynamic GeoJSON or Central Park fallback) & ROI outline to MapLibre
+  const activeTileUrlRef = useRef<string | null>(null);
+
+  // Sync live analysis overlay (real GEE raster tileUrl, dynamic GeoJSON, or Central Park fallback) & ROI outline to MapLibre
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady || !map.isStyleLoaded()) return;
@@ -428,22 +430,22 @@ export default function InsightsViewer({
       sessionLayers.find((l) => l.id === focusedLayerId) ?? sessionLayers[0];
     const sourceId = "georetina-analysis-lulc";
     const fillLayerId = "georetina-analysis-lulc-fill";
+    const rasterSourceId = "georetina-analysis-gee-raster-src";
+    const rasterLayerId = "georetina-analysis-gee-raster-layer";
     const borderSourceId = "georetina-analysis-roi-box";
     const borderLayerId = "georetina-analysis-roi-outline";
 
     try {
       if (!primaryLayer) {
         if (map.getLayer(borderLayerId)) map.removeLayer(borderLayerId);
+        if (map.getLayer(rasterLayerId)) map.removeLayer(rasterLayerId);
         if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId);
         if (map.getSource(borderSourceId)) map.removeSource(borderSourceId);
+        if (map.getSource(rasterSourceId)) map.removeSource(rasterSourceId);
         if (map.getSource(sourceId)) map.removeSource(sourceId);
+        activeTileUrlRef.current = null;
         return;
       }
-
-      const layerGeoJson =
-        primaryLayer.geojson && primaryLayer.geojson.features.length > 0
-          ? primaryLayer.geojson
-          : buildCentralParkLulcGeoJson();
 
       const [[w, s], [e, n]] = primaryLayer.bounds;
       const roiBoxGeoJson: GeoJSON.FeatureCollection = {
@@ -468,16 +470,6 @@ export default function InsightsViewer({
         ],
       };
 
-      const existingSrc = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
-      if (!existingSrc) {
-        map.addSource(sourceId, {
-          type: "geojson",
-          data: layerGeoJson,
-        });
-      } else {
-        existingSrc.setData(layerGeoJson);
-      }
-
       const existingBorderSrc = map.getSource(borderSourceId) as
         | maplibregl.GeoJSONSource
         | undefined;
@@ -490,18 +482,78 @@ export default function InsightsViewer({
         existingBorderSrc.setData(roiBoxGeoJson);
       }
 
-      if (!map.getLayer(fillLayerId)) {
-        map.addLayer({
-          id: fillLayerId,
-          type: "fill",
-          source: sourceId,
-          paint: {
-            "fill-color": ["coalesce", ["get", "color"], "#397D49"],
-            "fill-opacity": primaryLayer.opacity,
-          },
-        });
+      const vis = primaryLayer.visible ? "visible" : "none";
+
+      if (primaryLayer.tileUrl) {
+        // Real Google Earth Engine live raster tile mosaic
+        if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId);
+        if (map.getSource(sourceId)) map.removeSource(sourceId);
+
+        if (activeTileUrlRef.current !== primaryLayer.tileUrl) {
+          if (map.getLayer(rasterLayerId)) map.removeLayer(rasterLayerId);
+          if (map.getSource(rasterSourceId)) map.removeSource(rasterSourceId);
+          map.addSource(rasterSourceId, {
+            type: "raster",
+            tiles: [primaryLayer.tileUrl],
+            tileSize: 256,
+          });
+          activeTileUrlRef.current = primaryLayer.tileUrl;
+        }
+
+        if (!map.getLayer(rasterLayerId)) {
+          map.addLayer(
+            {
+              id: rasterLayerId,
+              type: "raster",
+              source: rasterSourceId,
+              paint: {
+                "raster-opacity": primaryLayer.opacity,
+              },
+            },
+            map.getLayer(borderLayerId) ? borderLayerId : undefined
+          );
+        } else {
+          map.setPaintProperty(rasterLayerId, "raster-opacity", primaryLayer.opacity);
+        }
+        map.setLayoutProperty(rasterLayerId, "visibility", vis);
       } else {
-        map.setPaintProperty(fillLayerId, "fill-opacity", primaryLayer.opacity);
+        // Vector/grid GeoJSON overlay (Open-Meteo ERA5/CAMS, OSM Overpass, or preset)
+        if (map.getLayer(rasterLayerId)) map.removeLayer(rasterLayerId);
+        if (map.getSource(rasterSourceId)) map.removeSource(rasterSourceId);
+        activeTileUrlRef.current = null;
+
+        const layerGeoJson =
+          primaryLayer.geojson && primaryLayer.geojson.features.length > 0
+            ? primaryLayer.geojson
+            : buildCentralParkLulcGeoJson();
+
+        const existingSrc = map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
+        if (!existingSrc) {
+          map.addSource(sourceId, {
+            type: "geojson",
+            data: layerGeoJson,
+          });
+        } else {
+          existingSrc.setData(layerGeoJson);
+        }
+
+        if (!map.getLayer(fillLayerId)) {
+          map.addLayer(
+            {
+              id: fillLayerId,
+              type: "fill",
+              source: sourceId,
+              paint: {
+                "fill-color": ["coalesce", ["get", "color"], "#397D49"],
+                "fill-opacity": primaryLayer.opacity,
+              },
+            },
+            map.getLayer(borderLayerId) ? borderLayerId : undefined
+          );
+        } else {
+          map.setPaintProperty(fillLayerId, "fill-opacity", primaryLayer.opacity);
+        }
+        map.setLayoutProperty(fillLayerId, "visibility", vis);
       }
 
       if (!map.getLayer(borderLayerId)) {
@@ -515,9 +567,6 @@ export default function InsightsViewer({
           },
         });
       }
-
-      const vis = primaryLayer.visible ? "visible" : "none";
-      map.setLayoutProperty(fillLayerId, "visibility", vis);
       map.setLayoutProperty(borderLayerId, "visibility", vis);
     } catch {
       // style still transitioning

@@ -43,10 +43,12 @@ function clampBoundingBox(
   south: number,
   east: number,
   north: number,
-  maxSpanDeg = 0.35
+  maxSpanDeg = 0.2,
+  anchorLng?: number,
+  anchorLat?: number
 ): { bounds: [[number, number], [number, number]]; polygon: GeoJSON.Polygon } {
-  const centerLng = (west + east) / 2;
-  const centerLat = (south + north) / 2;
+  const centerLng = typeof anchorLng === "number" && Number.isFinite(anchorLng) ? anchorLng : (west + east) / 2;
+  const centerLat = typeof anchorLat === "number" && Number.isFinite(anchorLat) ? anchorLat : (south + north) / 2;
   let w = west;
   let e = east;
   let s = south;
@@ -210,7 +212,7 @@ export async function geocodeLocation(
           : process.env.BASE_URL || "http://localhost:3000");
 
       const res = await fetch(url, {
-        method: "POST",
+        method: "GET",
         headers: {
           Origin: deploymentOrigin,
           Referer: `${deploymentOrigin}/`,
@@ -221,12 +223,13 @@ export async function geocodeLocation(
       if (res.ok) {
         const raw = await res.text();
         const data = JSON.parse(raw) as {
-          status?: string;
-          location?: { lon?: string; lat?: string; address?: string; keyWord?: string };
+          status?: string | number;
+          location?: { lon?: string | number; lat?: string | number; address?: string; keyWord?: string };
         };
-        const ok = data.status === "0" || data.status === "200";
-        const lon = parseFloat(data.location?.lon || "");
-        const lat = parseFloat(data.location?.lat || "");
+        const statusStr = String(data.status ?? "");
+        const ok = statusStr === "0" || statusStr === "200";
+        const lon = parseFloat(String(data.location?.lon ?? ""));
+        const lat = parseFloat(String(data.location?.lat ?? ""));
         if (ok && Number.isFinite(lon) && Number.isFinite(lat)) {
           const box = squarePolygonFromCenter(lon, lat);
           return [
@@ -286,7 +289,7 @@ export async function geocodeLocation(
                 Number.isFinite(west) &&
                 Number.isFinite(east)
               ) {
-                box = clampBoundingBox(west, south, east, north);
+                box = clampBoundingBox(west, south, east, north, 0.2, lng, lat);
               }
             }
             return {
