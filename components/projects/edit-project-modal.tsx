@@ -9,7 +9,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ChevronDownIcon, FolderIcon } from "@/components/icons/georetina-icons";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { ChevronDownIcon } from "@/components/icons/georetina-icons";
+import {
+  PROJECT_ICON_OPTIONS,
+  ProjectIcon,
+} from "@/components/projects/project-icon";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 
 export default function EditProjectModal() {
@@ -22,24 +31,34 @@ export default function EditProjectModal() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [icon, setIcon] = useState("folder");
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
 
   useEffect(() => {
     if (project) {
       setName(project.name);
       setDescription(project.description);
+      setIcon(project.icon || "folder");
     }
   }, [project]);
 
   const isDirty =
     project != null &&
-    (name.trim() !== project.name || description !== project.description) &&
+    (name.trim() !== project.name ||
+      description !== project.description ||
+      icon !== (project.icon || "folder")) &&
     name.trim().length > 0;
+
+  const selectedIconOption =
+    PROJECT_ICON_OPTIONS.find((opt) => opt.id === icon) ??
+    PROJECT_ICON_OPTIONS[0];
 
   const handleSave = () => {
     if (!project || !isDirty) return;
     updateProject(project.id, {
       name: name.trim(),
       description,
+      icon,
     });
     setEditingProjectId(null);
   };
@@ -91,23 +110,60 @@ export default function EditProjectModal() {
               Icon
             </label>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-describedby="project-form-icon-hint"
-                className="inline-flex items-center justify-center whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-10 py-2 cursor-pointer gap-2.5 px-3 font-normal"
-              >
-                <FolderIcon
-                  size={20}
-                  strokeWidth={1.5}
-                  className="shrink-0 text-muted-foreground"
-                />
-                <span>Choose an icon</span>
-                <ChevronDownIcon
-                  size={16}
-                  strokeWidth={1.5}
-                  className="text-muted-foreground"
-                />
-              </button>
+              <Popover open={iconPickerOpen} onOpenChange={setIconPickerOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-describedby="project-form-icon-hint"
+                    className="inline-flex items-center justify-center whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-10 py-2 cursor-pointer gap-2.5 px-3 font-normal"
+                  >
+                    <ProjectIcon
+                      iconId={icon}
+                      size={18}
+                      strokeWidth={1.5}
+                      className="shrink-0 text-foreground"
+                    />
+                    <span>{selectedIconOption.label}</span>
+                    <ChevronDownIcon
+                      size={16}
+                      strokeWidth={1.5}
+                      className="text-muted-foreground"
+                    />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  className="z-[13000] w-64 p-2 bg-popover"
+                >
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {PROJECT_ICON_OPTIONS.map((opt) => {
+                      const IconComp = opt.Icon;
+                      const active = icon === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.label}
+                          onClick={() => {
+                            setIcon(opt.id);
+                            setIconPickerOpen(false);
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-md p-2 text-[11px] cursor-pointer transition-colors ${
+                            active
+                              ? "bg-primary/15 text-foreground ring-1 ring-primary"
+                              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                          }`}
+                        >
+                          <IconComp size={18} strokeWidth={1.5} />
+                          <span className="truncate w-full text-center">
+                            {opt.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
             <p
               id="project-form-icon-hint"

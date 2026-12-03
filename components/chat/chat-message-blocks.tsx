@@ -462,22 +462,54 @@ export function ChartExpandModal({
   );
 }
 
-/** Verbatim Result Artifact Card (Map Layer or Report Document) + Google Drive Export Split Button */
+export type ArtifactExportDestination =
+  | "Download"
+  | "Google Drive"
+  | "Microsoft OneDrive"
+  | "ArcGIS Online";
+
+/** Result Artifact Card (Map Layer or Report Document) + Real Download / Cloud Integration Split Button */
 export function ResultArtifactCard({
   artifact,
   onOpen,
+  onExport,
 }: {
   artifact: ResultArtifact;
   onOpen: (artifact: ResultArtifact) => void;
+  onExport?: (artifact: ResultArtifact, target: ArtifactExportDestination) => void;
 }) {
-  const [exportTarget, setExportTarget] = useState<
-    "Google Drive" | "Microsoft OneDrive" | "ArcGIS Online"
-  >("Google Drive");
+  const [exportTarget, setExportTarget] =
+    useState<ArtifactExportDestination>("Download");
 
   const vendorLogos: Record<string, string> = {
     "Google Drive": "/vendors-logos/google-drive.svg",
     "Microsoft OneDrive": "/vendors-logos/microsoft-onedrive.svg",
     "ArcGIS Online": "/vendors-logos/arcgis-online.svg",
+  };
+
+  const handleTriggerExport = (target: ArtifactExportDestination) => {
+    if (onExport) {
+      onExport(artifact, target);
+      return;
+    }
+    const payload = JSON.stringify(
+      {
+        id: artifact.id,
+        kind: artifact.kind,
+        title: artifact.title,
+        subtitle: artifact.subtitle,
+        exportedAt: new Date().toISOString(),
+      },
+      null,
+      2
+    );
+    const blob = new Blob([payload], { type: "application/json;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -537,25 +569,33 @@ export function ResultArtifactCard({
               </span>
             </button>
 
-            {/* Verbatim Google Drive Split Export Button */}
+            {/* Real Download / Cloud Integration Split Export Button */}
             <div className="relative z-10 inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-background text-sm font-medium text-foreground dark:bg-transparent">
-              <span
-                title="Exports require an active plan with export credits."
-                className="inline-flex h-full"
+              <button
+                type="button"
+                aria-label={`Export ${artifact.title} via ${exportTarget}`}
+                onClick={() => handleTriggerExport(exportTarget)}
+                className="inline-flex h-full min-w-0 cursor-pointer items-center py-0 pr-2.5 pl-3 transition-colors hover:bg-muted dark:hover:bg-[hsl(var(--hover))]"
               >
-                <button
-                  type="button"
-                  aria-label={`Export ${artifact.title} to ${exportTarget}`}
-                  onClick={() =>
-                    useToastMessageStore
-                      .getState()
-                      .setToastMessage(
-                        `Queued export of "${artifact.title}" to ${exportTarget}.`
-                      )
-                  }
-                  className="inline-flex h-full min-w-0 cursor-pointer items-center py-0 pr-2 pl-3 transition-colors hover:bg-muted dark:hover:bg-[hsl(var(--hover))]"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                {exportTarget === "Download" ? (
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4 shrink-0"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" x2="12" y1="15" y2="3" />
+                  </svg>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     alt=""
                     width={16}
@@ -563,11 +603,15 @@ export function ResultArtifactCard({
                     className="h-4 w-4 shrink-0 object-contain"
                     src={vendorLogos[exportTarget]}
                   />
-                  <span className="ml-2 cq-420-inline truncate">
-                    {exportTarget}
-                  </span>
-                </button>
-              </span>
+                )}
+                <span className="ml-2 cq-420-inline truncate">
+                  {exportTarget === "Download"
+                    ? artifact.kind === "report"
+                      ? "Export HTML"
+                      : "Export GeoJSON"
+                    : exportTarget}
+                </span>
+              </button>
               <span className="my-2 w-px bg-border" aria-hidden="true" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -600,6 +644,35 @@ export function ResultArtifactCard({
                   side="top"
                   className="z-[13000] w-56 p-1"
                 >
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setExportTarget("Download");
+                      handleTriggerExport("Download");
+                    }}
+                    className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4 shrink-0"
+                    >
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" x2="12" y1="15" y2="3" />
+                    </svg>
+                    <span className="text-sm">
+                      {artifact.kind === "report"
+                        ? "Download HTML report"
+                        : "Download GeoJSON"}
+                    </span>
+                  </DropdownMenuItem>
                   {(
                     [
                       "Google Drive",
@@ -609,7 +682,10 @@ export function ResultArtifactCard({
                   ).map((dest) => (
                     <DropdownMenuItem
                       key={dest}
-                      onClick={() => setExportTarget(dest)}
+                      onClick={() => {
+                        setExportTarget(dest);
+                        handleTriggerExport(dest);
+                      }}
                       className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -637,28 +713,66 @@ interface RichMessageItemProps {
   message: RichChatMessage;
   onExpandChart: (chart: InlineChartBlock) => void;
   onOpenArtifact: (artifact: ResultArtifact) => void;
+  onExportArtifact?: (
+    artifact: ResultArtifact,
+    target: ArtifactExportDestination
+  ) => void;
   onFeedback: (messageId: string, feedback: "up" | "down") => void;
+  onEditMessage?: (messageId: string, newText: string) => void;
+  onRegenerate?: (messageId: string) => void;
 }
 
 export function RichMessageItem({
   message,
   onExpandChart,
   onOpenArtifact,
+  onExportArtifact,
   onFeedback,
+  onEditMessage,
+  onRegenerate,
 }: RichMessageItemProps) {
   const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState(message.text);
 
   const handleCopyText = () => {
-    const plain = [
-      message.introParagraph?.replace(/\*\*/g, ""),
-      message.closingParagraph,
-      message.text,
-    ]
-      .filter(Boolean)
-      .join("\n\n");
+    const sections: string[] = [];
+    if (message.introParagraph) {
+      sections.push(message.introParagraph.replace(/\*\*/g, ""));
+    } else if (message.text) {
+      sections.push(message.text);
+    }
+    if (message.tableLead) {
+      sections.push(message.tableLead);
+    }
+    if (message.table) {
+      const header = `| ${message.table.headers.join(" | ")} |`;
+      const sep = `| ${message.table.headers.map(() => "---").join(" | ")} |`;
+      const rows = message.table.rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
+      sections.push([header, sep, rows].join("\n"));
+    }
+    if (message.contextHeading) {
+      sections.push(message.contextHeading);
+    }
+    if (message.contextBullets && message.contextBullets.length > 0) {
+      sections.push(
+        message.contextBullets
+          .map((b) => `- ${b.bold ? `${b.bold} ` : ""}${b.text.replace(/\*\*/g, "")}`)
+          .join("\n")
+      );
+    }
+    if (message.closingParagraph) {
+      sections.push(message.closingParagraph.replace(/\*\*/g, ""));
+    }
+    if (message.attributions && message.attributions.length > 0) {
+      sections.push(
+        `Attributions:\n${message.attributions.map((a) => `- ${a}`).join("\n")}`
+      );
+    }
+    const plain = sections.filter(Boolean).join("\n\n");
     navigator.clipboard?.writeText(plain).catch(() => {});
     setCopied(true);
-    useToastMessageStore.getState().setToastMessage("Copied to clipboard.");
+    useToastMessageStore.getState().setToastMessage("Copied full message to clipboard.");
     setTimeout(() => setCopied(false), 1800);
   };
 
@@ -673,52 +787,121 @@ export function RichMessageItem({
             <div className="flex flex-col mt-4">
               <div className="flex flex-col gap-4">
                 <div className="flex justify-end w-full group/message">
-                  <div className="flex flex-col items-end gap-0.5 max-w-[75%]">
-                    <div className="w-fit bg-[hsl(var(--user-message-background))] dark:bg-[hsl(var(--user-message-background))] p-2 px-5 flex py-3 rounded-2xl text-left overflow-hidden mr-2">
-                      <div className="flex flex-col w-full">
-                        <div className="w-full overflow-hidden break-words whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">
-                          {message.text}
+                  <div className="flex flex-col items-end gap-0.5 max-w-[75%] w-full">
+                    {isEditing ? (
+                      <div className="w-full rounded-2xl border border-border bg-[hsl(var(--user-message-background))] p-3 mr-2 space-y-2">
+                        <textarea
+                          rows={3}
+                          value={editDraft}
+                          onChange={(e) => setEditDraft(e.target.value)}
+                          aria-label="Edit message"
+                          className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsEditing(false);
+                              setEditDraft(message.text);
+                            }}
+                            className="inline-flex h-7 cursor-pointer items-center rounded-md border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editDraft.trim()}
+                            onClick={() => {
+                              const next = editDraft.trim();
+                              setIsEditing(false);
+                              if (next && onEditMessage) {
+                                onEditMessage(message.id, next);
+                              }
+                            }}
+                            className="inline-flex h-7 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background disabled:opacity-50"
+                          >
+                            Save &amp; resend
+                          </button>
                         </div>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="w-fit bg-[hsl(var(--user-message-background))] dark:bg-[hsl(var(--user-message-background))] p-2 px-5 flex py-3 rounded-2xl text-left overflow-hidden mr-2">
+                        <div className="flex flex-col w-full">
+                          <div className="w-full overflow-hidden break-words whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">
+                            {message.text}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Hover timestamp + Copy + Edit */}
-                    <div className="flex items-center gap-0.5 mr-2">
-                      <time className="text-xs text-muted-foreground tabular-nums opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 transition-opacity duration-200 mr-1.5">
-                        {message.timestamp}
-                      </time>
-                      <button
-                        type="button"
-                        onClick={handleCopyText}
-                        aria-label="Copy to clipboard"
-                        className="inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 opacity-0 group-hover/message:opacity-60 hover:opacity-100 hover:bg-transparent transition-opacity duration-200 text-foreground"
-                      >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="24"
-                          height="24"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          color="currentColor"
-                          className="h-4 w-4"
+                    {!isEditing && (
+                      <div className="flex items-center gap-0.5 mr-2">
+                        <time className="text-xs text-muted-foreground tabular-nums opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100 transition-opacity duration-200 mr-1.5">
+                          {message.timestamp}
+                        </time>
+                        <button
+                          type="button"
+                          onClick={handleCopyText}
+                          aria-label="Copy to clipboard"
+                          title={copied ? "Copied" : "Copy to clipboard"}
+                          className="inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 opacity-0 group-hover/message:opacity-60 hover:opacity-100 hover:bg-transparent transition-opacity duration-200 text-foreground"
                         >
-                          <path
-                            d="M9 15C9 12.1716 9 10.7574 9.87868 9.87868C10.7574 9 12.1716 9 15 9L16 9C18.8284 9 20.2426 9 21.1213 9.87868C22 10.7574 22 12.1716 22 15V16C22 18.8284 22 20.2426 21.1213 21.1213C20.2426 22 18.8284 22 16 22H15C12.1716 22 10.7574 22 9.87868 21.1213C9 20.2426 9 18.8284 9 16L9 15Z"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.5"
-                          />
-                          <path
-                            d="M16.9999 9C16.9975 6.04291 16.9528 4.51121 16.092 3.46243C15.9258 3.25989 15.7401 3.07418 15.5376 2.90796C14.4312 2 12.7875 2 9.5 2C6.21252 2 4.56878 2 3.46243 2.90796C3.25989 3.07417 3.07418 3.25989 2.90796 3.46243C2 4.56878 2 6.21252 2 9.5C2 12.7875 2 14.4312 2.90796 15.5376C3.07417 15.7401 3.25989 15.9258 3.46243 16.092C4.51121 16.9528 6.04291 16.9975 9 16.9999"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.5"
-                          />
-                        </svg>
-                      </button>
-                    </div>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="24"
+                            height="24"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            color="currentColor"
+                            className="h-4 w-4"
+                          >
+                            <path
+                              d="M9 15C9 12.1716 9 10.7574 9.87868 9.87868C10.7574 9 12.1716 9 15 9L16 9C18.8284 9 20.2426 9 21.1213 9.87868C22 10.7574 22 12.1716 22 15V16C22 18.8284 22 20.2426 21.1213 21.1213C20.2426 22 18.8284 22 16 22H15C12.1716 22 10.7574 22 9.87868 21.1213C9 20.2426 9 18.8284 9 16L9 15Z"
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.5"
+                            />
+                            <path
+                              d="M16.9999 9C16.9975 6.04291 16.9528 4.51121 16.092 3.46243C15.9258 3.25989 15.7401 3.07418 15.5376 2.90796C14.4312 2 12.7875 2 9.5 2C6.21252 2 4.56878 2 3.46243 2.90796C3.25989 3.07417 3.07418 3.25989 2.90796 3.46243C2 4.56878 2 6.21252 2 9.5C2 12.7875 2 14.4312 2.90796 15.5376C3.07417 15.7401 3.25989 15.9258 3.46243 16.092C4.51121 16.9528 6.04291 16.9975 9 16.9999"
+                              stroke="currentColor"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="1.5"
+                            />
+                          </svg>
+                        </button>
+                        {onEditMessage && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditDraft(message.text);
+                              setIsEditing(true);
+                            }}
+                            aria-label="Edit message"
+                            title="Edit message"
+                            className="inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 opacity-0 group-hover/message:opacity-60 hover:opacity-100 hover:bg-transparent transition-opacity duration-200 text-foreground"
+                          >
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-4 w-4"
+                            >
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -904,12 +1087,13 @@ export function RichMessageItem({
                       key={artifact.id}
                       artifact={artifact}
                       onOpen={onOpenArtifact}
+                      onExport={onExportArtifact}
                     />
                   ))}
                 </div>
               )}
 
-              {/* Verbatim Message Action Row: Copy / Thumbs Up / Thumbs Down */}
+              {/* Message Action Row: Copy / Regenerate / Thumbs Up / Thumbs Down */}
               <div className="flex items-center gap-1 ml-4 pt-1 mb-2">
                 <button
                   type="button"
@@ -943,6 +1127,33 @@ export function RichMessageItem({
                     />
                   </svg>
                 </button>
+                {onRegenerate && (
+                  <button
+                    type="button"
+                    onClick={() => onRegenerate(message.id)}
+                    aria-label="Regenerate response"
+                    title="Regenerate response"
+                    className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-all duration-200 h-8 w-8 opacity-60 hover:opacity-100 hover:bg-transparent text-foreground"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4"
+                    >
+                      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+                      <path d="M21 3v5h-5" />
+                      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+                      <path d="M8 16H3v5" />
+                    </svg>
+                  </button>
+                )}
                 <div className="flex items-center gap-0.5">
                   <button
                     type="button"

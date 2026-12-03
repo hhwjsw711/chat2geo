@@ -12,18 +12,10 @@ import {
 } from "@/components/icons/georetina-icons";
 import type { ApiDocTocItem } from "@/lib/georetina-api-docs-data";
 
+import { formatFullDateUtc } from "@/lib/utils/date-format";
+
 function formatDocDate(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const date = new Date(y || 2026, (m || 8) - 1, d || 27);
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    }).format(date);
-  } catch {
-    return "2026年8月27日";
-  }
+  return formatFullDateUtc(iso || "2026-08-27");
 }
 
 export default function ApiDocsViewer({

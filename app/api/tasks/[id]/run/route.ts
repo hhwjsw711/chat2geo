@@ -47,6 +47,7 @@ export async function POST(
     createdAt: startedAt,
   });
 
+  const startMs = Date.now();
   try {
     const result = await executeGeospatialAnalysis({
       analysisType: (task.analysisType as AnalysisTypeId) || "lulc_dynamic_world",
@@ -56,6 +57,12 @@ export async function POST(
 
     addChatReport(ctx.userId, null, result.report);
     incrementUsage(ctx.userId, { analysisCredits: 1 });
+
+    const completedAt = new Date().toISOString();
+    const durationSeconds = Math.max(
+      1,
+      Math.round((Date.now() - startMs) / 1000)
+    );
 
     updateAnalysisJob(jobId, {
       status: "succeeded",
@@ -71,13 +78,13 @@ export async function POST(
       },
       layerData: result.layer,
       reportId: result.report.id,
-      completedAt: new Date().toISOString(),
+      completedAt,
     });
 
-    const completedAt = new Date().toISOString();
     const updatedTask = updateTask(ctx.userId, task.id, {
       lastRunAt: completedAt,
       outcome: "succeeded",
+      durationSeconds,
       lastResultSummary: result.summaryParagraph,
       lastJobId: jobId,
       status: task.kind === "run" ? "completed" : task.status,
@@ -87,19 +94,21 @@ export async function POST(
     let runRecord = null;
     if (task.kind === "schedule") {
       runRecord = createTask(ctx.userId, {
-        title: `${task.title} (Run)`,
+        title: task.title,
         prompt: task.prompt,
         analysisType: task.analysisType,
         location: task.location,
         kind: "run",
         projectId: task.projectId,
-      });
-      runRecord = updateTask(ctx.userId, runRecord.id, {
+        durationSeconds,
         status: "completed",
         outcome: "succeeded",
-        lastRunAt: completedAt,
         lastResultSummary: result.summaryParagraph,
         lastJobId: jobId,
+      });
+      runRecord = updateTask(ctx.userId, runRecord.id, {
+        lastRunAt: completedAt,
+        durationSeconds,
       });
     }
 
@@ -107,7 +116,9 @@ export async function POST(
       task: updatedTask,
       runRecord,
       jobId,
+      durationSeconds,
       reportId: result.report.id,
+      reportSlug: result.report.slug,
       summary: result.summaryParagraph,
     });
   } catch (err) {

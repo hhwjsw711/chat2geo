@@ -7,6 +7,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -32,6 +35,9 @@ import {
   UsagePlanIcon,
   UserCircleIcon,
 } from "@/components/icons/georetina-icons";
+import { Pencil, FolderInput } from "lucide-react";
+import { ProjectIcon } from "@/components/projects/project-icon";
+import { computeLicensePeriodStats } from "@/lib/utils/date-format";
 import useSidebarButtonStores, {
   Pages,
 } from "@/stores/use-sidebar-button-stores";
@@ -124,15 +130,41 @@ export default function MainSidebar() {
   const setEditingProjectId = useWorkspaceStore((s) => s.setEditingProjectId);
   const deleteProject = useWorkspaceStore((s) => s.deleteProject);
   const removeProjectChat = useWorkspaceStore((s) => s.removeProjectChat);
+  const renameProjectChat = useWorkspaceStore((s) => s.renameProjectChat);
+  const moveChatsToProject = useWorkspaceStore((s) => s.moveChatsToProject);
   const openSettings = useWorkspaceStore((s) => s.openSettings);
 
-  const userName = useUserStore((s) => s.userName) || "Mi Ya";
+  const userName = useUserStore((s) => s.userName) || "Account";
+  const licenseStartDate = useUserStore((s) => s.licenseStartDate);
+  const licenseEndDate = useUserStore((s) => s.licenseEndDate);
 
+  const [mounted, setMounted] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({
     "56302d00-5ebb-425b-a602-954d052f7573": true,
   });
+  const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
   const dragActiveRef = useRef(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const licenseStats = mounted
+    ? computeLicensePeriodStats(licenseStartDate, licenseEndDate)
+    : null;
+  const remainingPercent = licenseStats
+    ? Math.max(0, Math.min(100, Math.round(100 - licenseStats.elapsedPercent)))
+    : 100;
+  const daysRemainingLabel = licenseStats
+    ? licenseStats.isExpired
+      ? "Trial ended"
+      : `${licenseStats.daysRemaining} ${
+          licenseStats.daysRemaining === 1 ? "day" : "days"
+        } remaining`
+    : "Trial active";
 
   useEffect(() => {
     if (!projectsHydrated) {
@@ -179,6 +211,25 @@ export default function MainSidebar() {
   const toggleProjectExpand = (id: string) => {
     setActiveProjectId(id);
     setExpandedProjectIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleCommitRename = async (chatId: string) => {
+    const trimmed = renameDraft.trim();
+    setRenamingChatId(null);
+    if (!trimmed) return;
+    await renameProjectChat(chatId, trimmed);
+  };
+
+  const handleDropChatOnProject = async (
+    e: React.DragEvent<HTMLDivElement>,
+    targetProjectId: string
+  ) => {
+    e.preventDefault();
+    setDragOverProjectId(null);
+    const draggedChatId = e.dataTransfer.getData("text/x-georetina-chat-id");
+    if (!draggedChatId) return;
+    await moveChatsToProject([draggedChatId], targetProjectId);
+    setExpandedProjectIds((prev) => ({ ...prev, [targetProjectId]: true }));
   };
 
   return (
@@ -311,11 +362,31 @@ export default function MainSidebar() {
                   <div className="flex flex-col gap-0.5">
                     {projects.map((project) => {
                       const isExpanded = Boolean(expandedProjectIds[project.id]);
+                      const isDropTarget = dragOverProjectId === project.id;
                       return (
                         <div
                           key={project.id}
                           data-sidebar-project-id={project.id}
-                          className="rounded-lg"
+                          onDragOver={(e) => {
+                            if (e.dataTransfer.types.includes("text/x-georetina-chat-id")) {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              if (dragOverProjectId !== project.id) {
+                                setDragOverProjectId(project.id);
+                              }
+                            }
+                          }}
+                          onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                              setDragOverProjectId((prev) =>
+                                prev === project.id ? null : prev
+                              );
+                            }
+                          }}
+                          onDrop={(e) => handleDropChatOnProject(e, project.id)}
+                          className={`rounded-lg transition-colors ${
+                            isDropTarget ? "ring-1 ring-emerald-500/70 bg-emerald-500/10" : ""
+                          }`}
                         >
                           <div className="group relative">
                             <button
@@ -328,9 +399,9 @@ export default function MainSidebar() {
                               }`}
                             >
                               <span className="relative shrink-0">
-                                <FolderIcon
-                                  size={17}
-                                  strokeWidth={1}
+                                <ProjectIcon
+                                  iconId={project.icon}
+                                  size={16}
                                   className="shrink-0 text-foreground/75"
                                 />
                               </span>
@@ -341,36 +412,46 @@ export default function MainSidebar() {
 
                             {/* Hover quick actions */}
                             <div className="absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-0 rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveProjectId(project.id);
-                                  handleNavClick(Pages.NewChat, "/");
-                                }}
-                                className="flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
-                                aria-label={`Create a new chat in ${project.name}`}
-                              >
-                                <NewChatIcon
-                                  size={15}
-                                  strokeWidth={1.1}
-                                  className="shrink-0"
-                                />
-                              </button>
-
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
+                              <Tooltip delayDuration={300}>
+                                <TooltipTrigger asChild>
                                   <button
                                     type="button"
-                                    className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
-                                    aria-label={`Open project actions for ${project.name}`}
+                                    onClick={() => {
+                                      setActiveProjectId(project.id);
+                                      handleNavClick(Pages.NewChat, "/");
+                                    }}
+                                    className="flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
+                                    aria-label={`Create a new chat in ${project.name}`}
                                   >
-                                    <MoreVerticalIcon
+                                    <NewChatIcon
                                       size={15}
                                       strokeWidth={1.1}
                                       className="shrink-0"
                                     />
                                   </button>
-                                </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent side="top">New chat in {project.name}</TooltipContent>
+                              </Tooltip>
+
+                              <DropdownMenu>
+                                <Tooltip delayDuration={300}>
+                                  <TooltipTrigger asChild>
+                                    <DropdownMenuTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
+                                        aria-label={`Open project actions for ${project.name}`}
+                                      >
+                                        <MoreVerticalIcon
+                                          size={15}
+                                          strokeWidth={1.1}
+                                          className="shrink-0"
+                                        />
+                                      </button>
+                                    </DropdownMenuTrigger>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">Project actions</TooltipContent>
+                                </Tooltip>
                                 <DropdownMenuContent
                                   align="start"
                                   side="right"
@@ -396,71 +477,150 @@ export default function MainSidebar() {
                             </div>
                           </div>
 
-                          {/* Expanded nested chats (verbatim from pass4/dom/15-chat-inline-chart-and-actions.html) */}
+                          {/* Expanded nested chats (draggable between projects + rename/move/delete) */}
                           {isExpanded && project.chats.length > 0 && (
                             <div className="mt-1 flex flex-col gap-0.5">
                               {project.chats.map((c) => {
                                 const isChatActive = pathname === `/chat/${c.id}`;
+                                const isRenaming = renamingChatId === c.id;
                                 return (
-                                  <div key={c.id} className="group/chat relative">
-                                    <button
-                                      type="button"
-                                      onClick={() => router.push(`/chat/${c.id}`)}
-                                      aria-label={c.title}
-                                      aria-current={isChatActive ? "page" : undefined}
-                                      className={`relative flex w-full cursor-pointer items-center rounded-sm border border-transparent pl-8 pr-3 text-left text-sm leading-normal transition-colors h-7 ${
-                                        isChatActive
-                                          ? "bg-foreground/10 text-foreground"
-                                          : "text-foreground/75 hover:bg-[hsl(var(--hover))] hover:text-foreground"
-                                      }`}
-                                    >
-                                      <span
-                                        className="block min-w-0 flex-1 overflow-hidden whitespace-nowrap"
-                                        style={{
-                                          maskImage:
-                                            "linear-gradient(to right, black calc(100% - 1.25rem), transparent)",
-                                          WebkitMaskImage:
-                                            "linear-gradient(to right, black calc(100% - 1.25rem), transparent)",
+                                  <div
+                                    key={c.id}
+                                    draggable={!isRenaming}
+                                    onDragStart={(e) => {
+                                      e.dataTransfer.setData("text/x-georetina-chat-id", c.id);
+                                      e.dataTransfer.effectAllowed = "move";
+                                    }}
+                                    onDragEnd={() => setDragOverProjectId(null)}
+                                    className="group/chat relative"
+                                  >
+                                    {isRenaming ? (
+                                      <form
+                                        onSubmit={(e) => {
+                                          e.preventDefault();
+                                          handleCommitRename(c.id);
                                         }}
+                                        className="pl-7 pr-2 py-0.5"
                                       >
-                                        <span className="inline-block w-max">
-                                          {c.title}
-                                        </span>
-                                      </span>
-                                    </button>
-                                    <div className="absolute top-1/2 right-0.5 flex -translate-y-1/2 items-center rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 opacity-0 pointer-events-none group-hover/chat:opacity-100 group-hover/chat:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                          <button
-                                            type="button"
-                                            className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
-                                            aria-label={`Open chat actions for ${c.title}`}
-                                          >
-                                            <MoreVerticalIcon
-                                              size={13}
-                                              strokeWidth={1.1}
-                                              className="shrink-0"
-                                            />
-                                          </button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent
-                                          align="start"
-                                          side="right"
-                                          className="z-[13000] min-w-[140px]"
+                                        <input
+                                          autoFocus
+                                          type="text"
+                                          value={renameDraft}
+                                          onChange={(e) => setRenameDraft(e.target.value)}
+                                          onBlur={() => handleCommitRename(c.id)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Escape") {
+                                              setRenamingChatId(null);
+                                            }
+                                          }}
+                                          aria-label="Rename chat"
+                                          className="h-6 w-full rounded-sm border border-ring bg-background px-2 text-xs text-foreground focus:outline-none"
+                                        />
+                                      </form>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => router.push(`/chat/${c.id}`)}
+                                          aria-label={c.title}
+                                          aria-current={isChatActive ? "page" : undefined}
+                                          className={`relative flex w-full cursor-pointer items-center rounded-sm border border-transparent pl-8 pr-3 text-left text-sm leading-normal transition-colors h-7 ${
+                                            isChatActive
+                                              ? "bg-foreground/10 text-foreground"
+                                              : "text-foreground/75 hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                                          }`}
                                         >
-                                          <DropdownMenuItem
-                                            onClick={() => {
-                                              removeProjectChat(c.id);
-                                              if (isChatActive) router.push("/");
+                                          <span
+                                            className="block min-w-0 flex-1 overflow-hidden whitespace-nowrap"
+                                            style={{
+                                              maskImage:
+                                                "linear-gradient(to right, black calc(100% - 1.25rem), transparent)",
+                                              WebkitMaskImage:
+                                                "linear-gradient(to right, black calc(100% - 1.25rem), transparent)",
                                             }}
-                                            className="gap-2 cursor-pointer text-destructive focus:text-destructive"
                                           >
-                                            <TrashIcon size={14} strokeWidth={1.1} />
-                                            Delete chat
-                                          </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                    </div>
+                                            <span className="inline-block w-max">
+                                              {c.title}
+                                            </span>
+                                          </span>
+                                        </button>
+                                        <div className="absolute top-1/2 right-0.5 flex -translate-y-1/2 items-center rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 opacity-0 pointer-events-none group-hover/chat:opacity-100 group-hover/chat:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
+                                          <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                              <button
+                                                type="button"
+                                                className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
+                                                aria-label={`Open chat actions for ${c.title}`}
+                                              >
+                                                <MoreVerticalIcon
+                                                  size={13}
+                                                  strokeWidth={1.1}
+                                                  className="shrink-0"
+                                                />
+                                              </button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent
+                                              align="start"
+                                              side="right"
+                                              className="z-[13000] min-w-[168px]"
+                                            >
+                                              <DropdownMenuItem
+                                                onClick={() => {
+                                                  setRenamingChatId(c.id);
+                                                  setRenameDraft(c.title);
+                                                }}
+                                                className="gap-2 cursor-pointer"
+                                              >
+                                                <Pencil className="h-3.5 w-3.5" />
+                                                Rename chat
+                                              </DropdownMenuItem>
+                                              {projects.length > 1 && (
+                                                <DropdownMenuSub>
+                                                  <DropdownMenuSubTrigger className="gap-2 cursor-pointer">
+                                                    <FolderInput className="h-3.5 w-3.5" />
+                                                    Move to project
+                                                  </DropdownMenuSubTrigger>
+                                                  <DropdownMenuSubContent className="z-[13001] min-w-[168px]">
+                                                    {projects
+                                                      .filter((target) => target.id !== project.id)
+                                                      .map((target) => (
+                                                        <DropdownMenuItem
+                                                          key={target.id}
+                                                          onClick={() => {
+                                                            moveChatsToProject([c.id], target.id);
+                                                            setExpandedProjectIds((prev) => ({
+                                                              ...prev,
+                                                              [target.id]: true,
+                                                            }));
+                                                          }}
+                                                          className="gap-2 cursor-pointer"
+                                                        >
+                                                          <ProjectIcon
+                                                            iconId={target.icon}
+                                                            size={14}
+                                                            className="shrink-0 text-muted-foreground"
+                                                          />
+                                                          <span className="truncate">{target.name}</span>
+                                                        </DropdownMenuItem>
+                                                      ))}
+                                                  </DropdownMenuSubContent>
+                                                </DropdownMenuSub>
+                                              )}
+                                              <DropdownMenuItem
+                                                onClick={() => {
+                                                  removeProjectChat(c.id);
+                                                  if (isChatActive) router.push("/");
+                                                }}
+                                                className="gap-2 cursor-pointer text-destructive focus:text-destructive"
+                                              >
+                                                <TrashIcon size={14} strokeWidth={1.1} />
+                                                Delete chat
+                                              </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                          </DropdownMenu>
+                                        </div>
+                                      </>
+                                    )}
                                   </div>
                                 );
                               })}
@@ -502,7 +662,9 @@ export default function MainSidebar() {
                   <CreditCardIcon size={18} strokeWidth={1.5} className="relative" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="right">Free trial · 15 days remaining</TooltipContent>
+              <TooltipContent side="right">
+                Free trial · {daysRemainingLabel}
+              </TooltipContent>
             </Tooltip>
           ) : (
             <div className="relative overflow-hidden rounded-md border border-border/60 bg-foreground/5 p-3">
@@ -550,13 +712,13 @@ export default function MainSidebar() {
               />
               <div className="relative">
                 <p className="text-xs font-medium text-foreground">Free trial</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  15 days remaining
+                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                  {daysRemainingLabel}
                 </p>
                 <div className="mt-2 h-1 overflow-hidden rounded-full bg-foreground/10">
                   <div
-                    className="h-full rounded-full bg-foreground/60"
-                    style={{ width: "100%" }}
+                    className="h-full rounded-full bg-foreground/60 transition-[width] duration-300"
+                    style={{ width: `${remainingPercent}%` }}
                   />
                 </div>
                 <button

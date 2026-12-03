@@ -1,15 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
   CheckCircleIcon,
   CircleXIcon,
 } from "@/components/icons/georetina-icons";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+import {
+  type IntegrationStatusItem,
+  useWorkspaceStore,
+} from "@/stores/use-workspace-store";
 
 interface IntegrationProvider {
-  id: string;
+  id: IntegrationStatusItem["provider"];
   name: string;
   description: string;
   logo: string;
@@ -17,21 +21,21 @@ interface IntegrationProvider {
 
 const PROVIDERS: IntegrationProvider[] = [
   {
-    id: "arcgis-online",
+    id: "arcgis_online",
     name: "ArcGIS Online",
     description:
       "Import ArcGIS layers and export GeoRetina AI layers to ArcGIS Online.",
     logo: "/vendors-logos/arcgis-online.svg",
   },
   {
-    id: "google-drive",
+    id: "google_drive",
     name: "Google Drive",
     description:
       "Import selected geospatial files and export layers, drafted reports or analysis files to Drive.",
     logo: "/vendors-logos/google-drive.svg",
   },
   {
-    id: "microsoft-onedrive",
+    id: "onedrive",
     name: "Microsoft OneDrive",
     description:
       "Import geospatial files and export layers, reports or analysis files to OneDrive and SharePoint.",
@@ -41,18 +45,60 @@ const PROVIDERS: IntegrationProvider[] = [
 
 export default function IntegrationsPage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
-  const [connected, setConnected] = useState<Record<string, boolean>>({});
+  const integrations = useWorkspaceStore((s) => s.integrations);
+  const hydrateIntegrationsFromServer = useWorkspaceStore(
+    (s) => s.hydrateIntegrationsFromServer
+  );
+  const setIntegrationState = useWorkspaceStore((s) => s.setIntegrationState);
+  const [busyProvider, setBusyProvider] = useState<string | null>(null);
 
-  const toggleConnect = (provider: IntegrationProvider) => {
-    setConnected((prev) => {
-      const next = !prev[provider.id];
+  useEffect(() => {
+    hydrateIntegrationsFromServer();
+  }, [hydrateIntegrationsFromServer]);
+
+  const toggleConnect = async (provider: IntegrationProvider) => {
+    const current = integrations[provider.id];
+    const isConnected = Boolean(current?.connected);
+
+    // If ArcGIS Online OAuth is configured on server and we are connecting, launch real OAuth flow
+    if (!isConnected && provider.id === "arcgis_online" && current?.oauthReady) {
+      window.location.href = "/api/auth/esri/authorize";
+      return;
+    }
+
+    setBusyProvider(provider.id);
+    try {
+      const res = await fetch("/api/integrations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: provider.id,
+          connected: !isConnected,
+        }),
+      });
+      if (!res.ok) {
+        toast.error(`Failed to update ${provider.name}`);
+        return;
+      }
+      const data = (await res.json()) as {
+        integration?: IntegrationStatusItem;
+      };
+      const nextItem: IntegrationStatusItem = data.integration ?? {
+        provider: provider.id,
+        connected: !isConnected,
+      };
+      setIntegrationState(provider.id, {
+        ...nextItem,
+        oauthReady: current?.oauthReady,
+      });
       toast.success(
-        next
+        nextItem.connected
           ? `Connected to ${provider.name}`
           : `Disconnected from ${provider.name}`
       );
-      return { ...prev, [provider.id]: next };
-    });
+    } finally {
+      setBusyProvider(null);
+    }
   };
 
   return (
@@ -86,7 +132,9 @@ export default function IntegrationsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {PROVIDERS.map((provider) => {
-            const isConnected = Boolean(connected[provider.id]);
+            const state = integrations[provider.id];
+            const isConnected = Boolean(state?.connected);
+            const isBusy = busyProvider === provider.id;
             return (
               <div
                 key={provider.id}
@@ -98,6 +146,7 @@ export default function IntegrationsPage() {
               >
                 <div className="flex flex-col items-center text-center flex-1">
                   <div className="w-16 h-16 flex items-center justify-center mb-4">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       alt={provider.name}
                       loading="lazy"
@@ -127,6 +176,7 @@ export default function IntegrationsPage() {
                         />
                         <span className="text-emerald-600 dark:text-emerald-400">
                           Connected
+                          {state?.accountLabel ? ` · ${state.accountLabel}` : ""}
                         </span>
                       </>
                     ) : (
@@ -146,14 +196,21 @@ export default function IntegrationsPage() {
                   <div className="flex items-center">
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={() => toggleConnect(provider)}
                       className={
                         isConnected
-                          ? "rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-foreground transition-all hover:bg-hover"
-                          : "btn-gradient rounded-full px-4 py-1.5 text-sm font-medium text-background transition-all"
+                          ? "cursor-pointer rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-foreground transition-all hover:bg-hover disabled:opacity-50"
+                          : "btn-gradient cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium text-background transition-all disabled:opacity-50"
                       }
                     >
-                      {isConnected ? "Disconnect" : "Connect"}
+                      {isBusy
+                        ? "Updating..."
+                        : isConnected
+                        ? "Disconnect"
+                        : state?.oauthReady
+                        ? "Connect with OAuth"
+                        : "Connect"}
                     </button>
                   </div>
                 </div>

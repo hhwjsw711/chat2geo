@@ -25,19 +25,20 @@ import useMapLegendStore from "@/features/maps/stores/use-map-legend-store";
 import { checkUserUsageInChat, generateUUID } from "../../utils/general-utils";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
-import ChatInputV2 from "@/components/workspace/chat-input-v2";
+import ChatInputV2, {
+  AttachedFileContext,
+} from "@/components/workspace/chat-input-v2";
+import GuidedTourOverlay from "@/components/workspace/guided-tour-overlay";
 import InsightsViewer from "@/components/workspace/insights-viewer";
 import ChatOverviewCard from "@/components/chat/chat-overview-card";
 import {
+  ArtifactExportDestination,
   ChartExpandModal,
   RichMessageItem,
 } from "@/components/chat/chat-message-blocks";
 import {
   CENTRAL_PARK_CHART,
-  CENTRAL_PARK_LAYER,
   CENTRAL_PARK_REPORT,
-  CENTRAL_PARK_TABLE,
-  FOREST_LOSS_DOC_REPORT,
   InlineChartBlock,
   ResultArtifact,
   RichChatMessage,
@@ -136,8 +137,11 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const upsertProjectChat = useWorkspaceStore(
     (state) => state.upsertProjectChat
   );
-  const useSavedMemory = useWorkspaceStore((state) => state.useSavedMemory);
-  const agentMode = useWorkspaceStore((state) => state.agentMode);
+  const useSavedMemory = useWorkspaceStore((s) => s.useSavedMemory);
+  const agentMode = useWorkspaceStore((s) => s.agentMode);
+  const unitSystem = useWorkspaceStore((s) => s.unitSystem);
+  const startTour = useWorkspaceStore((s) => s.startTour);
+  const integrations = useWorkspaceStore((s) => s.integrations);
 
   // Rich Chat Analysis Store (Phase 1.5 + Phase 2 live hydration)
   const richSession = useChatAnalysisStore((state) => state.sessions[chatId]);
@@ -397,6 +401,178 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     [openLayerInMap, openReportInViewer]
   );
 
+  const handleExportArtifact = useCallback(
+    (artifact: ResultArtifact, target: ArtifactExportDestination) => {
+      const slugify = (s: string) =>
+        s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") ||
+        "artifact";
+
+      if (target !== "Download") {
+        const providerId: "arcgis_online" | "google_drive" | "onedrive" =
+          target === "ArcGIS Online"
+            ? "arcgis_online"
+            : target === "Google Drive"
+            ? "google_drive"
+            : "onedrive";
+        const status = integrations[providerId];
+        if (!status?.connected) {
+          useToastMessageStore
+            .getState()
+            .setToastMessage(
+              `${target} is not connected yet. Connect it in Integrations or choose Download.`,
+              "error"
+            );
+          return;
+        }
+      }
+
+      const escapeHtml = (str: string) =>
+        str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+
+      if (artifact.kind === "report") {
+        const report =
+          richSession?.reports.find((r) => r.id === artifact.reportId) ??
+          richSession?.reports[0];
+        if (!report) {
+          useToastMessageStore
+            .getState()
+            .setToastMessage("Report data is not available yet.", "error");
+          return;
+        }
+        const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(report.title)}</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 24px; color: #18181b; line-height: 1.6; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  .sub { color: #52525b; margin-top: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 24px 0; }
+  .kpi { border: 1px solid #e4e4e7; border-radius: 10px; padding: 12px 16px; }
+  .kpi-val { font-size: 22px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+  th, td { border: 1px solid #e4e4e7; padding: 8px 10px; text-align: left; }
+  th { background: #f4f4f5; }
+</style>
+</head>
+<body>
+  <h1>${escapeHtml(report.title)}</h1>
+  <p class="sub">${escapeHtml(report.subtitle)}</p>
+  <div class="kpis">
+    ${report.kpis
+      .map(
+        (k) =>
+          `<div class="kpi"><div style="font-size:12px;color:#71717a">${escapeHtml(
+            k.label
+          )}</div><div class="kpi-val">${escapeHtml(k.value)}${
+            k.unit ? ` ${escapeHtml(k.unit)}` : ""
+          }</div><div style="font-size:12px;color:#52525b">${escapeHtml(
+            k.description
+          )}</div></div>`
+      )
+      .join("")}
+  </div>
+  ${report.sections
+    .map(
+      (s) =>
+        `<h2>${escapeHtml(s.heading)}</h2>${s.paragraphs
+          .map((p) => `<p>${escapeHtml(p)}</p>`)
+          .join("")}`
+    )
+    .join("")}
+  ${
+    report.table
+      ? `<table><thead><tr>${report.table.headers
+          .map((h) => `<th>${escapeHtml(h)}</th>`)
+          .join("")}</tr></thead><tbody>${report.table.rows
+          .map(
+            (r) =>
+              `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`
+          )
+          .join("")}</tbody></table>`
+      : ""
+  }
+  <h3>Attributions</h3>
+  <ul>${report.attributions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul>
+</body>
+</html>`;
+        const blob = new Blob([html], { type: "text/html;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${slugify(report.title)}.html`;
+        a.click();
+        URL.revokeObjectURL(url);
+        useToastMessageStore
+          .getState()
+          .setToastMessage(
+            target === "Download"
+              ? `Downloaded "${report.title}" as HTML.`
+              : `Exported "${report.title}" (ready for ${target} sync).`
+          );
+        return;
+      }
+
+      const layer =
+        richSession?.layers.find((l) => l.id === artifact.layerId) ??
+        richSession?.layers[0];
+      const fc: GeoJSON.FeatureCollection = layer?.geojson
+        ? layer.geojson
+        : {
+            type: "FeatureCollection",
+            features: richSession?.roiPolygon
+              ? [
+                  {
+                    type: "Feature",
+                    properties: {
+                      name: layer?.name || artifact.title,
+                      kind: layer?.kind || artifact.kind,
+                      tileUrl: layer?.tileUrl ?? null,
+                    },
+                    geometry: richSession.roiPolygon,
+                  },
+                ]
+              : [],
+          };
+      const blob = new Blob([JSON.stringify(fc, null, 2)], {
+        type: "application/geo+json;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slugify(artifact.title)}.geojson`;
+      a.click();
+      URL.revokeObjectURL(url);
+      useToastMessageStore
+        .getState()
+        .setToastMessage(
+          target === "Download"
+            ? `Downloaded "${artifact.title}" as GeoJSON.`
+            : `Exported "${artifact.title}" GeoJSON (ready for ${target} sync).`
+        );
+    },
+    [integrations, richSession]
+  );
+
+  const handleFeedback = useCallback(
+    (msgId: string, fb: "up" | "down") => {
+      const current = richSession?.messages.find((m) => m.id === msgId)?.feedback;
+      const next = current === fb ? null : fb;
+      setMessageFeedback(chatId, msgId, fb);
+      fetch(`/api/v1/chats/${encodeURIComponent(chatId)}/messages/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: msgId, feedback: next }),
+      }).catch(() => {});
+    },
+    [chatId, richSession?.messages, setMessageFeedback]
+  );
+
   const handleStopGeneration = useCallback(() => {
     clearStreamTimers();
     const active = activeStreamMsgRef.current;
@@ -507,7 +683,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
   // Live GeoRetina 2.0 Streaming Agent Turn Runner (backed by POST /api/v2/chat SSE)
   const runInteractiveTurn = useCallback(
-    (promptText: string) => {
+    (promptText: string, attachments?: AttachedFileContext[]) => {
       clearStreamTimers();
 
       const now = new Date();
@@ -635,6 +811,12 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               selectedRoiGeometry: selectedRoiGeometryInChat?.geometry,
               useSavedMemory,
               agentMode,
+              unitSystem,
+              attachments: attachments?.map((a) => ({
+                name: a.name,
+                kind: a.kind,
+                previewText: a.previewText,
+              })),
             }),
           });
 
@@ -769,6 +951,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       selectedRoiGeometryInChat,
       useSavedMemory,
       agentMode,
+      unitSystem,
       ensureSession,
       setSessionTitle,
       setSessionRoi,
@@ -786,7 +969,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
   // Handle sending a message
   const handleSendMessage = useCallback(
-    (overrideText?: string) => {
+    (overrideText?: string, attachments?: AttachedFileContext[]) => {
       const text = (overrideText ?? input).trim();
       if (!text) return;
 
@@ -811,7 +994,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
       setIsAutoScrollEnabled(true);
       setInput("");
-      runInteractiveTurn(text);
+      runInteractiveTurn(text, attachments);
     },
     [
       input,
@@ -823,6 +1006,35 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       setInput,
       runInteractiveTurn,
     ]
+  );
+
+  const handleEditMessage = useCallback(
+    (_messageId: string, newText: string) => {
+      const trimmed = newText.trim();
+      if (!trimmed || isLocalStreaming) return;
+      setIsAutoScrollEnabled(true);
+      runInteractiveTurn(trimmed);
+    },
+    [isLocalStreaming, runInteractiveTurn]
+  );
+
+  const handleRegenerate = useCallback(
+    (assistantMessageId: string) => {
+      if (isLocalStreaming || !richSession) return;
+      const idx = richSession.messages.findIndex((m) => m.id === assistantMessageId);
+      let promptToRerun: string | null = null;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (richSession.messages[i].role === "user") {
+          promptToRerun = richSession.messages[i].text;
+          break;
+        }
+      }
+      if (promptToRerun) {
+        setIsAutoScrollEnabled(true);
+        runInteractiveTurn(promptToRerun);
+      }
+    },
+    [isLocalStreaming, richSession, runInteractiveTurn]
   );
 
   // Open the artifacts sidebar with the raw map
@@ -1264,7 +1476,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const effectiveIsStreaming = isLoading || isLocalStreaming || queryStreamingOverride;
 
   const firstName =
-    (userName || "Mi Ya").trim().split(/\s+/)[0] || "Mi";
+    (userName || "Explorer").trim().split(/\s+/)[0] || "Explorer";
   const isWelcomeState =
     !isChatStarted && messages.length === 0 && !hasRichSessionMessages;
 
@@ -1485,14 +1697,8 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                               <div className="relative">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    useToastMessageStore
-                                      .getState()
-                                      .setToastMessage(
-                                        "Tip: Use @ to mention a region, / for quick actions, or open Insights Viewer on the right."
-                                      );
-                                  }}
-                                  className="cq-420-pill relative inline-flex items-center justify-center h-7 rounded-full border border-foreground/10 bg-transparent py-1.5 text-sm font-medium text-foreground/70 transition-all duration-300 hover:bg-foreground/5 hover:border-primary/20 hover:text-foreground"
+                                  onClick={() => startTour()}
+                                  className="cq-420-pill relative inline-flex items-center justify-center h-7 rounded-full border border-foreground/10 bg-transparent py-1.5 text-sm font-medium text-foreground/70 transition-all duration-300 hover:bg-foreground/5 hover:border-primary/20 hover:text-foreground cursor-pointer"
                                 >
                                   <RouteTourIcon
                                     size={12}
@@ -1512,7 +1718,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                                       "noopener,noreferrer"
                                     )
                                   }
-                                  className="cq-420-pill relative inline-flex items-center justify-center h-7 rounded-full border border-foreground/10 bg-transparent py-1.5 text-sm font-medium text-foreground/70 transition-all duration-300 hover:bg-foreground/5 hover:border-primary/20 hover:text-foreground"
+                                  className="cq-420-pill relative inline-flex items-center justify-center h-7 rounded-full border border-foreground/10 bg-transparent py-1.5 text-sm font-medium text-foreground/70 transition-all duration-300 hover:bg-foreground/5 hover:border-primary/20 hover:text-foreground cursor-pointer"
                                 >
                                   <BookOpenIcon
                                     size={12}
@@ -1532,9 +1738,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                           <ChatInputV2
                             value={input}
                             onChange={setInput}
-                            onSubmit={(val) => handleSendMessage(val)}
+                            onSubmit={(val, atts) => handleSendMessage(val, atts)}
                             onStop={handleStopGeneration}
                             isLoading={effectiveIsStreaming}
+                            sessionLayers={richSession?.layers ?? []}
                             onOpenLayerMap={() => openLayerInMap(undefined, true)}
                           />
                         </div>
@@ -1582,9 +1789,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                             message={msg}
                             onExpandChart={(chart) => setExpandedChart(chart)}
                             onOpenArtifact={handleOpenArtifact}
-                            onFeedback={(msgId, fb) =>
-                              setMessageFeedback(chatId, msgId, fb)
-                            }
+                            onExportArtifact={handleExportArtifact}
+                            onFeedback={handleFeedback}
+                            onEditMessage={handleEditMessage}
+                            onRegenerate={handleRegenerate}
                           />
                         ))
                       : allItems.map((item) => {
@@ -1654,10 +1862,11 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                     <ChatInputV2
                       value={input}
                       onChange={setInput}
-                      onSubmit={(val) => handleSendMessage(val)}
+                      onSubmit={(val, atts) => handleSendMessage(val, atts)}
                       onStop={handleStopGeneration}
                       isLoading={effectiveIsStreaming}
                       compactFooter
+                      sessionLayers={richSession?.layers ?? []}
                       onOpenLayerMap={() => openLayerInMap(undefined, true)}
                     />
                   </div>
@@ -1735,6 +1944,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         chart={expandedChart}
         onClose={() => setExpandedChart(null)}
       />
+
+      {/* Interactive 4-Step Spotlight Guided Tour */}
+      <GuidedTourOverlay />
     </div>
   );
 };

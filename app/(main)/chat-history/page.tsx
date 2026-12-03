@@ -1,14 +1,24 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import toast from "react-hot-toast";
 import {
   ChevronDownIcon,
-  FolderIcon,
   MoveFolderIcon,
   SearchIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
+import { ProjectIcon } from "@/components/projects/project-icon";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,13 +28,22 @@ import {
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { resetChatStores } from "@/utils/reset-chat-stores";
+import { formatRelativeTime } from "@/lib/utils/date-format";
 
 function ChatHistoryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const projects = useWorkspaceStore((s) => s.projects);
+  const projectsHydrated = useWorkspaceStore((s) => s.projectsHydrated);
+  const hydrateProjectsFromServer = useWorkspaceStore(
+    (s) => s.hydrateProjectsFromServer
+  );
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
+  const moveChatsToProject = useWorkspaceStore((s) => s.moveChatsToProject);
+  const deleteProjectChatsBulk = useWorkspaceStore(
+    (s) => s.deleteProjectChatsBulk
+  );
 
   const queryProjectId = searchParams.get("project");
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -32,6 +51,29 @@ function ChatHistoryContent() {
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedChatIds, setSelectedChatIds] = useState<string[]>([]);
+  const [mounted, setMounted] = useState(false);
+
+  // Real Move & Delete dialogs
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  const [moveTargetProjectId, setMoveTargetProjectId] = useState<string>("");
+  const [moving, setMoving] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    if (!projectsHydrated) {
+      hydrateProjectsFromServer();
+    }
+  }, [projectsHydrated, hydrateProjectsFromServer]);
+
+  useEffect(() => {
+    if (queryProjectId && projects.some((p) => p.id === queryProjectId)) {
+      setSelectedProjectId(queryProjectId);
+    } else if (!projects.some((p) => p.id === selectedProjectId) && projects[0]) {
+      setSelectedProjectId(projects[0].id);
+    }
+  }, [queryProjectId, projects, selectedProjectId]);
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) ?? projects[0],
@@ -45,10 +87,72 @@ function ChatHistoryContent() {
     return chats.filter((c) => c.title.toLowerCase().includes(q));
   }, [selectedProject, searchQuery]);
 
+  const allVisibleSelected =
+    filteredChats.length > 0 &&
+    filteredChats.every((c) => selectedChatIds.includes(c.id));
+  const someVisibleSelected =
+    !allVisibleSelected &&
+    filteredChats.some((c) => selectedChatIds.includes(c.id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedChatIds([]);
+    } else {
+      setSelectedChatIds(filteredChats.map((c) => c.id));
+    }
+  };
+
   const toggleSelectChat = (id: string) => {
     setSelectedChatIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
+  };
+
+  const handleOpenMoveDialog = () => {
+    const otherProject = projects.find((p) => p.id !== selectedProject?.id);
+    setMoveTargetProjectId(otherProject?.id ?? selectedProject?.id ?? "");
+    setMoveDialogOpen(true);
+  };
+
+  const handleConfirmMove = async () => {
+    if (!moveTargetProjectId || selectedChatIds.length === 0 || moving) return;
+    setMoving(true);
+    try {
+      const ok = await moveChatsToProject(selectedChatIds, moveTargetProjectId);
+      const targetName =
+        projects.find((p) => p.id === moveTargetProjectId)?.name ?? "project";
+      if (ok) {
+        toast.success(
+          `Moved ${selectedChatIds.length} ${
+            selectedChatIds.length === 1 ? "chat" : "chats"
+          } to ${targetName}`
+        );
+        setSelectedChatIds([]);
+        setMoveDialogOpen(false);
+      } else {
+        toast.error("Failed to move chats.");
+      }
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (selectedChatIds.length === 0 || deleting) return;
+    setDeleting(true);
+    try {
+      const count = selectedChatIds.length;
+      const ok = await deleteProjectChatsBulk(selectedChatIds);
+      if (ok) {
+        toast.success(`Deleted ${count} ${count === 1 ? "chat" : "chats"}`);
+        setSelectedChatIds([]);
+        setDeleteDialogOpen(false);
+      } else {
+        toast.error("Failed to delete chats.");
+      }
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleStartNewChat = () => {
@@ -101,7 +205,8 @@ function ChatHistoryContent() {
                 aria-label="Filter by project"
                 className="cursor-pointer disabled:cursor-not-allowed group flex h-10 min-w-0 items-center gap-2.5 rounded-lg border border-input bg-secondary pl-2 pr-2.5 text-sm text-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.05)] transition-all hover:bg-hover focus:outline-none focus-visible:outline-none data-[state=open]:bg-hover disabled:opacity-50"
               >
-                <FolderIcon
+                <ProjectIcon
+                  iconId={selectedProject?.icon}
                   size={16}
                   strokeWidth={1.5}
                   className="shrink-0 text-muted-foreground"
@@ -125,10 +230,18 @@ function ChatHistoryContent() {
               {projects.map((project) => (
                 <DropdownMenuItem
                   key={project.id}
-                  onClick={() => setSelectedProjectId(project.id)}
+                  onClick={() => {
+                    setSelectedProjectId(project.id);
+                    setSelectedChatIds([]);
+                  }}
                   className="cursor-pointer gap-2"
                 >
-                  <FolderIcon size={15} strokeWidth={1.4} className="text-muted-foreground" />
+                  <ProjectIcon
+                    iconId={project.icon}
+                    size={15}
+                    strokeWidth={1.4}
+                    className="text-muted-foreground"
+                  />
                   <span className="truncate">{project.name}</span>
                 </DropdownMenuItem>
               ))}
@@ -137,7 +250,7 @@ function ChatHistoryContent() {
         </div>
 
         {/* Chat list / Empty State */}
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-auto pb-20">
           {filteredChats.length === 0 ? (
             <div className="rounded-lg border border-[hsl(var(--sidebar-border))] p-10 text-center">
               <h3 className="text-xl font-semibold text-foreground">
@@ -161,12 +274,24 @@ function ChatHistoryContent() {
               <table className="w-full text-sm">
                 <thead className="bg-muted border-b border-border">
                   <tr>
-                    <th className="h-11 w-10 px-4 text-left" />
+                    <th className="h-11 w-10 px-4 text-left align-middle">
+                      <Checkbox
+                        aria-label="Select all chats"
+                        checked={
+                          allVisibleSelected
+                            ? true
+                            : someVisibleSelected
+                            ? "indeterminate"
+                            : false
+                        }
+                        onCheckedChange={toggleSelectAll}
+                      />
+                    </th>
                     <th className="h-11 px-4 text-left font-semibold text-foreground">
                       Title
                     </th>
                     <th className="h-11 px-4 text-right font-semibold text-foreground">
-                      Updated
+                      Created At
                     </th>
                   </tr>
                 </thead>
@@ -176,27 +301,31 @@ function ChatHistoryContent() {
                     return (
                       <tr
                         key={chat.id}
-                        className="transition-colors hover:bg-[hsl(var(--hover))]"
+                        onClick={() => router.push(`/chat/${chat.id}`)}
+                        className={`cursor-pointer transition-colors hover:bg-[hsl(var(--hover))] ${
+                          checked ? "bg-foreground/[0.04]" : ""
+                        }`}
                       >
-                        <td className="px-4 py-3">
-                          <input
-                            type="checkbox"
+                        <td
+                          className="px-4 py-3 align-middle"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Checkbox
+                            aria-label={`Select ${chat.title}`}
                             checked={checked}
-                            onChange={() => toggleSelectChat(chat.id)}
-                            className="h-4 w-4 rounded border-border"
+                            onCheckedChange={() => toggleSelectChat(chat.id)}
                           />
                         </td>
                         <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => router.push(`/chat/${chat.id}`)}
-                            className="font-medium text-foreground hover:underline text-left"
-                          >
+                          <span className="font-medium text-foreground">
                             {chat.title}
-                          </button>
+                          </span>
                         </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted-foreground">
-                          {chat.updatedAt}
+                        <td className="px-4 py-3 text-right text-xs text-muted-foreground tabular-nums">
+                          {formatRelativeTime(
+                            chat.createdAt || chat.updatedAt,
+                            mounted
+                          )}
                         </td>
                       </tr>
                     );
@@ -231,8 +360,13 @@ function ChatHistoryContent() {
           </button>
           <button
             type="button"
-            disabled={selectedChatIds.length !== 1}
-            title="Select one chat to move"
+            disabled={projects.length < 2}
+            onClick={handleOpenMoveDialog}
+            title={
+              projects.length < 2
+                ? "Create another project first to move chats"
+                : "Move selected chats to another project"
+            }
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-9 px-3 rounded-full"
           >
             <MoveFolderIcon size={14} strokeWidth={1.5} className="mr-1" />
@@ -240,7 +374,7 @@ function ChatHistoryContent() {
           </button>
           <button
             type="button"
-            onClick={() => setSelectedChatIds([])}
+            onClick={() => setDeleteDialogOpen(true)}
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors h-9 px-3 rounded-full bg-destructive hover:bg-destructive/90 text-destructive-foreground"
           >
             <TrashIcon size={14} strokeWidth={1.5} className="mr-1" />
@@ -248,6 +382,108 @@ function ChatHistoryContent() {
           </button>
         </div>
       </div>
+
+      {/* Move Chats Dialog */}
+      <Dialog open={moveDialogOpen} onOpenChange={setMoveDialogOpen}>
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle>Move chats to project</DialogTitle>
+            <DialogDescription>
+              Choose a destination project for the {selectedChatIds.length}{" "}
+              selected {selectedChatIds.length === 1 ? "chat" : "chats"}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 py-2 max-h-60 overflow-y-auto">
+            {projects.map((p) => {
+              const isCurrent = p.id === selectedProject?.id;
+              const isChosen = p.id === moveTargetProjectId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={isCurrent}
+                  onClick={() => setMoveTargetProjectId(p.id)}
+                  className={`flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
+                    isCurrent
+                      ? "cursor-not-allowed border-border/50 opacity-50"
+                      : isChosen
+                      ? "border-primary bg-primary/10 text-foreground"
+                      : "cursor-pointer border-border hover:bg-muted"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <ProjectIcon
+                      iconId={p.icon}
+                      size={16}
+                      className="shrink-0 text-muted-foreground"
+                    />
+                    <span className="truncate font-medium">{p.name}</span>
+                  </span>
+                  {isCurrent && (
+                    <span className="text-[11px] text-muted-foreground">
+                      Current
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              onClick={() => setMoveDialogOpen(false)}
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={
+                moving ||
+                !moveTargetProjectId ||
+                moveTargetProjectId === selectedProject?.id
+              }
+              onClick={handleConfirmMove}
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+            >
+              {moving ? "Moving..." : "Move"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle>
+              Delete {selectedChatIds.length}{" "}
+              {selectedChatIds.length === 1 ? "chat" : "chats"}?
+            </DialogTitle>
+            <DialogDescription>
+              This permanently deletes the selected chat sessions and their
+              analysis history. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteDialogOpen(false)}
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleConfirmDelete}
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-40"
+            >
+              {deleting ? "Deleting..." : "Delete permanently"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

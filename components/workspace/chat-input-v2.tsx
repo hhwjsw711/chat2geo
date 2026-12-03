@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Popover,
   PopoverContent,
@@ -13,6 +13,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   AgentModeCube,
   AssetLibraryIcon,
   AssetsServerIcon,
@@ -22,26 +29,125 @@ import {
   ChevronUpIcon,
   CloseIcon,
   DocumentLinesIcon,
-  FolderIcon,
   IntegrationsIcon,
   PlusIcon,
   SelectRoiIcon,
+  TrashIcon,
   UploadCloudIcon,
 } from "@/components/icons/georetina-icons";
+import { ProjectIcon } from "@/components/projects/project-icon";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+import { AnalysisMapLayer } from "@/stores/use-chat-analysis-store";
 import useROIStore from "@/features/maps/stores/use-roi-store";
+import useToastMessageStore from "@/stores/use-toast-message-store";
+import { formatBytes } from "@/lib/utils/date-format";
 import { useRouter } from "next/navigation";
+import { FileText, Layers, MapPin, Search } from "lucide-react";
+
+export interface AttachedFileContext {
+  id: string;
+  name: string;
+  kind: "geojson" | "csv" | "text" | "document";
+  sizeBytes?: number;
+  previewText?: string;
+  geojson?: GeoJSON.FeatureCollection | GeoJSON.Feature | GeoJSON.Geometry;
+}
 
 interface ChatInputV2Props {
   value: string;
   onChange: (value: string) => void;
-  onSubmit: (value: string) => void;
+  onSubmit: (value: string, attachments?: AttachedFileContext[]) => void;
   onStop?: () => void;
   isLoading?: boolean;
   compactFooter?: boolean;
   onSelectRoiOnMap?: () => void;
   onOpenLayerMap?: () => void;
+  sessionLayers?: AnalysisMapLayer[];
+}
+
+interface SlashActionItem {
+  command: string;
+  label: string;
+  description: string;
+}
+
+const SLASH_ACTIONS: SlashActionItem[] = [
+  {
+    command: "/compose_insights",
+    label: "compose_insights",
+    description: "Compile session results into an executive GeoRetina report",
+  },
+  {
+    command: "/land_cover",
+    label: "land_cover",
+    description: "Run 10m Sentinel-2 / Dynamic World land cover classification",
+  },
+  {
+    command: "/urban_heat_island",
+    label: "urban_heat_island",
+    description: "Map Landsat thermal anomalies and impervious surface heat",
+  },
+  {
+    command: "/forest_loss",
+    label: "forest_loss",
+    description: "Measure tree canopy loss with Hansen Global Forest Change",
+  },
+  {
+    command: "/flood_risk",
+    label: "flood_risk",
+    description: "Screen flood susceptibility and OSM infrastructure exposure",
+  },
+  {
+    command: "/weather_forecast",
+    label: "weather_forecast",
+    description: "Fetch 7–14 day live meteorological forecast via Open-Meteo",
+  },
+];
+
+interface AtMentionCandidate {
+  id: string;
+  name: string;
+  badge: string;
+  category: "roi" | "layer" | "file";
+  roiName?: string;
+}
+
+interface SavedLibraryRoi {
+  id: string;
+  name: string;
+  geometry: any;
+  source?: string;
+}
+
+interface SavedLibraryDoc {
+  id: string;
+  name: string;
+  groupName?: string;
+  contentPreview?: string;
+  sizeBytes?: number;
+}
+
+function extractGeometryFromGeoJson(parsed: any): GeoJSON.Geometry | null {
+  if (!parsed || typeof parsed !== "object") return null;
+  if (parsed.type === "FeatureCollection" && Array.isArray(parsed.features)) {
+    for (const f of parsed.features) {
+      if (f?.geometry?.type && f.geometry.coordinates) {
+        return f.geometry as GeoJSON.Geometry;
+      }
+    }
+    return null;
+  }
+  if (parsed.type === "Feature" && parsed.geometry?.type) {
+    return parsed.geometry as GeoJSON.Geometry;
+  }
+  if (
+    typeof parsed.type === "string" &&
+    Array.isArray(parsed.coordinates)
+  ) {
+    return parsed as GeoJSON.Geometry;
+  }
+  return null;
 }
 
 export default function ChatInputV2({
@@ -53,6 +159,7 @@ export default function ChatInputV2({
   compactFooter = false,
   onSelectRoiOnMap,
   onOpenLayerMap,
+  sessionLayers = [],
 }: ChatInputV2Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -60,7 +167,20 @@ export default function ChatInputV2({
 
   const [addOpen, setAddOpen] = useState(false);
   const [assetsOpen, setAssetsOpen] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<AttachedFileContext[]>([]);
+
+  // Popup keyboard highlight indexes + Escape dismiss
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [atIndex, setAtIndex] = useState(0);
+  const [popupDismissedFor, setPopupDismissedFor] = useState<string | null>(null);
+
+  // Asset Library modal state
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<"rois" | "layers" | "docs">("rois");
+  const [librarySearch, setLibrarySearch] = useState("");
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryRois, setLibraryRois] = useState<SavedLibraryRoi[]>([]);
+  const [libraryDocs, setLibraryDocs] = useState<SavedLibraryDoc[]>([]);
 
   const projects = useWorkspaceStore((s) => s.projects);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
@@ -69,27 +189,139 @@ export default function ChatInputV2({
   const setAgentMode = useWorkspaceStore((s) => s.setAgentMode);
   const unitSystem = useWorkspaceStore((s) => s.unitSystem);
   const setUnitSystem = useWorkspaceStore((s) => s.setUnitSystem);
+  const integrations = useWorkspaceStore((s) => s.integrations);
+  const integrationsHydrated = useWorkspaceStore((s) => s.integrationsHydrated);
+  const hydrateIntegrationsFromServer = useWorkspaceStore(
+    (s) => s.hydrateIntegrationsFromServer
+  );
 
   const isArtifactsSidebarOpen = useButtonsStore((s) => s.isArtifactsSidebarOpen);
   const toggleArtifactsSidebar = useButtonsStore((s) => s.toggleArtifactsSidebar);
   const roiGeometries = useROIStore((s) => s.roiGeometries);
+  const addRoiGeometry = useROIStore((s) => s.addRoiGeometry);
+  const removeRoiGeometry = useROIStore((s) => s.removeRoiGeometry);
+  const setSelectedGeometryByName = useROIStore((s) => s.setSelectedGeometryByName);
   const setIsROIDrawingActive = useROIStore((s) => s.setIsROIDrawingActive);
+
+  useEffect(() => {
+    if (!integrationsHydrated) {
+      hydrateIntegrationsFromServer();
+    }
+  }, [integrationsHydrated, hydrateIntegrationsFromServer]);
+
+  useEffect(() => {
+    if (!libraryOpen) return;
+    setLibraryLoading(true);
+    Promise.all([
+      fetch("/api/v1/roi-geometries")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/knowledge-base/documents")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+      .then(([roiRes, docRes]) => {
+        if (Array.isArray(roiRes?.geometries)) {
+          setLibraryRois(roiRes.geometries);
+        }
+        if (Array.isArray(docRes?.documents)) {
+          setLibraryDocs(docRes.documents);
+        }
+      })
+      .finally(() => setLibraryLoading(false));
+  }, [libraryOpen]);
 
   const activeProject =
     projects.find((p) => p.id === activeProjectId) ?? projects[0];
 
-  const totalAssetsCount = (roiGeometries?.length ?? 0) + uploadedFiles.length;
-  const showSlashPopup = value.trim() === "/" || value.endsWith(" /");
-  const atMatch = value.match(/(?:^|\s)@([^\s]*)$/);
-  const showAtPopup = Boolean(atMatch) && !showSlashPopup;
-  const atQuery = (atMatch?.[1] ?? "").toLowerCase();
-  const filteredRois = (roiGeometries ?? []).filter((g: any) =>
-    (g.name || "").toLowerCase().includes(atQuery)
-  );
+  const totalAssetsCount =
+    (roiGeometries?.length ?? 0) + attachments.length + sessionLayers.length;
 
-  const handleInsertRoiMention = (roiName: string) => {
-    const replaced = value.replace(/@[^\s]*$/, `@${roiName} `);
+  // Slash popup matching: / or /partial at start or after space
+  const slashMatch = value.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+  const slashQuery = (slashMatch?.[1] ?? "").toLowerCase();
+  const filteredSlashActions = useMemo(
+    () =>
+      SLASH_ACTIONS.filter(
+        (a) =>
+          a.label.toLowerCase().includes(slashQuery) ||
+          a.description.toLowerCase().includes(slashQuery)
+      ),
+    [slashQuery]
+  );
+  const showSlashPopup =
+    Boolean(slashMatch) &&
+    filteredSlashActions.length > 0 &&
+    popupDismissedFor !== value;
+
+  // @ Mention popup matching across ROIs + Session Layers + Attached Files
+  const atMatch = value.match(/(?:^|\s)@([^\s]*)$/);
+  const atQuery = (atMatch?.[1] ?? "").toLowerCase();
+  const atCandidates = useMemo<AtMentionCandidate[]>(() => {
+    const list: AtMentionCandidate[] = [];
+    for (const roi of roiGeometries ?? []) {
+      const name = roi.name || "Region of Interest";
+      if (name.toLowerCase().includes(atQuery)) {
+        list.push({
+          id: `roi-${roi.id}`,
+          name,
+          badge: "ROI · Polygon",
+          category: "roi",
+          roiName: name,
+        });
+      }
+    }
+    for (const layer of sessionLayers) {
+      if (layer.name.toLowerCase().includes(atQuery)) {
+        list.push({
+          id: `layer-${layer.id}`,
+          name: layer.name,
+          badge: layer.kind === "vector" ? "Vector Layer" : "Raster Layer",
+          category: "layer",
+        });
+      }
+    }
+    for (const file of attachments) {
+      if (file.name.toLowerCase().includes(atQuery)) {
+        list.push({
+          id: `file-${file.id}`,
+          name: file.name,
+          badge: file.kind.toUpperCase(),
+          category: "file",
+        });
+      }
+    }
+    return list;
+  }, [roiGeometries, sessionLayers, attachments, atQuery]);
+
+  const showAtPopup =
+    Boolean(atMatch) && !showSlashPopup && popupDismissedFor !== value;
+
+  useEffect(() => {
+    setSlashIndex(0);
+  }, [slashQuery, showSlashPopup]);
+
+  useEffect(() => {
+    setAtIndex(0);
+  }, [atQuery, showAtPopup]);
+
+  const handleSelectSlashAction = (action: SlashActionItem) => {
+    const replaced = value.replace(/\/[a-zA-Z0-9_-]*$/, `${action.command} `);
     onChange(replaced);
+    setPopupDismissedFor(null);
+    textareaRef.current?.focus();
+  };
+
+  const handleSelectAtCandidate = (candidate: AtMentionCandidate) => {
+    if (candidate.category === "roi" && candidate.roiName) {
+      setSelectedGeometryByName(candidate.roiName);
+    }
+    const token = candidate.name.includes(" ")
+      ? `[${candidate.name}]`
+      : candidate.name;
+    const replaced = value.replace(/@[^\s]*$/, `@${token} `);
+    onChange(replaced);
+    setPopupDismissedFor(null);
     textareaRef.current?.focus();
   };
 
@@ -102,40 +334,203 @@ export default function ChatInputV2({
     onSelectRoiOnMap?.();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (showSlashPopup && e.key === "Enter") {
-      e.preventDefault();
-      onChange(value.replace(/\/$/, "/compose_insights "));
-      return;
-    }
-    if (showAtPopup && e.key === "Enter" && filteredRois.length > 0) {
-      e.preventDefault();
-      handleInsertRoiMention(filteredRois[0].name || "Region of Interest");
-      return;
-    }
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (value.trim() && !isLoading) {
-        onSubmit(value.trim());
-      }
+  const triggerSubmit = () => {
+    const trimmed = value.trim();
+    if (!trimmed || isLoading) return;
+    const currentAttachments = attachments.length > 0 ? [...attachments] : undefined;
+    onSubmit(trimmed, currentAttachments);
+    if (attachments.length > 0) {
+      setAttachments([]);
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showSlashPopup) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSlashIndex((i) => (i + 1) % filteredSlashActions.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSlashIndex(
+          (i) => (i - 1 + filteredSlashActions.length) % filteredSlashActions.length
+        );
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const item = filteredSlashActions[slashIndex] ?? filteredSlashActions[0];
+        if (item) handleSelectSlashAction(item);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setPopupDismissedFor(value);
+        return;
+      }
+    }
+
+    if (showAtPopup) {
+      if (e.key === "ArrowDown" && atCandidates.length > 0) {
+        e.preventDefault();
+        setAtIndex((i) => (i + 1) % atCandidates.length);
+        return;
+      }
+      if (e.key === "ArrowUp" && atCandidates.length > 0) {
+        e.preventDefault();
+        setAtIndex((i) => (i - 1 + atCandidates.length) % atCandidates.length);
+        return;
+      }
+      if ((e.key === "Enter" || e.key === "Tab") && atCandidates.length > 0) {
+        e.preventDefault();
+        const item = atCandidates[atIndex] ?? atCandidates[0];
+        if (item) handleSelectAtCandidate(item);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setPopupDismissedFor(value);
+        return;
+      }
+    }
+
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      triggerSubmit();
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    const names = Array.from(files).map((f) => f.name);
-    setUploadedFiles((prev) => [...prev, ...names]);
+
+    const newlyAttached: AttachedFileContext[] = [];
+    for (const file of Array.from(files)) {
+      const lower = file.name.toLowerCase();
+      const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+      if (lower.endsWith(".geojson") || lower.endsWith(".json")) {
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const geom = extractGeometryFromGeoJson(parsed);
+          if (geom) {
+            const roiName = file.name.replace(/\.(geo)?json$/i, "");
+            addRoiGeometry({
+              id: `roi-upload-${id}`,
+              name: roiName,
+              geometry: geom,
+              source: "attached",
+            });
+            setSelectedGeometryByName(roiName);
+            newlyAttached.push({
+              id,
+              name: file.name,
+              kind: "geojson",
+              sizeBytes: file.size,
+              previewText: `GeoJSON geometry (${geom.type}) loaded as active ROI "${roiName}"`,
+              geojson: parsed,
+            });
+            useToastMessageStore
+              .getState()
+              .setToastMessage(`Loaded "${file.name}" as Region of Interest.`);
+          } else {
+            newlyAttached.push({
+              id,
+              name: file.name,
+              kind: "text",
+              sizeBytes: file.size,
+              previewText: text.slice(0, 4000),
+            });
+          }
+        } catch {
+          useToastMessageStore
+            .getState()
+            .setToastMessage(`Could not parse JSON/GeoJSON in "${file.name}".`, "error");
+        }
+      } else if (
+        lower.endsWith(".csv") ||
+        lower.endsWith(".txt") ||
+        lower.endsWith(".md")
+      ) {
+        const text = await file.text();
+        newlyAttached.push({
+          id,
+          name: file.name,
+          kind: lower.endsWith(".csv") ? "csv" : "text",
+          sizeBytes: file.size,
+          previewText: text.slice(0, 4000),
+        });
+      } else {
+        newlyAttached.push({
+          id,
+          name: file.name,
+          kind: "document",
+          sizeBytes: file.size,
+          previewText: `Attached geospatial file: ${file.name} (${formatBytes(file.size)})`,
+        });
+      }
+    }
+
+    if (newlyAttached.length > 0) {
+      setAttachments((prev) => [...prev, ...newlyAttached]);
+    }
+    e.target.value = "";
     setAddOpen(false);
   };
 
+  const handleAttachFromLibraryRoi = (roi: SavedLibraryRoi) => {
+    const validSource: ROIGeometry["source"] =
+      roi.source === "drawn" ||
+      roi.source === "arcgis" ||
+      roi.source === "attached" ||
+      roi.source === "generated"
+        ? roi.source
+        : "attached";
+    addRoiGeometry({
+      id: roi.id,
+      name: roi.name,
+      geometry: roi.geometry,
+      source: validSource,
+    });
+    setSelectedGeometryByName(roi.name);
+    setLibraryOpen(false);
+    useToastMessageStore
+      .getState()
+      .setToastMessage(`Attached ROI "${roi.name}" to current chat.`);
+  };
+
+  const handleAttachFromLibraryDoc = (doc: SavedLibraryDoc) => {
+    setAttachments((prev) => {
+      if (prev.some((a) => a.id === `kb-${doc.id}`)) return prev;
+      return [
+        ...prev,
+        {
+          id: `kb-${doc.id}`,
+          name: doc.name,
+          kind: "document",
+          sizeBytes: doc.sizeBytes,
+          previewText:
+            doc.contentPreview ||
+            `Knowledge Base document: ${doc.name}${doc.groupName ? ` (${doc.groupName})` : ""}`,
+        },
+      ];
+    });
+    setLibraryOpen(false);
+    useToastMessageStore
+      .getState()
+      .setToastMessage(`Attached "${doc.name}" to current chat.`);
+  };
+
   const canSend = value.trim().length > 0 && !isLoading;
+  const searchNorm = librarySearch.trim().toLowerCase();
 
   return (
     <div className="flex max-h-full min-h-0 w-full flex-col">
       <div className="mx-auto w-[calc(100%-2.5rem)] max-w-[25rem] md:max-w-[29.5rem] lg:max-w-[34.5rem] xl:max-w-[40rem] shrink-0" />
 
-      {/* @ Mention ROI Picker Popup */}
+      {/* @ Mention Picker Popup (ROIs + Layers + Files, full keyboard navigation) */}
       {showAtPopup && (
         <div
           data-testid="chat-at-mention-popup"
@@ -143,38 +538,46 @@ export default function ChatInputV2({
         >
           <div className="overflow-hidden rounded-xl border border-[hsl(var(--sidebar-border))] bg-popover text-popover-foreground shadow-lg">
             <div className="px-3.5 py-2 border-b border-[hsl(var(--sidebar-border))] text-xs font-medium text-muted-foreground">
-              Regions of Interest
+              Regions, Layers &amp; Files
             </div>
             <div className="max-h-56 overflow-y-auto p-1">
-              {filteredRois.length > 0 ? (
-                filteredRois.map((roi: any, idx: number) => (
-                  <button
-                    key={roi.id ?? idx}
-                    type="button"
-                    onClick={() =>
-                      handleInsertRoiMention(
-                        roi.name || `Region of Interest ${idx + 1}`
-                      )
-                    }
-                    className="w-full px-3 py-2 cursor-pointer rounded-md transition-colors hover:bg-[hsl(var(--hover))] text-foreground text-sm flex items-center justify-between gap-2 text-left"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <SelectRoiIcon
-                        size={15}
-                        className="shrink-0 text-muted-foreground"
-                      />
-                      <span className="truncate font-medium">
-                        {roi.name || `Region of Interest ${idx + 1}`}
+              {atCandidates.length > 0 ? (
+                atCandidates.map((item, idx) => {
+                  const isActive = idx === atIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onMouseEnter={() => setAtIndex(idx)}
+                      onClick={() => handleSelectAtCandidate(item)}
+                      className={`w-full px-3 py-2 cursor-pointer rounded-md transition-colors text-foreground text-sm flex items-center justify-between gap-2 text-left ${
+                        isActive
+                          ? "bg-accent-foreground/10"
+                          : "hover:bg-[hsl(var(--hover))]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {item.category === "roi" ? (
+                          <SelectRoiIcon
+                            size={15}
+                            className="shrink-0 text-muted-foreground"
+                          />
+                        ) : item.category === "layer" ? (
+                          <Layers className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="truncate font-medium">{item.name}</span>
+                      </div>
+                      <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 rounded bg-muted shrink-0">
+                        {item.badge}
                       </span>
-                    </div>
-                    <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 rounded bg-muted shrink-0">
-                      Vector · Polygon
-                    </span>
-                  </button>
-                ))
+                    </button>
+                  );
+                })
               ) : (
                 <div className="px-3 py-2.5 text-xs text-muted-foreground">
-                  No matching regions yet.
+                  No matching regions, layers, or files yet.
                 </div>
               )}
               <button
@@ -188,35 +591,54 @@ export default function ChatInputV2({
             </div>
             <div className="px-4 py-1.5 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
               <p className="text-xs text-muted-foreground">
-                Use ↑↓ to navigate, Enter to select
+                Use ↑↓ to navigate, Enter to select, Esc to dismiss
               </p>
             </div>
           </div>
         </div>
       )}
 
-      {/* Slash quick-action popup (verbatim from pass2/dom/chat-slash-command-popup.html) */}
+      {/* Slash Quick-Action Popup ("Actions" header + full keyboard navigation) */}
       {showSlashPopup && (
         <div className="relative mx-auto mb-2 w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem] z-[1100]">
           <div className="overflow-hidden rounded-xl border border-[hsl(var(--sidebar-border))] bg-popover text-popover-foreground shadow-lg">
-            <div className="max-h-60 overflow-y-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(value.replace(/\/$/, "/compose_insights "));
-                  textareaRef.current?.focus();
-                }}
-                className="w-full px-4 py-2.5 cursor-pointer transition-colors duration-150 bg-accent-foreground/10 text-foreground text-sm font-medium flex items-center justify-between gap-2 text-left"
-              >
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <DocumentLinesIcon size={16} className="shrink-0 text-foreground/80" />
-                  <span className="break-words">compose_insights</span>
-                </div>
-              </button>
+            <div className="px-3.5 py-2 border-b border-[hsl(var(--sidebar-border))] text-xs font-medium text-muted-foreground">
+              Actions
+            </div>
+            <div className="max-h-60 overflow-y-auto p-1">
+              {filteredSlashActions.map((action, idx) => {
+                const isActive = idx === slashIndex;
+                return (
+                  <button
+                    key={action.command}
+                    type="button"
+                    onMouseEnter={() => setSlashIndex(idx)}
+                    onClick={() => handleSelectSlashAction(action)}
+                    className={`w-full px-3 py-2 cursor-pointer rounded-md transition-colors duration-150 text-foreground text-sm flex items-center justify-between gap-3 text-left ${
+                      isActive
+                        ? "bg-accent-foreground/10 font-medium"
+                        : "hover:bg-[hsl(var(--hover))]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <DocumentLinesIcon
+                        size={16}
+                        className="shrink-0 text-foreground/80"
+                      />
+                      <span className="font-mono text-xs sm:text-sm truncate">
+                        {action.label}
+                      </span>
+                    </div>
+                    <span className="hidden sm:inline truncate text-xs text-muted-foreground">
+                      {action.description}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <div className="px-4 py-2 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
               <p className="text-xs text-muted-foreground">
-                Use ↑↓ to navigate, Enter to select
+                Use ↑↓ to navigate, Enter to select, Esc to dismiss
               </p>
             </div>
           </div>
@@ -258,12 +680,37 @@ export default function ChatInputV2({
             <input
               ref={fileInputRef}
               multiple
-              accept=".zip,.gpkg,.geojson,.json,.parquet,.csv,.tif,.tiff,.fgb,.xlsx"
+              accept=".zip,.gpkg,.geojson,.json,.parquet,.csv,.tif,.tiff,.fgb,.xlsx,.txt,.md"
               className="hidden"
               data-testid="gradient-input-upload-input"
               type="file"
               onChange={handleFileChange}
             />
+
+            {/* Removable Attachment Chips */}
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-4 pt-3">
+                {attachments.map((att) => (
+                  <span
+                    key={att.id}
+                    className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full border border-border/80 bg-muted/60 px-2.5 py-0.5 text-xs text-foreground"
+                  >
+                    <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{att.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${att.name}`}
+                      onClick={() =>
+                        setAttachments((prev) => prev.filter((a) => a.id !== att.id))
+                      }
+                      className="ml-0.5 cursor-pointer rounded-full text-muted-foreground hover:text-foreground"
+                    >
+                      <CloseIcon size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* Textarea + Placeholder */}
             <div className="relative flex-1 overflow-hidden">
@@ -284,7 +731,10 @@ export default function ChatInputV2({
                 id="tour-chat-input-editor"
                 rows={1}
                 value={value}
-                onChange={(e) => onChange(e.target.value)}
+                onChange={(e) => {
+                  setPopupDismissedFor(null);
+                  onChange(e.target.value);
+                }}
                 onKeyDown={handleKeyDown}
                 aria-label="Message input"
                 className="block relative z-[1000] w-full max-h-60 min-h-[56px] resize-none whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-base leading-normal text-foreground focus:outline-none"
@@ -348,7 +798,7 @@ export default function ChatInputV2({
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">Upload files</span>
                               <span className="text-sm text-muted-foreground font-normal">
-                                From your device
+                                GeoJSON, CSV, TXT, or GIS files
                               </span>
                             </div>
                           </span>
@@ -380,7 +830,7 @@ export default function ChatInputV2({
                           type="button"
                           onClick={() => {
                             setAddOpen(false);
-                            router.push("/studio");
+                            setLibraryOpen(true);
                           }}
                           className="cursor-pointer rounded-sm text-sm font-medium transition-colors flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
                         >
@@ -393,7 +843,7 @@ export default function ChatInputV2({
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">Asset library</span>
                               <span className="text-sm text-muted-foreground font-normal">
-                                From your chats and projects
+                                Attach ROIs, layers &amp; KB documents
                               </span>
                             </div>
                           </span>
@@ -482,7 +932,7 @@ export default function ChatInputV2({
                 </DropdownMenu>
               </div>
 
-              {/* Assets Pill (verbatim from pass4/dom/10-chat-assets-populated.html) */}
+              {/* Assets Pill */}
               <div className="z-[1000]">
                 <Popover open={assetsOpen} onOpenChange={setAssetsOpen}>
                   <PopoverTrigger asChild>
@@ -533,17 +983,62 @@ export default function ChatInputV2({
                         </button>
                       </div>
                       <div className="shrink-0 h-px mx-3 w-auto bg-[hsl(var(--chat-input-border))]" />
-                      <div className="p-0 max-h-56 overflow-auto">
+                      <div className="p-0 max-h-64 overflow-auto">
                         <div className="p-3 pt-2 space-y-3">
                           {roiGeometries && roiGeometries.length > 0 && (
-                            <div className="mt-2 border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
+                            <div className="mt-1 border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
                               <h3 className="text-sm font-medium text-foreground/80 mb-2">
                                 Region Layers
                               </h3>
-                              <div className="space-y-2">
+                              <div className="space-y-1.5">
                                 {roiGeometries.map((g: any, idx: number) => (
-                                  <button
+                                  <div
                                     key={g.id ?? idx}
+                                    className="flex items-center justify-between gap-2 rounded-md p-1.5 hover:bg-foreground/5"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedGeometryByName(g.name);
+                                        setAssetsOpen(false);
+                                        if (!isArtifactsSidebarOpen) {
+                                          toggleArtifactsSidebar();
+                                        }
+                                        onOpenLayerMap?.();
+                                      }}
+                                      title={`${g.name || `Region of Interest ${idx + 1}`} · Click to open map`}
+                                      className="flex min-w-0 flex-1 cursor-pointer flex-col text-left"
+                                    >
+                                      <span className="truncate text-sm text-foreground font-medium">
+                                        {g.name || `Region of Interest ${idx + 1}`}
+                                      </span>
+                                      <span className="text-[11px] text-muted-foreground">
+                                        Vector · {g.source || "generated"}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${g.name}`}
+                                      onClick={() => removeRoiGeometry(g.id)}
+                                      className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:text-destructive"
+                                    >
+                                      <TrashIcon size={14} strokeWidth={1.4} />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {sessionLayers.length > 0 && (
+                            <div className="border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
+                              <h3 className="text-sm font-medium text-foreground/80 mb-2">
+                                Analysis Layers
+                              </h3>
+                              <div className="space-y-1.5">
+                                {sessionLayers.map((layer) => (
+                                  <button
+                                    key={layer.id}
                                     type="button"
                                     onClick={() => {
                                       setAssetsOpen(false);
@@ -552,46 +1047,54 @@ export default function ChatInputV2({
                                       }
                                       onOpenLayerMap?.();
                                     }}
-                                    title={`${g.name || `Region of Interest ${idx + 1}`} · Click to open map`}
-                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md p-2 text-left transition-colors hover:bg-foreground/5"
+                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md p-1.5 text-left hover:bg-foreground/5"
                                   >
-                                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
-                                        <span className="text-sm text-foreground font-medium break-words min-w-0">
-                                          {g.name || `Region of Interest ${idx + 1}`}
-                                        </span>
-                                        <div className="flex items-center gap-2">
-                                          <span className="text-xs text-muted-foreground px-2 py-1 bg-muted-foreground/10 border border-[hsl(var(--chat-input-border))] rounded whitespace-nowrap shrink-0">
-                                            Vector · Polygon
-                                          </span>
-                                          <span className="text-xs text-muted-foreground px-2 py-1 bg-muted-foreground/10 border border-[hsl(var(--chat-input-border))] rounded whitespace-nowrap shrink-0">
-                                            {g.source || "generated"}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
+                                    <span className="truncate text-sm font-medium text-foreground">
+                                      {layer.name}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 bg-muted rounded shrink-0 capitalize">
+                                      {layer.kind}
+                                    </span>
                                   </button>
                                 ))}
                               </div>
                             </div>
                           )}
-                          {uploadedFiles.length > 0 && (
+
+                          {attachments.length > 0 && (
                             <div className="border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
                               <h3 className="text-sm font-medium text-foreground/80 mb-2">
-                                Uploaded Files
+                                Attached Files
                               </h3>
                               <div className="space-y-1.5">
-                                {uploadedFiles.map((fname, idx) => (
+                                {attachments.map((att) => (
                                   <div
-                                    key={`${fname}-${idx}`}
-                                    className="flex items-center justify-between rounded-md p-2 text-sm hover:bg-foreground/5"
+                                    key={att.id}
+                                    className="flex items-center justify-between gap-2 rounded-md p-1.5 text-sm hover:bg-foreground/5"
                                   >
-                                    <span className="truncate font-medium text-foreground">
-                                      {fname}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground px-2 py-0.5 bg-muted-foreground/10 border border-[hsl(var(--chat-input-border))] rounded shrink-0">
-                                      File
-                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate font-medium text-foreground">
+                                        {att.name}
+                                      </p>
+                                      {att.sizeBytes != null && (
+                                        <p className="text-[11px] text-muted-foreground">
+                                          {att.kind.toUpperCase()} ·{" "}
+                                          {formatBytes(att.sizeBytes)}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${att.name}`}
+                                      onClick={() =>
+                                        setAttachments((prev) =>
+                                          prev.filter((a) => a.id !== att.id)
+                                        )
+                                      }
+                                      className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:text-destructive"
+                                    >
+                                      <TrashIcon size={14} strokeWidth={1.4} />
+                                    </button>
                                   </div>
                                 ))}
                               </div>
@@ -624,16 +1127,14 @@ export default function ChatInputV2({
                     id="tour-chat-send-button"
                     type="button"
                     disabled={!canSend}
-                    onClick={() => {
-                      if (canSend) onSubmit(value.trim());
-                    }}
+                    onClick={triggerSubmit}
                     aria-label="Send message"
                     className="z-[1000] cursor-pointer disabled:cursor-default"
                   >
                     <div
                       className={`h-8 w-8 rounded-full flex items-center justify-center transition-all ${
                         canSend
-                          ? "bg-foreground text-background hover:opacity-85"
+                          ? "btn-gradient text-background hover:opacity-90"
                           : "bg-foreground/15 text-muted-foreground"
                       }`}
                     >
@@ -658,7 +1159,11 @@ export default function ChatInputV2({
                     aria-label="Project"
                     className="cursor-pointer flex max-w-52 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
                   >
-                    <FolderIcon size={14} strokeWidth={1} className="shrink-0" />
+                    <ProjectIcon
+                      iconId={activeProject?.icon}
+                      size={14}
+                      className="shrink-0"
+                    />
                     <span className="cq-340-inline truncate">
                       {activeProject?.name ?? "Personal Workspace"}
                     </span>
@@ -682,9 +1187,9 @@ export default function ChatInputV2({
                         onClick={() => setActiveProjectId(p.id)}
                         className="flex items-start gap-2 px-2.5 py-1.5 cursor-pointer"
                       >
-                        <FolderIcon
+                        <ProjectIcon
+                          iconId={p.icon}
                           size={14}
-                          strokeWidth={1}
                           className="shrink-0 mt-0.5 text-foreground"
                         />
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -759,7 +1264,7 @@ export default function ChatInputV2({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Integrations Dropdown */}
+            {/* Integrations Dropdown with Live Status */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -777,38 +1282,235 @@ export default function ChatInputV2({
                 align="start"
                 className="z-[13000] w-64 p-1"
               >
-                {[
-                  { name: "ArcGIS Online", logo: "/vendors-logos/arcgis-online.svg" },
-                  { name: "Google Drive", logo: "/vendors-logos/google-drive.svg" },
-                  {
-                    name: "Microsoft OneDrive",
-                    logo: "/vendors-logos/microsoft-onedrive.svg",
-                  },
-                ].map((vendor) => (
-                  <DropdownMenuItem
-                    key={vendor.name}
-                    onClick={() => router.push("/integrations")}
-                    className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={vendor.logo}
-                      alt={vendor.name}
-                      width={18}
-                      height={18}
-                      className="shrink-0 object-contain"
-                    />
-                    <span className="flex-1 truncate text-sm">{vendor.name}</span>
-                    <span className="ml-auto text-xs text-muted-foreground">
-                      Connect
-                    </span>
-                  </DropdownMenuItem>
-                ))}
+                {(
+                  [
+                    {
+                      id: "arcgis_online",
+                      name: "ArcGIS Online",
+                      logo: "/vendors-logos/arcgis-online.svg",
+                    },
+                    {
+                      id: "google_drive",
+                      name: "Google Drive",
+                      logo: "/vendors-logos/google-drive.svg",
+                    },
+                    {
+                      id: "onedrive",
+                      name: "Microsoft OneDrive",
+                      logo: "/vendors-logos/microsoft-onedrive.svg",
+                    },
+                  ] as const
+                ).map((vendor) => {
+                  const status = integrations[vendor.id];
+                  const isConnected = Boolean(status?.connected);
+                  return (
+                    <DropdownMenuItem
+                      key={vendor.id}
+                      onClick={() => router.push("/integrations")}
+                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={vendor.logo}
+                        alt={vendor.name}
+                        width={18}
+                        height={18}
+                        className="shrink-0 object-contain"
+                      />
+                      <span className="flex-1 truncate text-sm">{vendor.name}</span>
+                      <span
+                        className={`ml-auto inline-flex items-center gap-1 text-xs ${
+                          isConnected
+                            ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {isConnected && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        )}
+                        {isConnected ? "Connected" : "Connect"}
+                      </span>
+                    </DropdownMenuItem>
+                  );
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
       </div>
+
+      {/* Inline Asset Library Picker Modal */}
+      <Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
+        <DialogContent className="z-[13050] max-w-2xl bg-background">
+          <DialogHeader>
+            <DialogTitle>Asset Library</DialogTitle>
+            <DialogDescription>
+              Attach saved Regions of Interest, session layers, or Knowledge Base
+              documents directly into your current chat.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5">
+                {(
+                  [
+                    { id: "rois", label: `Saved ROIs (${libraryRois.length})` },
+                    { id: "layers", label: `Session Layers (${sessionLayers.length})` },
+                    { id: "docs", label: `Knowledge Base (${libraryDocs.length})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLibraryTab(tab.id)}
+                    className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                      libraryTab === tab.id
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative flex-1 sm:max-w-[220px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={librarySearch}
+                  onChange={(e) => setLibrarySearch(e.target.value)}
+                  placeholder="Search assets..."
+                  className="h-8 w-full rounded-md border border-input bg-input-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+            </div>
+
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {libraryLoading ? (
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  Loading workspace assets...
+                </p>
+              ) : libraryTab === "rois" ? (
+                libraryRois.filter((r) =>
+                  r.name.toLowerCase().includes(searchNorm)
+                ).length === 0 ? (
+                  <p className="py-8 text-center text-xs text-muted-foreground">
+                    No saved ROIs yet. Draw a region on the map or upload a GeoJSON file.
+                  </p>
+                ) : (
+                  libraryRois
+                    .filter((r) => r.name.toLowerCase().includes(searchNorm))
+                    .map((roi) => (
+                      <div
+                        key={roi.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <MapPin className="h-4 w-4 shrink-0 text-emerald-500" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {roi.name}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {roi.geometry?.type || "Polygon"} ·{" "}
+                              {roi.source || "saved"}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleAttachFromLibraryRoi(roi)}
+                          className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90"
+                        >
+                          Attach
+                        </button>
+                      </div>
+                    ))
+                )
+              ) : libraryTab === "layers" ? (
+                sessionLayers.filter((l) =>
+                  l.name.toLowerCase().includes(searchNorm)
+                ).length === 0 ? (
+                  <p className="py-8 text-center text-xs text-muted-foreground">
+                    No generated analysis layers in this session yet.
+                  </p>
+                ) : (
+                  sessionLayers
+                    .filter((l) => l.name.toLowerCase().includes(searchNorm))
+                    .map((layer) => (
+                      <div
+                        key={layer.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Layers className="h-4 w-4 shrink-0 text-sky-500" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {layer.name}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground capitalize">
+                              {layer.kind} · {layer.createdAt}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const token = layer.name.includes(" ")
+                              ? `[${layer.name}]`
+                              : layer.name;
+                            onChange(`${value}${value ? " " : ""}@${token} `);
+                            setLibraryOpen(false);
+                            textareaRef.current?.focus();
+                          }}
+                          className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90"
+                        >
+                          Reference
+                        </button>
+                      </div>
+                    ))
+                )
+              ) : libraryDocs.filter((d) =>
+                  d.name.toLowerCase().includes(searchNorm)
+                ).length === 0 ? (
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  No Knowledge Base documents found. Upload documents in Knowledge Base.
+                </p>
+              ) : (
+                libraryDocs
+                  .filter((d) => d.name.toLowerCase().includes(searchNorm))
+                  .map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <FileText className="h-4 w-4 shrink-0 text-violet-500" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {doc.name}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {doc.groupName || "Ungrouped"}
+                            {doc.sizeBytes ? ` · ${formatBytes(doc.sizeBytes)}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleAttachFromLibraryDoc(doc)}
+                        className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90"
+                      >
+                        Attach
+                      </button>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

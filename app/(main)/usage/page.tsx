@@ -6,48 +6,62 @@ import { CalendarDateIcon } from "@/components/icons/georetina-icons";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import type { BackendUsageSummary } from "@/lib/backend/types";
-
-function formatShortMonthDay(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const date = new Date(y || 2026, (m || 12) - 1, d || 3);
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-    }).format(date);
-  } catch {
-    return iso;
-  }
-}
-
-function formatFullDate(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const date = new Date(y || 2026, (m || 12) - 1, d || 3);
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    }).format(date);
-  } catch {
-    return iso;
-  }
-}
+import {
+  computeLicensePeriodStats,
+  formatBytes,
+  formatFullDateUtc,
+  formatShortMonthDayUtc,
+} from "@/lib/utils/date-format";
 
 function calcPct(used: number, limit: number): number {
   if (limit <= 0) return 0;
   return Math.min(100, Math.round((used / limit) * 100));
 }
 
+function getStorageBadge(mode?: BackendUsageSummary["storageMode"]): {
+  label: string;
+  backendText: string;
+  tone: "emerald" | "amber";
+} {
+  switch (mode) {
+    case "supabase":
+      return {
+        label: "Live Backend · Supabase",
+        backendText: "Supabase PostgreSQL",
+        tone: "emerald",
+      };
+    case "supabase-partial":
+      return {
+        label: "Live Backend · Supabase (v2 migration pending)",
+        backendText: "Supabase + Local Cache",
+        tone: "amber",
+      };
+    case "ephemeral-tmp":
+      return {
+        label: "Ephemeral Serverless Cache",
+        backendText: "Ephemeral Tmp Store",
+        tone: "amber",
+      };
+    default:
+      return {
+        label: "Live Backend · Self-Hosted Local",
+        backendText: "Local JSON Store",
+        tone: "emerald",
+      };
+  }
+}
+
 export default function UsagePage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
-  const storeLicenseStart = useUserStore((s) => s.licenseStartDate) || "2026-12-03";
-  const storeLicenseEnd = useUserStore((s) => s.licenseEndDate) || "2026-12-17";
+  const storeLicenseStart = useUserStore((s) => s.licenseStartDate);
+  const storeLicenseEnd = useUserStore((s) => s.licenseEndDate);
 
   const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     let active = true;
     (async () => {
       try {
@@ -70,31 +84,46 @@ export default function UsagePage() {
 
   const plan = usage?.plan ?? "Pro";
   const isTrialView = plan.toLowerCase() === "essentials";
-  const licenseStart = usage?.licenseStart ?? storeLicenseStart;
-  const licenseEnd = usage?.licenseEnd ?? storeLicenseEnd;
+  const licenseStart = usage?.licenseStart || storeLicenseStart || "";
+  const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
+
+  const periodStats = mounted
+    ? computeLicensePeriodStats(licenseStart, licenseEnd)
+    : null;
 
   const analysisUsed = usage?.analysisCreditsUsed ?? 0;
-  const analysisLimit = usage?.analysisCreditsLimit ?? 200;
+  const analysisLimit = usage?.analysisCreditsLimit ?? (isTrialView ? 50 : 200);
   const analysisPct = calcPct(analysisUsed, analysisLimit);
 
   const messagesUsed = usage?.messagesUsed ?? 0;
-  const messagesLimit = usage?.messagesLimit ?? 500;
+  const messagesLimit = usage?.messagesLimit ?? (isTrialView ? 100 : 300);
   const messagesPct = calcPct(messagesUsed, messagesLimit);
 
   const exportUsed = usage?.exportCreditsUsed ?? 0;
-  const exportLimit = usage?.exportCreditsLimit ?? 100;
+  const exportLimit = usage?.exportCreditsLimit ?? (isTrialView ? 0 : 100);
   const exportPct = calcPct(exportUsed, exportLimit);
   const exportAvailable = exportLimit > 0;
 
+  const storageBytesUsed = usage?.storageBytesUsed ?? 0;
+  const storageLimitBytes =
+    usage?.storageLimitBytes ??
+    (isTrialView ? 1 * 1024 * 1024 * 1024 : 10 * 1024 * 1024 * 1024);
+  const storagePct = calcPct(storageBytesUsed, storageLimitBytes);
+  const storageRemainingBytes = Math.max(0, storageLimitBytes - storageBytesUsed);
+
   const kbUsed = usage?.knowledgeBaseDocsCount ?? 0;
-  const kbLimit = usage?.knowledgeBaseDocsLimit ?? 50;
+  const kbLimit = usage?.knowledgeBaseDocsLimit ?? (isTrialView ? 0 : 50);
   const kbPct = calcPct(kbUsed, kbLimit);
   const kbAvailable = kbLimit > 0;
 
+  const chatSharesUsed = usage?.chatSharesCount ?? 0;
+  const chatSharesLimit = usage?.chatSharesLimit ?? (isTrialView ? 10 : 100);
+  const chatSharesPct = calcPct(chatSharesUsed, chatSharesLimit);
+
   const apiRequests = usage?.apiRequestsCount ?? 0;
   const apiKeysCount = usage?.apiKeysCount ?? 0;
-  const maxAreaSqKm = usage?.maxAreaSqKm ?? 5000;
-  const storageMode = usage?.storageMode ?? "local";
+  const maxAreaSqKm = usage?.maxAreaSqKm ?? (isTrialView ? 50 : 250);
+  const storageBadge = getStorageBadge(usage?.storageMode);
 
   return (
     <main className="min-w-0 grow">
@@ -112,13 +141,19 @@ export default function UsagePage() {
             <h1 className="text-2xl text-foreground font-bold">
               Usage &amp; Plan Details
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              {isLoading
-                ? "Syncing telemetry..."
-                : storageMode === "supabase"
-                ? "Live Backend · Supabase"
-                : "Live Backend · Self-Hosted Local"}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                storageBadge.tone === "amber"
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  storageBadge.tone === "amber" ? "bg-amber-500" : "bg-emerald-500"
+                }`}
+              />
+              {isLoading ? "Syncing telemetry..." : storageBadge.label}
             </span>
           </div>
           <p className="text-muted-foreground text-sm mb-4">
@@ -165,21 +200,29 @@ export default function UsagePage() {
                   <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold mb-2">
                     {isTrialView ? "Trial Period" : "Billing Period"}
                   </div>
-                  <div className="text-lg font-semibold text-foreground mb-2">
-                    15 days remaining
+                  <div className="text-lg font-semibold text-foreground mb-2 tabular-nums">
+                    {periodStats
+                      ? periodStats.isExpired
+                        ? "Period ended"
+                        : `${periodStats.daysRemaining} ${
+                            periodStats.daysRemaining === 1 ? "day" : "days"
+                          } remaining`
+                      : "—"}
                   </div>
                   <div className="w-full bg-foreground/10 rounded-full h-2">
                     <div
                       className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                      style={{ width: "6%" }}
+                      style={{
+                        width: `${periodStats ? periodStats.elapsedPercent : 0}%`,
+                      }}
                     />
                   </div>
-                  <div className="flex justify-between text-xs text-muted-foreground mt-2">
-                    <span suppressHydrationWarning>
-                      {formatShortMonthDay(licenseStart)}
+                  <div className="flex justify-between text-xs text-muted-foreground mt-2 tabular-nums">
+                    <span>
+                      {formatShortMonthDayUtc(periodStats?.startIso || licenseStart)}
                     </span>
-                    <span suppressHydrationWarning>
-                      {formatShortMonthDay(licenseEnd)}
+                    <span>
+                      {formatShortMonthDayUtc(periodStats?.endIso || licenseEnd)}
                     </span>
                   </div>
                 </div>
@@ -194,11 +237,8 @@ export default function UsagePage() {
                       strokeWidth={1.5}
                       className="text-muted-foreground shrink-0"
                     />
-                    <div
-                      suppressHydrationWarning
-                      className="text-lg font-semibold text-foreground"
-                    >
-                      {formatFullDate(licenseStart)}
+                    <div className="text-lg font-semibold text-foreground tabular-nums">
+                      {formatFullDateUtc(periodStats?.startIso || licenseStart)}
                     </div>
                   </div>
                 </div>
@@ -213,11 +253,8 @@ export default function UsagePage() {
                       strokeWidth={1.5}
                       className="text-muted-foreground shrink-0"
                     />
-                    <div
-                      suppressHydrationWarning
-                      className="text-lg font-semibold text-foreground"
-                    >
-                      {formatFullDate(licenseEnd)}
+                    <div className="text-lg font-semibold text-foreground tabular-nums">
+                      {formatFullDateUtc(periodStats?.endIso || licenseEnd)}
                     </div>
                   </div>
                 </div>
@@ -263,10 +300,12 @@ export default function UsagePage() {
                       />
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                      <span>{Math.max(0, analysisLimit - analysisUsed)} remaining</span>
+                      <span>
+                        {Math.max(0, analysisLimit - analysisUsed)} remaining
+                      </span>
                     </div>
                     <Link
-                      href="/billing/renew"
+                      href="/billing/analysis-credits"
                       className="mt-3 inline-flex h-8 w-full items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                     >
                       Add credits
@@ -309,7 +348,9 @@ export default function UsagePage() {
                   <div className="flex items-start justify-between gap-2">
                     <h3
                       className={`min-w-0 truncate text-sm font-medium ${
-                        exportAvailable ? "text-foreground" : "text-muted-foreground"
+                        exportAvailable
+                          ? "text-foreground"
+                          : "text-muted-foreground"
                       }`}
                     >
                       Export credits
@@ -331,7 +372,9 @@ export default function UsagePage() {
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
                         className={`${
-                          exportAvailable ? "bg-foreground" : "bg-muted-foreground/40"
+                          exportAvailable
+                            ? "bg-foreground"
+                            : "bg-muted-foreground/40"
                         } rounded-full h-full transition-all duration-300 ease-in-out`}
                         style={{ width: `${exportPct}%` }}
                       />
@@ -351,23 +394,22 @@ export default function UsagePage() {
                       Cloud storage
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-                      {kbUsed > 0 ? Math.max(1, Math.min(100, kbUsed * 2)) : 0}%
+                      {storagePct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {(kbUsed * 0.01).toFixed(2)} GB of {isTrialView ? "0.25" : "5.00"} GB
+                    {formatBytes(storageBytesUsed)} of{" "}
+                    {formatBytes(storageLimitBytes)}
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
                         className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{
-                          width: `${kbUsed > 0 ? Math.max(2, Math.min(100, kbUsed * 2)) : 0}%`,
-                        }}
+                        style={{ width: `${storagePct}%` }}
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      {Math.max(0, (isTrialView ? 0.25 : 5) - kbUsed * 0.01).toFixed(2)} GB remaining
+                      {formatBytes(storageRemainingBytes)} remaining
                     </div>
                   </div>
                 </div>
@@ -416,34 +458,28 @@ export default function UsagePage() {
                   </div>
                 </div>
 
-                {/* 6. API Requests & Active Keys */}
+                {/* 6. Chat shares (restored from GeoRetina harvested DOM) */}
                 <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
-                      API &amp; MCP requests
+                      Chat shares
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-                      {apiRequests}
+                      {chatSharesPct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {apiKeysCount} active API {apiKeysCount === 1 ? "key" : "keys"}
+                    {chatSharesUsed} of {chatSharesLimit} shared reports
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
                         className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
-                        style={{ width: `${Math.min(100, apiRequests)}%` }}
+                        style={{ width: `${chatSharesPct}%` }}
                       />
                     </div>
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-                      <span>REST v1 &amp; MCP Connector</span>
-                      <Link
-                        href="/api-keys"
-                        className="text-foreground underline-offset-2 hover:underline"
-                      >
-                        Manage keys
-                      </Link>
+                    <div className="mt-2 text-[11px] text-muted-foreground">
+                      {Math.max(0, chatSharesLimit - chatSharesUsed)} remaining
                     </div>
                   </div>
                 </div>
@@ -477,11 +513,31 @@ export default function UsagePage() {
                 </div>
                 <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
                   <span className="text-sm text-muted-foreground">
+                    API &amp; MCP requests
+                  </span>
+                  <span className="text-sm font-semibold text-foreground tabular-nums">
+                    {apiRequests} ({apiKeysCount}{" "}
+                    {apiKeysCount === 1 ? "key" : "keys"})
+                  </span>
+                </div>
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                  <span className="text-sm text-muted-foreground">
                     Storage backend
                   </span>
-                  <span className="text-sm font-semibold text-foreground capitalize">
-                    {storageMode === "supabase" ? "Supabase PostgreSQL" : "Local JSON Store"}
+                  <span className="text-sm font-semibold text-foreground">
+                    {storageBadge.backendText}
                   </span>
+                </div>
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                  <span className="text-sm text-muted-foreground">
+                    API keys &amp; MCP management
+                  </span>
+                  <Link
+                    href="/api-keys"
+                    className="text-sm font-semibold text-foreground underline-offset-2 hover:underline"
+                  >
+                    Manage keys
+                  </Link>
                 </div>
               </div>
             </div>
@@ -493,4 +549,3 @@ export default function UsagePage() {
     </main>
   );
 }
-

@@ -4,6 +4,7 @@ export interface WorkspaceProject {
   id: string;
   name: string;
   description: string;
+  icon?: string;
   visibility?: "private" | "shared";
   createdAt?: string;
   updatedAt?: string;
@@ -11,6 +12,7 @@ export interface WorkspaceProject {
   chats: Array<{
     id: string;
     title: string;
+    createdAt?: string;
     updatedAt: string;
   }>;
 }
@@ -26,6 +28,14 @@ export type SettingsTabId =
 
 export type BasemapOption = "satellite" | "roadmap" | "hybrid";
 
+export interface IntegrationStatusItem {
+  provider: "arcgis_online" | "google_drive" | "onedrive";
+  connected: boolean;
+  accountLabel?: string;
+  updatedAt?: string;
+  oauthReady?: boolean;
+}
+
 interface WorkspaceState {
   sidebarWidth: number;
   setSidebarWidth: (width: number) => void;
@@ -35,11 +45,34 @@ interface WorkspaceState {
   hydrateProjectsFromServer: () => Promise<void>;
   activeProjectId: string;
   setActiveProjectId: (id: string) => void;
-  updateProject: (id: string, patch: Partial<Pick<WorkspaceProject, "name" | "description">>) => void;
-  addProject: (name: string, description: string) => WorkspaceProject;
+  updateProject: (
+    id: string,
+    patch: Partial<Pick<WorkspaceProject, "name" | "description" | "icon" | "visibility">>
+  ) => void;
+  addProject: (name: string, description: string, icon?: string) => WorkspaceProject;
   deleteProject: (id: string) => void;
-  upsertProjectChat: (projectId: string, chat: { id: string; title: string; updatedAt?: string }) => void;
+  upsertProjectChat: (
+    projectId: string,
+    chat: { id: string; title: string; createdAt?: string; updatedAt?: string }
+  ) => void;
+  renameProjectChat: (chatId: string, title: string) => Promise<void>;
+  moveChatsToProject: (chatIds: string[], targetProjectId: string) => Promise<boolean>;
+  deleteProjectChatsBulk: (chatIds: string[]) => Promise<boolean>;
   removeProjectChat: (chatId: string) => void;
+
+  integrations: Record<string, IntegrationStatusItem>;
+  integrationsHydrated: boolean;
+  hydrateIntegrationsFromServer: () => Promise<void>;
+  setIntegrationState: (
+    provider: IntegrationStatusItem["provider"],
+    item: IntegrationStatusItem
+  ) => void;
+
+  tourOpen: boolean;
+  tourStep: number;
+  startTour: () => void;
+  setTourStep: (step: number) => void;
+  closeTour: () => void;
 
   agentMode: "core" | "super";
   setAgentMode: (mode: "core" | "super") => void;
@@ -77,9 +110,8 @@ const DEFAULT_PROJECTS: WorkspaceProject[] = [
     id: "56302d00-5ebb-425b-a602-954d052f7573",
     name: "Personal Workspace",
     description: "System-generated personal workspace created on first use.",
+    icon: "folder",
     visibility: "private",
-    createdAt: "2026-12-03T10:39:00",
-    updatedAt: "2026-12-03T10:39:00",
     isSystemDefault: true,
     chats: [],
   },
@@ -119,8 +151,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   activeProjectId: DEFAULT_PROJECTS[0].id,
   setActiveProjectId: (id) => set({ activeProjectId: id }),
   updateProject: (id, patch) => {
+    const now = new Date().toISOString();
     set((state) => ({
-      projects: state.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+      projects: state.projects.map((p) =>
+        p.id === id ? { ...p, ...patch, updatedAt: now } : p
+      ),
     }));
     if (typeof window !== "undefined") {
       fetch(`/api/v1/projects/${encodeURIComponent(id)}`, {
@@ -130,7 +165,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }).catch(() => {});
     }
   },
-  addProject: (name, description) => {
+  addProject: (name, description, icon = "folder") => {
     const optimisticId =
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
@@ -140,6 +175,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       id: optimisticId,
       name,
       description,
+      icon,
       visibility: "private",
       createdAt: now,
       updatedAt: now,
@@ -151,7 +187,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       fetch("/api/v1/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, description }),
+        body: JSON.stringify({ name, description, icon }),
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -177,7 +213,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return {
         projects: remaining,
         activeProjectId:
-          state.activeProjectId === id ? remaining[0]?.id ?? DEFAULT_PROJECTS[0].id : state.activeProjectId,
+          state.activeProjectId === id
+            ? remaining[0]?.id ?? DEFAULT_PROJECTS[0].id
+            : state.activeProjectId,
       };
     });
     if (typeof window !== "undefined") {
@@ -191,24 +229,111 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const targetId = state.projects.some((p) => p.id === projectId)
         ? projectId
         : state.projects[0]?.id;
+      const now = new Date().toISOString();
       return {
         projects: state.projects.map((p) => {
           if (p.id !== targetId) return p;
-          const exists = p.chats.some((c) => c.id === chat.id);
+          const existing = p.chats.find((c) => c.id === chat.id);
           const entry = {
             id: chat.id,
             title: chat.title,
-            updatedAt: chat.updatedAt ?? new Date().toISOString(),
+            createdAt: chat.createdAt ?? existing?.createdAt ?? now,
+            updatedAt: chat.updatedAt ?? now,
           };
           return {
             ...p,
-            chats: exists
+            chats: existing
               ? p.chats.map((c) => (c.id === chat.id ? entry : c))
               : [entry, ...p.chats],
           };
         }),
       };
     }),
+  renameProjectChat: async (chatId, title) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const now = new Date().toISOString();
+    set((state) => ({
+      projects: state.projects.map((p) => ({
+        ...p,
+        chats: p.chats.map((c) =>
+          c.id === chatId ? { ...c, title: trimmed, updatedAt: now } : c
+        ),
+      })),
+    }));
+    if (typeof window !== "undefined") {
+      try {
+        await fetch("/api/v1/chats", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chatId, title: trimmed }),
+        });
+      } catch {
+        // ignore network error
+      }
+    }
+  },
+  moveChatsToProject: async (chatIds, targetProjectId) => {
+    if (chatIds.length === 0) return false;
+    const idSet = new Set(chatIds);
+    const movedChats: WorkspaceProject["chats"] = [];
+    set((state) => {
+      const stripped = state.projects.map((p) => {
+        const keep: WorkspaceProject["chats"] = [];
+        for (const c of p.chats) {
+          if (idSet.has(c.id)) {
+            movedChats.push(c);
+          } else {
+            keep.push(c);
+          }
+        }
+        return { ...p, chats: keep };
+      });
+      return {
+        projects: stripped.map((p) =>
+          p.id === targetProjectId
+            ? { ...p, chats: [...movedChats, ...p.chats] }
+            : p
+        ),
+      };
+    });
+    if (typeof window !== "undefined") {
+      try {
+        const res = await fetch("/api/v1/chats", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chatIds, projectId: targetProjectId }),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  },
+  deleteProjectChatsBulk: async (chatIds) => {
+    if (chatIds.length === 0) return false;
+    const idSet = new Set(chatIds);
+    set((state) => ({
+      projects: state.projects.map((p) => ({
+        ...p,
+        chats: p.chats.filter((c) => !idSet.has(c.id)),
+      })),
+    }));
+    if (typeof window !== "undefined") {
+      try {
+        const res = await fetch("/api/v1/chats", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chatIds }),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  },
   removeProjectChat: (chatId) => {
     set((state) => ({
       projects: state.projects.map((p) => ({
@@ -222,6 +347,36 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }).catch(() => {});
     }
   },
+
+  integrations: {},
+  integrationsHydrated: false,
+  hydrateIntegrationsFromServer: async () => {
+    if (typeof window === "undefined") return;
+    try {
+      const res = await fetch("/api/integrations");
+      if (!res.ok) return;
+      const data = (await res.json()) as { integrations?: IntegrationStatusItem[] };
+      if (Array.isArray(data.integrations)) {
+        const map: Record<string, IntegrationStatusItem> = {};
+        for (const item of data.integrations) {
+          map[item.provider] = item;
+        }
+        set({ integrations: map, integrationsHydrated: true });
+      }
+    } catch {
+      // ignore offline errors
+    }
+  },
+  setIntegrationState: (provider, item) =>
+    set((state) => ({
+      integrations: { ...state.integrations, [provider]: item },
+    })),
+
+  tourOpen: false,
+  tourStep: 0,
+  startTour: () => set({ tourOpen: true, tourStep: 0 }),
+  setTourStep: (step) => set({ tourStep: step }),
+  closeTour: () => set({ tourOpen: false, tourStep: 0 }),
 
   agentMode: "core",
   setAgentMode: (mode) => set({ agentMode: mode }),

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -9,6 +9,8 @@ import {
   ChevronRightIcon,
 } from "@/components/icons/georetina-icons";
 import { useUserStore } from "@/stores/use-user-profile-store";
+import type { BackendUsageSummary } from "@/lib/backend/types";
+import { formatShortDateUtc } from "@/lib/utils/date-format";
 
 const ESSENTIALS_FEATURES = [
   "50 analysis credits / month",
@@ -42,10 +44,30 @@ const ENTERPRISE_FEATURES = [
 
 export default function BillingRenewPage() {
   const router = useRouter();
-  const userEmail = useUserStore((s) => s.userEmail) || "miya32@zumi.dev";
+  const storeEmail = useUserStore((s) => s.userEmail);
+  const storeLicenseEnd = useUserStore((s) => s.licenseEndDate);
+
+  const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
+
+  useEffect(() => {
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { usage?: BackendUsageSummary } | null) => {
+        if (data?.usage) setUsage(data.usage);
+      })
+      .catch(() => {});
+  }, []);
+
+  const userEmail = storeEmail || "Signed-in account";
+  const currentPlan = usage?.plan ?? "Pro";
+  const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
+  const isEssentialsCurrent = currentPlan.toLowerCase() === "essentials";
+  const isProCurrent = currentPlan.toLowerCase() === "pro";
 
   const handleCheckout = (planLabel: string) => {
-    toast(`Checkout for ${planLabel} is powered by Paddle in production.`);
+    toast(
+      `Self-hosted deployment: configure Paddle billing webhooks to enable live checkout for ${planLabel}.`
+    );
   };
 
   return (
@@ -113,7 +135,7 @@ export default function BillingRenewPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => router.push("/login")}
+                onClick={() => router.push("/usage")}
                 className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 border hover:text-accent-foreground h-9 px-3 w-full border-zinc-200/80 bg-white/60 text-zinc-700 hover:border-zinc-300 hover:bg-white dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:border-white/15 dark:hover:bg-white/5 sm:w-auto"
               >
                 <BackToLoginDoorIcon
@@ -122,7 +144,7 @@ export default function BillingRenewPage() {
                   className="h-4 w-4 -scale-x-100"
                   aria-hidden="true"
                 />
-                Back to login
+                Back to workspace
               </button>
             </div>
 
@@ -133,7 +155,7 @@ export default function BillingRenewPage() {
               <p className="max-w-xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Welcome back. Renew your{" "}
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  Essentials
+                  {currentPlan}
                 </span>{" "}
                 plan or pick a different tier.
               </p>
@@ -147,9 +169,9 @@ export default function BillingRenewPage() {
               </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                  Essentials
-                </span>{" "}
-                · ends Dec 17, 2026
+                  {currentPlan}
+                </span>
+                {licenseEnd ? ` · ends ${formatShortDateUtc(licenseEnd)}` : ""}
               </span>
             </div>
             <div className="mt-3 border-t border-zinc-200/70 pt-3 text-xs text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400 md:text-right">
@@ -170,11 +192,13 @@ export default function BillingRenewPage() {
             {/* Tier 1: Essentials */}
             <div className="group/card relative flex flex-col overflow-hidden rounded-2xl border p-7 transition-all duration-300 bg-white dark:bg-[hsl(240_3%_17%)] border-zinc-200/80 dark:border-white/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_8px_24px_-12px_rgba(0,0,0,0.5)] hover:-translate-y-0.5 hover:border-zinc-300 dark:hover:border-white/10 hover:shadow-md dark:hover:shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_14px_30px_-12px_rgba(0,0,0,0.6)]">
               <div className="relative flex flex-1 flex-col">
-                <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
-                  <div className="inline-flex items-center py-0.5 border h-6 rounded-full border-zinc-200/80 bg-white/60 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-600 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300">
-                    Current plan
+                {isEssentialsCurrent && (
+                  <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
+                    <div className="inline-flex items-center py-0.5 border h-6 rounded-full border-zinc-200/80 bg-white/60 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-600 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300">
+                      Current plan
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <h2 className="text-lg font-semibold leading-none tracking-tight text-zinc-900 dark:text-zinc-50">
                   Essentials
@@ -201,7 +225,7 @@ export default function BillingRenewPage() {
                   onClick={() => handleCheckout("Essentials ($69/month)")}
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium border border-zinc-200/80 bg-transparent text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5"
                 >
-                  Renew Essentials
+                  {isEssentialsCurrent ? "Renew Essentials" : "Switch to Essentials"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -256,7 +280,7 @@ export default function BillingRenewPage() {
               <div className="relative flex flex-1 flex-col">
                 <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
                   <div className="inline-flex items-center py-0.5 h-6 rounded-full border-0 bg-emerald-600/15 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-700 ring-1 ring-emerald-600/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25">
-                    Most Popular
+                    {isProCurrent ? "Current plan" : "Most Popular"}
                   </div>
                 </div>
 
@@ -281,7 +305,7 @@ export default function BillingRenewPage() {
                   onClick={() => handleCheckout("Pro ($169/month)")}
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium bg-emerald-600 text-white shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] hover:bg-emerald-500 dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-400 dark:shadow-[0_8px_24px_-6px_rgba(16,185,129,0.4)]"
                 >
-                  Renew Pro
+                  {isProCurrent ? "Renew Pro" : "Upgrade to Pro"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -386,8 +410,6 @@ export default function BillingRenewPage() {
             <span>Cancel anytime</span>
           </div>
         </section>
-
-        <section className="mx-auto w-full max-w-2xl" />
       </div>
     </main>
   );

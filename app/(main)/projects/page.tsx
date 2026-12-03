@@ -1,18 +1,28 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
   ClockIcon,
-  FolderOutlineIcon,
   MoreVerticalIcon,
   NewChatIcon,
   PencilEditIcon,
+  PlusIcon,
   SearchIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
+import { ProjectIcon } from "@/components/projects/project-icon";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,40 +31,43 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
+import { formatDateTimeUtc } from "@/lib/utils/date-format";
 
 type ProjectsTab = "my-projects" | "shared-by-me" | "shared-with-me";
 type ShareFilter = "all" | "active" | "revoked";
-
-function formatProjectDate(iso?: string): string {
-  const date = iso ? new Date(iso) : new Date("2026-12-03T10:39:00");
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    })
-      .format(date)
-      .replace(",", "");
-  } catch {
-    return "2026年12月3日 10:39";
-  }
-}
 
 export default function ProjectsPage() {
   const router = useRouter();
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const projects = useWorkspaceStore((s) => s.projects);
+  const projectsHydrated = useWorkspaceStore((s) => s.projectsHydrated);
+  const hydrateProjectsFromServer = useWorkspaceStore(
+    (s) => s.hydrateProjectsFromServer
+  );
   const setEditingProjectId = useWorkspaceStore((s) => s.setEditingProjectId);
+  const addProject = useWorkspaceStore((s) => s.addProject);
+  const updateProject = useWorkspaceStore((s) => s.updateProject);
   const deleteProject = useWorkspaceStore((s) => s.deleteProject);
 
   const [activeTab, setActiveTab] = useState<ProjectsTab>("my-projects");
   const [searchQuery, setSearchQuery] = useState("");
   const [shareFilter, setShareFilter] = useState<ShareFilter>("all");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newDesc, setNewDesc] = useState("");
 
-  const filteredProjects = useMemo(() => {
+  useEffect(() => {
+    if (!projectsHydrated) {
+      hydrateProjectsFromServer();
+    }
+  }, [projectsHydrated, hydrateProjectsFromServer]);
+
+  const sharedByMeProjects = useMemo(
+    () => projects.filter((p) => p.visibility === "shared"),
+    [projects]
+  );
+
+  const filteredMyProjects = useMemo(() => {
     if (!searchQuery.trim()) return projects;
     const q = searchQuery.toLowerCase();
     return projects.filter(
@@ -63,6 +76,28 @@ export default function ProjectsPage() {
         p.description.toLowerCase().includes(q)
     );
   }, [projects, searchQuery]);
+
+  const filteredSharedByMe = useMemo(() => {
+    if (shareFilter === "revoked") return [];
+    const base = sharedByMeProjects;
+    if (!searchQuery.trim()) return base;
+    const q = searchQuery.toLowerCase();
+    return base.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+    );
+  }, [sharedByMeProjects, shareFilter, searchQuery]);
+
+  const handleCreateProject = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    addProject(newName.trim(), newDesc.trim());
+    toast.success(`Created project "${newName.trim()}"`);
+    setNewName("");
+    setNewDesc("");
+    setCreateOpen(false);
+  };
 
   const searchPlaceholder =
     activeTab === "my-projects"
@@ -86,10 +121,22 @@ export default function ProjectsPage() {
         }}
       >
         <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-6 pt-10 pb-12">
-          <h1 className="mb-2 text-2xl font-bold">Projects</h1>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Manage your projects and the shares you&apos;ve sent or received.
-          </p>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="mb-2 text-2xl font-bold">Projects</h1>
+              <p className="text-sm text-muted-foreground">
+                Manage your projects and the shares you&apos;ve sent or received.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="btn-gradient inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
+            >
+              <PlusIcon size={14} strokeWidth={1.8} />
+              New project
+            </button>
+          </div>
           <div
             data-orientation="horizontal"
             role="none"
@@ -131,7 +178,7 @@ export default function ProjectsPage() {
                 >
                   Shared by me
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
-                    0
+                    {sharedByMeProjects.length}
                   </span>
                 </button>
                 <button
@@ -155,8 +202,7 @@ export default function ProjectsPage() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        role="combobox"
-                        aria-expanded="false"
+                        aria-label="Filter shared projects"
                         className="flex cursor-pointer items-center justify-between border border-input bg-input-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 h-9 w-full rounded-lg sm:w-32"
                       >
                         <span className="capitalize">{shareFilter}</span>
@@ -167,16 +213,21 @@ export default function ProjectsPage() {
                         />
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="z-[13000] min-w-[128px]">
-                      {(["all", "active", "revoked"] as ShareFilter[]).map((opt) => (
-                        <DropdownMenuItem
-                          key={opt}
-                          onClick={() => setShareFilter(opt)}
-                          className="cursor-pointer capitalize"
-                        >
-                          {opt}
-                        </DropdownMenuItem>
-                      ))}
+                    <DropdownMenuContent
+                      align="end"
+                      className="z-[13000] min-w-[128px]"
+                    >
+                      {(["all", "active", "revoked"] as ShareFilter[]).map(
+                        (opt) => (
+                          <DropdownMenuItem
+                            key={opt}
+                            onClick={() => setShareFilter(opt)}
+                            className="cursor-pointer capitalize"
+                          >
+                            {opt}
+                          </DropdownMenuItem>
+                        )
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
@@ -200,14 +251,15 @@ export default function ProjectsPage() {
             {activeTab === "my-projects" && (
               <div role="tabpanel" className="mt-0 flex-1">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredProjects.map((project) => (
+                  {filteredMyProjects.map((project) => (
                     <div
                       key={project.id}
                       className="group flex h-full flex-col gap-3 rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <FolderOutlineIcon
+                          <ProjectIcon
+                            iconId={project.icon}
                             size={20}
                             strokeWidth={1.5}
                             className="shrink-0 text-muted-foreground"
@@ -246,6 +298,28 @@ export default function ProjectsPage() {
                                 Edit project
                               </DropdownMenuItem>
                               <DropdownMenuItem
+                                onClick={() => {
+                                  const nextVis =
+                                    project.visibility === "shared"
+                                      ? "private"
+                                      : "shared";
+                                  updateProject(project.id, {
+                                    visibility: nextVis,
+                                  });
+                                  toast.success(
+                                    nextVis === "shared"
+                                      ? `Marked "${project.name}" as shared`
+                                      : `Set "${project.name}" back to private`
+                                  );
+                                }}
+                                className="cursor-pointer gap-2"
+                              >
+                                <PencilEditIcon size={15} strokeWidth={1.1} />
+                                {project.visibility === "shared"
+                                  ? "Make private"
+                                  : "Share project"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
                                 disabled={project.isSystemDefault}
                                 onClick={() => deleteProject(project.id)}
                                 className="cursor-pointer gap-2 text-destructive focus:text-destructive"
@@ -262,25 +336,37 @@ export default function ProjectsPage() {
                         {project.name}
                       </p>
                       <p className="line-clamp-2 text-xs text-muted-foreground">
-                        {project.description}
+                        {project.description || "No description"}
                       </p>
 
-                      <div className="space-y-1 text-xs text-muted-foreground">
+                      <div className="space-y-1 text-xs text-muted-foreground tabular-nums">
                         <span className="flex items-center gap-1.5">
-                          <ClockIcon size={14} strokeWidth={1.5} className="h-3.5 w-3.5" />
-                          <span suppressHydrationWarning>
-                            Created {formatProjectDate(project.createdAt)}
+                          <ClockIcon
+                            size={14}
+                            strokeWidth={1.5}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>
+                            Created {formatDateTimeUtc(project.createdAt)}
                           </span>
                         </span>
                         <span className="flex items-center gap-1.5">
-                          <PencilEditIcon size={14} strokeWidth={1.5} className="h-3.5 w-3.5" />
-                          <span suppressHydrationWarning>
-                            Updated {formatProjectDate(project.updatedAt)}
+                          <PencilEditIcon
+                            size={14}
+                            strokeWidth={1.5}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>
+                            Updated {formatDateTimeUtc(project.updatedAt)}
                           </span>
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-end border-t border-[hsl(var(--sidebar-border))] pt-3">
+                      <div className="flex items-center justify-between border-t border-[hsl(var(--sidebar-border))] pt-3">
+                        <span className="text-xs text-muted-foreground">
+                          {project.chats.length}{" "}
+                          {project.chats.length === 1 ? "chat" : "chats"}
+                        </span>
                         <button
                           type="button"
                           onClick={() =>
@@ -289,7 +375,11 @@ export default function ProjectsPage() {
                           className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-muted-foreground transition-all hover:translate-x-0.5 hover:text-foreground"
                         >
                           Chats
-                          <ChevronRightIcon size={16} strokeWidth={1.5} className="h-4 w-4" />
+                          <ChevronRightIcon
+                            size={16}
+                            strokeWidth={1.5}
+                            className="h-4 w-4"
+                          />
                         </button>
                       </div>
                     </div>
@@ -300,14 +390,69 @@ export default function ProjectsPage() {
 
             {activeTab === "shared-by-me" && (
               <div role="tabpanel" className="mt-0 flex-1">
-                <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
-                  <h3 className="text-lg font-semibold text-foreground">
-                    You haven&apos;t shared anything yet
-                  </h3>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Open a chat and click Share to send a read-only copy to someone.
-                  </p>
-                </div>
+                {filteredSharedByMe.length === 0 ? (
+                  <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
+                    <h3 className="text-lg font-semibold text-foreground">
+                      {shareFilter === "revoked"
+                        ? "No revoked shares"
+                        : "You haven't shared anything yet"}
+                    </h3>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Mark a project as shared from its menu or share a report
+                      from an active chat.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredSharedByMe.map((project) => (
+                      <div
+                        key={project.id}
+                        className="flex h-full flex-col gap-3 rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <ProjectIcon
+                              iconId={project.icon}
+                              size={18}
+                              className="text-muted-foreground"
+                            />
+                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                              Active share
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateProject(project.id, {
+                                visibility: "private",
+                              });
+                              toast.success(`Revoked share for "${project.name}"`);
+                            }}
+                            className="cursor-pointer text-xs font-medium text-destructive hover:underline"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                        <p className="font-medium">{project.name}</p>
+                        <p className="text-xs text-muted-foreground line-clamp-2">
+                          {project.description || "Shared workspace project"}
+                        </p>
+                        <div className="mt-auto flex items-center justify-end border-t border-[hsl(var(--sidebar-border))] pt-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(`/chat-history?project=${project.id}`)
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
+                          >
+                            View chats
+                            <ChevronRightIcon size={16} strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -318,7 +463,8 @@ export default function ProjectsPage() {
                     No shares received
                   </h3>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    When someone shares a project with you, it&apos;ll appear here.
+                    When someone shares a project with you, it&apos;ll appear
+                    here.
                   </p>
                 </div>
               </div>
@@ -326,6 +472,74 @@ export default function ProjectsPage() {
           </div>
         </div>
       </div>
+
+      {/* Create New Project Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <form onSubmit={handleCreateProject}>
+            <DialogHeader>
+              <DialogTitle>Create new project</DialogTitle>
+              <DialogDescription>
+                Organize chats, ROIs, and geospatial reports into a dedicated
+                workspace.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-project-name"
+                  className="text-sm font-medium"
+                >
+                  Name
+                </label>
+                <input
+                  id="new-project-name"
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g., Pacific Northwest Forest Watch"
+                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-project-desc"
+                  className="text-sm font-medium"
+                >
+                  Description
+                </label>
+                <textarea
+                  id="new-project-desc"
+                  rows={3}
+                  maxLength={500}
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="Optional description"
+                  className="flex w-full rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground"
+                />
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!newName.trim()}
+                className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+              >
+                Create project
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

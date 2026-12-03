@@ -9,7 +9,9 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+import { formatShortDateUtc } from "@/lib/utils/date-format";
 
 type ApiKeysTab = "management" | "monitoring";
 
@@ -23,6 +25,16 @@ interface ApiKeyItem {
   revokedAt: string | null;
   createdAt: string;
 }
+
+const SCOPE_OPTIONS = [
+  { id: "analyses:read", label: "analyses:read" },
+  { id: "analyses:write", label: "analyses:write" },
+  { id: "chats:read", label: "chats:read" },
+  { id: "chats:write", label: "chats:write" },
+  { id: "projects:read", label: "projects:read" },
+  { id: "projects:write", label: "projects:write" },
+  { id: "usage:read", label: "usage:read" },
+] as const;
 
 export default function ApiKeysPage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
@@ -38,6 +50,9 @@ export default function ApiKeysPage() {
   });
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
+  const [selectedScopes, setSelectedScopes] = useState<string[]>(
+    SCOPE_OPTIONS.map((s) => s.id)
+  );
   const [creating, setCreating] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [copiedSecret, setCopiedSecret] = useState(false);
@@ -70,21 +85,33 @@ export default function ApiKeysPage() {
     loadKeys();
   }, [loadKeys]);
 
+  const toggleScope = (scopeId: string) => {
+    setSelectedScopes((prev) =>
+      prev.includes(scopeId)
+        ? prev.filter((s) => s !== scopeId)
+        : [...prev, scopeId]
+    );
+  };
+
   const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newKeyName.trim() || creating) return;
+    if (!newKeyName.trim() || selectedScopes.length === 0 || creating) return;
     setCreating(true);
     try {
       const res = await fetch("/api/api-keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newKeyName.trim() }),
+        body: JSON.stringify({
+          name: newKeyName.trim(),
+          scopes: selectedScopes,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         setRevealedKey(data.plaintextKey ?? null);
         setCopiedSecret(false);
         setNewKeyName("");
+        setSelectedScopes(SCOPE_OPTIONS.map((s) => s.id));
         setCreatingOpen(false);
         await loadKeys();
       }
@@ -131,7 +158,8 @@ export default function ApiKeysPage() {
                 API Keys
               </h1>
               <p className="text-sm text-muted-foreground">
-                Manage your API keys and monitor usage for GeoRetina AI API v1 &amp; MCP Connector
+                Manage your API keys and monitor usage for GeoRetina AI API v1
+                &amp; MCP Connector
               </p>
             </div>
             <Link
@@ -166,14 +194,14 @@ export default function ApiKeysPage() {
                   <button
                     type="button"
                     onClick={() => handleCopySecret(revealedKey)}
-                    className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-xs font-medium text-background"
+                    className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background"
                   >
                     {copiedSecret ? "Copied" : "Copy Key"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setRevealedKey(null)}
-                    className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+                    className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
                   >
                     Dismiss
                   </button>
@@ -233,39 +261,71 @@ export default function ApiKeysPage() {
                           </span>
                         </h2>
                         <p className="mt-0.5 text-sm text-muted-foreground">
-                          Authenticate external requests to /api/v1/* and /api/mcp using Authorization: Bearer gr_live_...
+                          Authenticate external requests to /api/v1/* and
+                          /api/mcp using Authorization: Bearer grai_live_...
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setCreatingOpen((v) => !v)}
-                        className="btn-gradient inline-flex items-center gap-2 self-start rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
-                      >
-                        <PlusIcon size={16} strokeWidth={1.5} />
-                        Create API Key
-                      </button>
+                      {apiKeys.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCreatingOpen((v) => !v)}
+                          className="btn-gradient inline-flex cursor-pointer items-center gap-2 self-start rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+                        >
+                          <PlusIcon size={16} strokeWidth={1.5} />
+                          Create API Key
+                        </button>
+                      )}
                     </div>
 
                     {creatingOpen && (
                       <form
                         onSubmit={handleCreateKey}
-                        className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background p-3"
+                        className="mb-5 space-y-3 rounded-lg border border-border bg-background p-4"
                       >
-                        <input
-                          type="text"
-                          required
-                          value={newKeyName}
-                          onChange={(e) => setNewKeyName(e.target.value)}
-                          placeholder="Key name (e.g., Claude Desktop MCP / CI Pipeline)"
-                          className="h-9 min-w-[240px] flex-1 rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
-                        />
-                        <button
-                          type="submit"
-                          disabled={creating}
-                          className="btn-gradient inline-flex h-9 items-center rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
-                        >
-                          {creating ? "Generating..." : "Generate Key"}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            required
+                            value={newKeyName}
+                            onChange={(e) => setNewKeyName(e.target.value)}
+                            placeholder="Key name (e.g., Claude Desktop MCP / CI Pipeline)"
+                            className="h-9 min-w-[240px] flex-1 rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
+                          />
+                          <button
+                            type="submit"
+                            disabled={creating || selectedScopes.length === 0}
+                            className="btn-gradient inline-flex h-9 cursor-pointer items-center rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
+                          >
+                            {creating ? "Generating..." : "Generate Key"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCreatingOpen(false)}
+                            className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+
+                        <div>
+                          <div className="mb-2 text-xs font-medium text-muted-foreground">
+                            Granular Permissions (Scopes)
+                          </div>
+                          <div className="flex flex-wrap gap-3">
+                            {SCOPE_OPTIONS.map((scope) => (
+                              <label
+                                key={scope.id}
+                                className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-foreground"
+                              >
+                                <Checkbox
+                                  checked={selectedScopes.includes(scope.id)}
+                                  onCheckedChange={() => toggleScope(scope.id)}
+                                />
+                                <span className="font-mono">{scope.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
                       </form>
                     )}
 
@@ -283,25 +343,43 @@ export default function ApiKeysPage() {
                           Create your first API key to start making external API
                           v1 and MCP connector requests.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => setCreatingOpen(true)}
-                          className="btn-gradient inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
-                        >
-                          <PlusIcon size={16} strokeWidth={1.5} />
-                          Create API Key
-                        </button>
+                        {!creatingOpen && (
+                          <button
+                            type="button"
+                            onClick={() => setCreatingOpen(true)}
+                            className="btn-gradient inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+                          >
+                            <PlusIcon size={16} strokeWidth={1.5} />
+                            Create API Key
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="overflow-x-auto rounded-lg border border-border bg-background">
                         <table className="w-full text-sm">
                           <thead className="border-b border-border bg-muted/60">
                             <tr>
-                              <th className="px-4 py-2.5 text-left font-semibold">Name</th>
-                              <th className="px-4 py-2.5 text-left font-semibold">Key Prefix</th>
-                              <th className="px-4 py-2.5 text-center font-semibold">Requests</th>
-                              <th className="px-4 py-2.5 text-center font-semibold">Status</th>
-                              <th className="px-4 py-2.5 text-right font-semibold">Action</th>
+                              <th className="px-4 py-2.5 text-left font-semibold">
+                                Name
+                              </th>
+                              <th className="px-4 py-2.5 text-left font-semibold">
+                                Key Prefix
+                              </th>
+                              <th className="px-4 py-2.5 text-left font-semibold">
+                                Scopes
+                              </th>
+                              <th className="px-4 py-2.5 text-center font-semibold">
+                                Requests
+                              </th>
+                              <th className="px-4 py-2.5 text-center font-semibold">
+                                Last Used
+                              </th>
+                              <th className="px-4 py-2.5 text-center font-semibold">
+                                Status
+                              </th>
+                              <th className="px-4 py-2.5 text-right font-semibold">
+                                Action
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
@@ -313,8 +391,30 @@ export default function ApiKeysPage() {
                                 <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
                                   {k.keyPrefix}
                                 </td>
-                                <td className="px-4 py-3 text-center text-muted-foreground">
+                                <td className="px-4 py-3">
+                                  <div className="flex flex-wrap gap-1 max-w-[220px]">
+                                    {(k.scopes ?? []).slice(0, 3).map((sc) => (
+                                      <span
+                                        key={sc}
+                                        className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                                      >
+                                        {sc}
+                                      </span>
+                                    ))}
+                                    {(k.scopes?.length ?? 0) > 3 && (
+                                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                        +{(k.scopes?.length ?? 0) - 3}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-center text-muted-foreground tabular-nums">
                                   {k.requestCount}
+                                </td>
+                                <td className="px-4 py-3 text-center text-xs text-muted-foreground tabular-nums">
+                                  {k.lastUsedAt
+                                    ? formatShortDateUtc(k.lastUsedAt)
+                                    : "Never"}
                                 </td>
                                 <td className="px-4 py-3 text-center">
                                   {k.revokedAt ? (
@@ -332,7 +432,7 @@ export default function ApiKeysPage() {
                                     <button
                                       type="button"
                                       onClick={() => handleRevoke(k.id)}
-                                      className="inline-flex items-center gap-1 rounded-md border border-destructive/30 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-destructive/30 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
                                     >
                                       <TrashIcon size={13} strokeWidth={1.6} />
                                       Revoke
@@ -363,7 +463,7 @@ export default function ApiKeysPage() {
                     <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
                       Active API Keys
                     </div>
-                    <div className="mt-2 text-2xl font-bold text-foreground">
+                    <div className="mt-2 text-2xl font-bold text-foreground tabular-nums">
                       {stats.activeKeys}
                     </div>
                   </div>
@@ -377,7 +477,7 @@ export default function ApiKeysPage() {
                     <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
                       Total Authenticated Requests
                     </div>
-                    <div className="mt-2 text-2xl font-bold text-foreground">
+                    <div className="mt-2 text-2xl font-bold text-foreground tabular-nums">
                       {stats.totalRequests}
                     </div>
                   </div>

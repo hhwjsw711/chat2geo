@@ -1,11 +1,18 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import {
   ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  FolderIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
+  TasksIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
 import {
@@ -15,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+import { formatShortDateUtc } from "@/lib/utils/date-format";
 
 type TasksTab = "active" | "completed" | "schedules";
 type OutcomeFilter = "all" | "succeeded" | "failed" | "cancelled";
@@ -25,26 +33,50 @@ interface TaskItem {
   prompt: string;
   analysisType: string;
   location: string;
+  projectId?: string | null;
+  projectName?: string | null;
   kind: "run" | "schedule";
   cronExpression?: string | null;
   status: "active" | "completed" | "paused";
   outcome?: "succeeded" | "failed" | "cancelled" | null;
+  durationSeconds?: number | null;
   lastRunAt?: string | null;
   nextRunAt?: string | null;
   lastResultSummary?: string | null;
   lastJobId?: string | null;
+  lastChatId?: string | null;
   createdAt: string;
 }
 
 const ANALYSIS_OPTIONS = [
   { id: "lulc_dynamic_world", label: "Land Use / Land Cover" },
+  { id: "land_cover_change", label: "Land Cover Change" },
   { id: "urban_heat_island", label: "Urban Heat Island" },
   { id: "air_pollution", label: "Atmospheric Air Quality" },
   { id: "climate_risk", label: "Climate & Precipitation Risk" },
+  { id: "weather_forecast", label: "Weather Forecast" },
+  { id: "forest_loss", label: "Forest Loss" },
+  { id: "flood_risk_remote_sensing", label: "Remote Sensing Flood Risk" },
+  { id: "vegetation_monitoring", label: "Vegetation Monitoring" },
+  { id: "wildfire_susceptibility", label: "Wildfire Susceptibility" },
+  { id: "physical_risk_screening", label: "Physical Risk Screening" },
   { id: "roi_spatial_profile", label: "ROI Spatial Footprint" },
 ];
 
+const ANALYSIS_LABEL_MAP = Object.fromEntries(
+  ANALYSIS_OPTIONS.map((o) => [o.id, o.label])
+);
+
+function formatDuration(seconds?: number | null): string {
+  if (!seconds || seconds <= 0) return "—";
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  return `${m}m ${s}s`;
+}
+
 export default function TasksPage() {
+  const router = useRouter();
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const [activeTab, setActiveTab] = useState<TasksTab>("active");
   const [searchQuery, setSearchQuery] = useState("");
@@ -53,6 +85,7 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [runningTaskId, setRunningTaskId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [showTrialGate, setShowTrialGate] = useState(false);
 
   // Create form state
   const [newTitle, setNewTitle] = useState("");
@@ -63,6 +96,13 @@ export default function TasksPage() {
     "Monitor urban heat island and daily peak temperatures."
   );
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setShowTrialGate(params.get("plan") === "trial");
+    }
+  }, []);
 
   const loadTasks = useCallback(async () => {
     setIsRefreshing(true);
@@ -145,7 +185,10 @@ export default function TasksPage() {
         setNewTitle("");
         setCreateOpen(false);
         setActiveTab("schedules");
+        toast.success("Schedule created");
         await loadTasks();
+      } else {
+        toast.error("Failed to create schedule");
       }
     } finally {
       setCreating(false);
@@ -159,8 +202,12 @@ export default function TasksPage() {
         method: "POST",
       });
       if (res.ok) {
+        toast.success("Task completed");
         await loadTasks();
         setActiveTab("completed");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Task run failed");
       }
     } finally {
       setRunningTaskId(null);
@@ -179,13 +226,38 @@ export default function TasksPage() {
     }
   };
 
-  const handleDeleteTask = async (taskId: string) => {
+  const handleDeleteTask = async (taskId: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
       method: "DELETE",
     });
     if (res.ok) {
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      toast.success("Task deleted");
     }
+  };
+
+  const handleOpenCompletedTask = async (task: TaskItem) => {
+    if (task.lastChatId) {
+      router.push(`/chat/${task.lastChatId}`);
+      return;
+    }
+    if (task.lastJobId) {
+      try {
+        const res = await fetch(`/api/v1/analyses/${encodeURIComponent(task.lastJobId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const reportId = data.job?.reportId;
+          if (reportId) {
+            router.push(`/reports/${encodeURIComponent(reportId)}`);
+            return;
+          }
+        }
+      } catch {
+        // fall through
+      }
+    }
+    toast(task.lastResultSummary || "Run details saved.");
   };
 
   const tabButtonClass =
@@ -219,14 +291,16 @@ export default function TasksPage() {
                 Track your analysis tasks and the schedules that run them.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setCreateOpen((v) => !v)}
-              className="btn-gradient inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
-            >
-              <PlusIcon size={14} strokeWidth={1.8} />
-              New Schedule
-            </button>
+            {!showTrialGate && (
+              <button
+                type="button"
+                onClick={() => setCreateOpen((v) => !v)}
+                className="btn-gradient inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
+              >
+                <PlusIcon size={14} strokeWidth={1.8} />
+                New Schedule
+              </button>
+            )}
           </div>
           <div
             data-orientation="horizontal"
@@ -234,7 +308,7 @@ export default function TasksPage() {
             className="shrink-0 h-px w-full mb-5 bg-border"
           />
 
-          {createOpen && (
+          {createOpen && !showTrialGate && (
             <form
               onSubmit={handleCreateSchedule}
               className="mb-5 rounded-xl border border-border bg-card p-5 space-y-4"
@@ -246,7 +320,7 @@ export default function TasksPage() {
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="text-xs text-muted-foreground hover:text-foreground"
+                  className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
                 >
                   Cancel
                 </button>
@@ -296,7 +370,7 @@ export default function TasksPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Cron Expression
+                    Cron Expression (UTC)
                   </label>
                   <input
                     type="text"
@@ -323,7 +397,7 @@ export default function TasksPage() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="btn-gradient inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
+                  className="btn-gradient inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
                 >
                   {creating ? "Creating..." : "Create Schedule"}
                 </button>
@@ -390,8 +464,6 @@ export default function TasksPage() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        role="combobox"
-                        aria-expanded="false"
                         aria-label="Filter by outcome"
                         className="flex cursor-pointer items-center justify-between border border-input bg-input-background px-3 py-2 ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 h-9 w-40 shrink-0 rounded-lg text-sm"
                       >
@@ -403,18 +475,21 @@ export default function TasksPage() {
                         />
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="z-[13000] min-w-[160px]">
-                      {(["all", "succeeded", "failed", "cancelled"] as OutcomeFilter[]).map(
-                        (opt) => (
-                          <DropdownMenuItem
-                            key={opt}
-                            onClick={() => setOutcomeFilter(opt)}
-                            className="cursor-pointer capitalize"
-                          >
-                            {opt} ({outcomeCounts[opt]})
-                          </DropdownMenuItem>
-                        )
-                      )}
+                    <DropdownMenuContent
+                      align="end"
+                      className="z-[13000] min-w-[160px]"
+                    >
+                      {(
+                        ["all", "succeeded", "failed", "cancelled"] as OutcomeFilter[]
+                      ).map((opt) => (
+                        <DropdownMenuItem
+                          key={opt}
+                          onClick={() => setOutcomeFilter(opt)}
+                          className="cursor-pointer capitalize"
+                        >
+                          {opt} ({outcomeCounts[opt]})
+                        </DropdownMenuItem>
+                      ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
@@ -448,8 +523,28 @@ export default function TasksPage() {
               </div>
             </div>
 
-            {/* Tab Content */}
-            {visibleItems.length === 0 ? (
+            {/* Schedules Trial Gate when ?plan=trial */}
+            {activeTab === "schedules" && showTrialGate ? (
+              <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-border bg-card/60 px-6 py-16 text-center">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full btn-gradient text-background">
+                  <TasksIcon size={22} strokeWidth={1.5} />
+                </div>
+                <h2 className="text-lg font-semibold text-foreground">
+                  Scheduled tasks are not available on your plan
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                  Upgrade to Pro to automate recurring geospatial monitoring on
+                  custom cron schedules.
+                </p>
+                <Link
+                  href="/billing/renew"
+                  className="btn-gradient mt-6 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+                >
+                  <span>Upgrade to Pro</span>
+                  <ChevronRightIcon size={14} strokeWidth={1.5} />
+                </Link>
+              </div>
+            ) : visibleItems.length === 0 ? (
               <div className="mt-0 flex min-h-0 flex-1 flex-col">
                 <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/40 px-6 py-16 text-center">
                   <p className="text-sm font-medium text-foreground">
@@ -463,10 +558,87 @@ export default function TasksPage() {
                     {activeTab === "active"
                       ? "Tasks that are queued or currently running will show up here."
                       : activeTab === "completed"
-                      ? "Run any schedule below or execute an analysis to see completed run history here."
+                      ? "Run any analysis in chat or execute a schedule to see completed runs here."
                       : "Create a recurring schedule to automatically monitor land cover, urban heat, or air quality."}
                   </p>
                 </div>
+              </div>
+            ) : activeTab === "completed" ? (
+              /* Harvested 3-column Completed Task Card Grid (<article role="button">) */
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleItems.map((task) => {
+                  const statusColor =
+                    task.outcome === "failed"
+                      ? "bg-red-500"
+                      : task.outcome === "cancelled"
+                      ? "bg-amber-500"
+                      : "bg-emerald-500";
+                  const categoryLabel =
+                    ANALYSIS_LABEL_MAP[task.analysisType] ?? task.analysisType;
+                  return (
+                    <article
+                      key={task.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleOpenCompletedTask(task)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleOpenCompletedTask(task);
+                        }
+                      }}
+                      className="group relative flex h-full cursor-pointer flex-col justify-between rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-4 transition-all hover:border-foreground/25 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${statusColor}`}
+                              aria-label={task.outcome ?? "succeeded"}
+                            />
+                            <h3 className="truncate text-sm font-semibold text-foreground">
+                              {task.title}
+                            </h3>
+                          </div>
+                          <ChevronRightIcon
+                            size={16}
+                            strokeWidth={1.6}
+                            className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                          />
+                        </div>
+
+                        <p className="mt-1.5 text-xs font-medium text-muted-foreground">
+                          {categoryLabel}
+                        </p>
+
+                        {task.lastResultSummary && (
+                          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-foreground/80">
+                            {task.lastResultSummary}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[hsl(var(--sidebar-border))] pt-3 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5 truncate max-w-[55%]">
+                          <FolderIcon size={13} strokeWidth={1.5} className="shrink-0" />
+                          <span className="truncate">
+                            {task.projectName || "Personal Workspace"}
+                          </span>
+                        </span>
+
+                        <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
+                          <span>
+                            {formatShortDateUtc(task.lastRunAt || task.createdAt)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <ClockIcon size={12} strokeWidth={1.5} />
+                            {formatDuration(task.durationSeconds)}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="space-y-3">
@@ -484,23 +656,18 @@ export default function TasksPage() {
                           <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                             {task.location}
                           </span>
-                          <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-mono text-muted-foreground">
-                            {task.analysisType}
+                          <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {ANALYSIS_LABEL_MAP[task.analysisType] ??
+                              task.analysisType}
                           </span>
                           {task.cronExpression && (
                             <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-mono text-muted-foreground">
                               cron: {task.cronExpression}
                             </span>
                           )}
-                          {task.outcome && (
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
-                                task.outcome === "succeeded"
-                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                  : "bg-destructive/15 text-destructive"
-                              }`}
-                            >
-                              {task.outcome}
+                          {task.nextRunAt && task.kind === "schedule" && (
+                            <span className="text-[11px] text-muted-foreground">
+                              Next: {formatShortDateUtc(task.nextRunAt)}
                             </span>
                           )}
                         </div>
@@ -520,14 +687,16 @@ export default function TasksPage() {
                               type="button"
                               disabled={runningTaskId === task.id}
                               onClick={() => handleRunTaskNow(task.id)}
-                              className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+                              className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
                             >
-                              {runningTaskId === task.id ? "Running..." : "Run Now"}
+                              {runningTaskId === task.id
+                                ? "Running..."
+                                : "Run Now"}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleTogglePause(task)}
-                              className="inline-flex h-8 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                              className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
                             >
                               {task.status === "paused" ? "Resume" : "Pause"}
                             </button>
@@ -535,9 +704,9 @@ export default function TasksPage() {
                         )}
                         <button
                           type="button"
-                          onClick={() => handleDeleteTask(task.id)}
+                          onClick={(e) => handleDeleteTask(task.id, e)}
                           aria-label="Delete task"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
                         >
                           <TrashIcon size={14} strokeWidth={1.6} />
                         </button>

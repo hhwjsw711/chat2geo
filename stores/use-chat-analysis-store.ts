@@ -166,7 +166,7 @@ export const CENTRAL_PARK_ROI_POLYGON: GeoJSON.Polygon = {
 export const CENTRAL_PARK_LAYER: AnalysisMapLayer = {
   id: "layer-central-park-lulc-2020",
   name: "Land Use/Land Cover - Central Park Land Cover Map Summer 2020",
-  createdAt: "2026年12月3日 11:16",
+  createdAt: "Dec 3, 2026 11:16",
   visible: true,
   opacity: 0.9,
   kind: "raster",

@@ -2,15 +2,26 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import {
   ChevronRightIcon,
   FolderOutlineIcon,
   KnowledgeBaseIcon,
+  MoreVerticalIcon,
+  PencilEditIcon,
   PlusIcon,
   SearchIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+import { formatShortDateUtc } from "@/lib/utils/date-format";
 
 interface KbDocument {
   id: string;
@@ -39,18 +50,6 @@ interface RagHit {
   snippet: string;
 }
 
-function formatShortDate(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
-}
-
 export default function KnowledgeBasePage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const sidebarOffset = isSidebarCollapsed
@@ -61,10 +60,13 @@ export default function KnowledgeBasePage() {
   const [groups, setGroups] = useState<KbGroup[]>([]);
   const [documents, setDocuments] = useState<KbDocument[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [uploading, setUploading] = useState(false);
   const [addingGroup, setAddingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
+  const [renameGroupValue, setRenameGroupValue] = useState("");
   const [ragHits, setRagHits] = useState<RagHit[]>([]);
   const [searchingRag, setSearchingRag] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -98,6 +100,7 @@ export default function KnowledgeBasePage() {
 
   useEffect(() => {
     loadData();
+    setSelectedDocIds([]);
   }, [loadData]);
 
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -120,7 +123,8 @@ export default function KnowledgeBasePage() {
         );
         await loadData();
       } else {
-        setStatusMessage("Failed to upload document.");
+        const data = await res.json().catch(() => ({}));
+        setStatusMessage(data.error || "Failed to upload document.");
       }
     } finally {
       setUploading(false);
@@ -139,17 +143,70 @@ export default function KnowledgeBasePage() {
     if (res.ok) {
       setNewGroupName("");
       setAddingGroup(false);
+      toast.success("Group created");
       await loadData();
     }
   };
 
+  const handleRenameGroup = async (e: React.FormEvent, groupId: string) => {
+    e.preventDefault();
+    if (!renameGroupValue.trim()) return;
+    const res = await fetch(
+      `/api/knowledge-base/groups/${encodeURIComponent(groupId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: renameGroupValue.trim() }),
+      }
+    );
+    if (res.ok) {
+      setRenamingGroupId(null);
+      setRenameGroupValue("");
+      toast.success("Group renamed");
+      await loadData();
+    } else {
+      toast.error("Failed to rename group");
+    }
+  };
+
+  const handleDeleteGroup = async (groupId: string) => {
+    const res = await fetch(
+      `/api/knowledge-base/groups/${encodeURIComponent(groupId)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      if (selectedGroupId === groupId) setSelectedGroupId(null);
+      toast.success("Group deleted (documents moved to All Documents)");
+      await loadData();
+    } else {
+      toast.error("Failed to delete group");
+    }
+  };
+
   const handleDeleteDocument = async (id: string) => {
-    const res = await fetch(`/api/knowledge-base/documents/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+    const res = await fetch(
+      `/api/knowledge-base/documents/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    );
     if (res.ok) {
       setDocuments((prev) => prev.filter((d) => d.id !== id));
+      setSelectedDocIds((prev) => prev.filter((x) => x !== id));
     }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedDocIds.length === 0) return;
+    const ids = [...selectedDocIds];
+    await Promise.all(
+      ids.map((id) =>
+        fetch(`/api/knowledge-base/documents/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        })
+      )
+    );
+    setDocuments((prev) => prev.filter((d) => !ids.includes(d.id)));
+    setSelectedDocIds([]);
+    toast.success(`Deleted ${ids.length} ${ids.length === 1 ? "document" : "documents"}`);
   };
 
   const handleRagSearch = async (e: React.FormEvent) => {
@@ -185,6 +242,26 @@ export default function KnowledgeBasePage() {
     );
   }, [documents, searchQuery]);
 
+  const allSelected =
+    filteredDocs.length > 0 &&
+    filteredDocs.every((d) => selectedDocIds.includes(d.id));
+  const someSelected =
+    !allSelected && filteredDocs.some((d) => selectedDocIds.includes(d.id));
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedDocIds([]);
+    } else {
+      setSelectedDocIds(filteredDocs.map((d) => d.id));
+    }
+  };
+
+  const toggleSelectDoc = (id: string) => {
+    setSelectedDocIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
   const activeGroupTitle =
     selectedGroupId === null
       ? "All Documents"
@@ -193,7 +270,7 @@ export default function KnowledgeBasePage() {
   return (
     <>
       <div
-        className="flex h-screen overflow-hidden grow transition-all duration-300 text-foreground"
+        className="relative flex h-screen overflow-hidden grow transition-all duration-300 text-foreground"
         style={{
           backgroundColor: "hsl(var(--background-chat-area))",
           marginLeft: sidebarOffset,
@@ -211,7 +288,7 @@ export default function KnowledgeBasePage() {
             <button
               type="button"
               onClick={() => setAddingGroup((v) => !v)}
-              className="btn-gradient mx-auto flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+              className="btn-gradient mx-auto flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
               <PlusIcon size={14} strokeWidth={1.5} />
               Add Group
@@ -227,7 +304,7 @@ export default function KnowledgeBasePage() {
                 />
                 <button
                   type="submit"
-                  className="h-8 rounded-md bg-foreground px-2.5 text-xs font-medium text-background"
+                  className="h-8 cursor-pointer rounded-md bg-foreground px-2.5 text-xs font-medium text-background"
                 >
                   Save
                 </button>
@@ -257,23 +334,87 @@ export default function KnowledgeBasePage() {
               {groups.map((grp) => (
                 <li
                   key={grp.id}
-                  onClick={() => setSelectedGroupId(grp.id)}
-                  className={`group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 cursor-pointer transition-colors ${
+                  className={`group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 transition-colors ${
                     selectedGroupId === grp.id
                       ? "bg-foreground/10 text-foreground font-semibold"
                       : "text-muted-foreground"
                   }`}
                 >
-                  <div className="flex items-center min-w-0">
-                    <FolderOutlineIcon
-                      size={18}
-                      strokeWidth={1.5}
-                      className="shrink-0"
-                    />
-                    <span className="ml-3 truncate text-sm font-medium">
-                      {grp.name}
-                    </span>
-                  </div>
+                  {renamingGroupId === grp.id ? (
+                    <form
+                      onSubmit={(e) => handleRenameGroup(e, grp.id)}
+                      className="flex w-full items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameGroupValue}
+                        onChange={(e) => setRenameGroupValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setRenamingGroupId(null);
+                        }}
+                        className="h-7 min-w-0 flex-1 rounded border border-input bg-input-background px-2 text-xs text-foreground"
+                      />
+                      <button
+                        type="submit"
+                        className="h-7 cursor-pointer rounded bg-foreground px-2 text-[11px] font-medium text-background"
+                      >
+                        OK
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGroupId(grp.id)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center text-left"
+                      >
+                        <FolderOutlineIcon
+                          size={18}
+                          strokeWidth={1.5}
+                          className="shrink-0"
+                        />
+                        <span className="ml-3 truncate text-sm font-medium">
+                          {grp.name}
+                        </span>
+                      </button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Group actions for ${grp.name}`}
+                            className="ml-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded opacity-0 transition-opacity hover:bg-foreground/10 group-hover:opacity-100 focus:opacity-100"
+                          >
+                            <MoreVerticalIcon size={14} strokeWidth={1.3} />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          side="right"
+                          className="z-[13000] min-w-[140px]"
+                        >
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setRenamingGroupId(grp.id);
+                              setRenameGroupValue(grp.name);
+                            }}
+                            className="cursor-pointer gap-2"
+                          >
+                            <PencilEditIcon size={14} strokeWidth={1.3} />
+                            Rename
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleDeleteGroup(grp.id)}
+                            className="cursor-pointer gap-2 text-destructive focus:text-destructive"
+                          >
+                            <TrashIcon size={14} strokeWidth={1.3} />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -296,7 +437,10 @@ export default function KnowledgeBasePage() {
           />
 
           <div className="mb-4">
-            <form onSubmit={handleRagSearch} className="flex flex-wrap items-center gap-3">
+            <form
+              onSubmit={handleRagSearch}
+              className="flex flex-wrap items-center gap-3"
+            >
               <div className="relative w-full max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
                   <SearchIcon size={16} strokeWidth={1.5} className="h-4 w-4" />
@@ -312,7 +456,7 @@ export default function KnowledgeBasePage() {
               <button
                 type="submit"
                 disabled={searchingRag || !searchQuery.trim()}
-                className="inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                className="inline-flex h-10 cursor-pointer items-center rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
               >
                 {searchingRag ? "Searching..." : "RAG Search"}
               </button>
@@ -327,7 +471,7 @@ export default function KnowledgeBasePage() {
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-gradient flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
+                className="btn-gradient flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
               >
                 <PlusIcon size={14} strokeWidth={1.5} />
                 {uploading ? "Indexing..." : "Add Document"}
@@ -349,7 +493,7 @@ export default function KnowledgeBasePage() {
                 <button
                   type="button"
                   onClick={() => setRagHits([])}
-                  className="text-xs text-muted-foreground hover:text-foreground"
+                  className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
                 >
                   Clear
                 </button>
@@ -376,11 +520,21 @@ export default function KnowledgeBasePage() {
           <div className="flex-1 min-h-0">
             <div className="relative overflow-hidden h-full max-h-full pb-2 rounded-lg border border-border">
               <div className="h-full w-full overflow-auto rounded-[inherit]">
-                <table className="w-full caption-bottom text-sm mb-3 min-w-[42rem]">
-                  <thead className="[&_tr]:border-b sticky top-0 bg-muted">
+                <table className="w-full caption-bottom text-sm mb-3 min-w-[48rem]">
+                  <thead className="[&_tr]:border-b sticky top-0 bg-muted z-10">
                     <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-10">
-                        <span className="sr-only">Select</span>
+                        <Checkbox
+                          aria-label="Select all documents"
+                          checked={
+                            allSelected
+                              ? true
+                              : someSelected
+                              ? "indeterminate"
+                              : false
+                          }
+                          onCheckedChange={toggleSelectAll}
+                        />
                       </th>
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
                         Name
@@ -398,6 +552,9 @@ export default function KnowledgeBasePage() {
                         Created
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
+                        Updated
+                      </th>
+                      <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
                         Actions
                       </th>
                     </tr>
@@ -407,54 +564,67 @@ export default function KnowledgeBasePage() {
                       <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                         <td
                           className="p-4 align-middle text-center text-muted-foreground"
-                          colSpan={7}
+                          colSpan={8}
                         >
-                          No documents found. Upload a PDF, DOCX, Markdown, TXT, or CSV file to index it for RAG.
+                          No documents found. Upload a PDF, DOCX, Markdown, TXT,
+                          or CSV file to index it for RAG.
                         </td>
                       </tr>
                     ) : (
-                      filteredDocs.map((doc) => (
-                        <tr
-                          key={doc.id}
-                          className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]"
-                        >
-                          <td className="px-4 py-3 text-center">
-                            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-foreground">
-                              {doc.name}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {doc.chunkCount} indexed RAG chunks
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <span className="rounded bg-muted px-2 py-0.5 text-xs font-mono">
-                              {doc.type}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-center text-muted-foreground">
-                            {doc.ownerName}
-                          </td>
-                          <td className="px-4 py-3 text-center text-muted-foreground">
-                            {doc.pages}
-                          </td>
-                          <td className="px-4 py-3 text-center text-muted-foreground">
-                            {formatShortDate(doc.createdAt)}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDocument(doc.id)}
-                              aria-label={`Delete ${doc.name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
-                            >
-                              <TrashIcon size={15} strokeWidth={1.6} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
+                      filteredDocs.map((doc) => {
+                        const checked = selectedDocIds.includes(doc.id);
+                        return (
+                          <tr
+                            key={doc.id}
+                            className={`border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)] ${
+                              checked ? "bg-foreground/[0.04]" : ""
+                            }`}
+                          >
+                            <td className="px-4 py-3 align-middle">
+                              <Checkbox
+                                aria-label={`Select ${doc.name}`}
+                                checked={checked}
+                                onCheckedChange={() => toggleSelectDoc(doc.id)}
+                              />
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-medium text-foreground">
+                                {doc.name}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {doc.chunkCount} indexed RAG chunks
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <span className="rounded bg-muted px-2 py-0.5 text-xs font-mono">
+                                {doc.type}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-center text-muted-foreground">
+                              {doc.ownerName}
+                            </td>
+                            <td className="px-4 py-3 text-center text-muted-foreground tabular-nums">
+                              {doc.pages}
+                            </td>
+                            <td className="px-4 py-3 text-center text-muted-foreground tabular-nums">
+                              {formatShortDateUtc(doc.createdAt)}
+                            </td>
+                            <td className="px-4 py-3 text-center text-muted-foreground tabular-nums">
+                              {formatShortDateUtc(doc.updatedAt || doc.createdAt)}
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDocument(doc.id)}
+                                aria-label={`Delete ${doc.name}`}
+                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                              >
+                                <TrashIcon size={15} strokeWidth={1.6} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -462,6 +632,33 @@ export default function KnowledgeBasePage() {
             </div>
           </div>
         </div>
+
+        {/* Floating Bulk Delete Bar */}
+        {selectedDocIds.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-6 z-40 flex justify-center px-4">
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 shadow-lg">
+              <span className="px-2 text-sm font-medium text-foreground">
+                {selectedDocIds.length} selected
+              </span>
+              <div className="h-5 w-px bg-border" />
+              <button
+                type="button"
+                onClick={() => setSelectedDocIds([])}
+                className="inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-sm font-medium hover:bg-hover"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-destructive px-3 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
+              >
+                <TrashIcon size={14} strokeWidth={1.5} />
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Optional Trial Upgrade Gate Overlay (shown when ?plan=trial) */}
@@ -484,8 +681,8 @@ export default function KnowledgeBasePage() {
               Knowledge Base is not available on your plan
             </h2>
             <p className="text-sm text-muted-foreground mb-6">
-              Let AI integrate geospatial analyses with your documents for richer,
-              project-aware context.
+              Let AI integrate geospatial analyses with your documents for
+              richer, project-aware context.
             </p>
             <Link
               href="/billing/renew"

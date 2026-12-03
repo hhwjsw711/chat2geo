@@ -43,7 +43,12 @@ import {
 import { SettingsTabId, useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import { logout } from "@/app/(auth)/login/actions";
-import { Moon } from "lucide-react";
+import { createClient } from "@/utils/supabase/client";
+import {
+  computeLicensePeriodStats,
+  formatShortDateUtc,
+} from "@/lib/utils/date-format";
+import { Moon, CheckCircle2, KeyRound } from "lucide-react";
 
 const SETTINGS_NAV: Array<{
   id: SettingsTabId;
@@ -102,25 +107,24 @@ function getInitials(name: string) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function formatLicenseDate(raw: string, fallback: string) {
-  if (!raw) return fallback;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return raw;
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+interface ConnectedApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes?: string[];
+  lastUsedAt?: string | null;
+  createdAt?: string;
 }
 
 export default function SettingsModal() {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
 
   const isSettingsOpen = useWorkspaceStore((s) => s.isSettingsOpen);
   const closeSettings = useWorkspaceStore((s) => s.closeSettings);
   const settingsTab = useWorkspaceStore((s) => s.settingsTab);
   const setSettingsTab = useWorkspaceStore((s) => s.setSettingsTab);
+  const startTour = useWorkspaceStore((s) => s.startTour);
 
   const unitSystem = useWorkspaceStore((s) => s.unitSystem);
   const setUnitSystem = useWorkspaceStore((s) => s.setUnitSystem);
@@ -128,22 +132,67 @@ export default function SettingsModal() {
   const setDesktopNotifications = useWorkspaceStore((s) => s.setDesktopNotifications);
   const useSavedMemory = useWorkspaceStore((s) => s.useSavedMemory);
   const setUseSavedMemory = useWorkspaceStore((s) => s.setUseSavedMemory);
+  const integrations = useWorkspaceStore((s) => s.integrations);
+  const hydrateIntegrationsFromServer = useWorkspaceStore(
+    (s) => s.hydrateIntegrationsFromServer
+  );
+  const setIntegrationState = useWorkspaceStore((s) => s.setIntegrationState);
 
-  const userName = useUserStore((s) => s.userName) || "Mi Ya";
-  const userEmail = useUserStore((s) => s.userEmail) || "miya32@zumi.dev";
+  const userName = useUserStore((s) => s.userName) || "Account";
+  const userEmail = useUserStore((s) => s.userEmail) || "—";
   const userRole = (useUserStore((s) => s.userRole) || "USER").toUpperCase();
-  const userOrganization = useUserStore((s) => s.userOrganization) || "ZuMi";
+  const userOrganization = useUserStore((s) => s.userOrganization) || "Personal";
   const licenseStartDate = useUserStore((s) => s.licenseStartDate);
   const licenseEndDate = useUserStore((s) => s.licenseEndDate);
 
+  const [mounted, setMounted] = useState(false);
+  const [notifStatus, setNotifStatus] = useState<string>(
+    "Get alerted when a chat needs your attention"
+  );
+
+  // Memory state
   const [memoryResetStatus, setMemoryResetStatus] = useState("");
-  const [mfaNotice, setMfaNotice] = useState(false);
+  const [confirmResetMemory, setConfirmResetMemory] = useState(false);
   const [savedMemories, setSavedMemories] = useState<
     Array<{ id: string; content: string; category: string; createdAt: string }>
   >([]);
   const [showMemoriesDrawer, setShowMemoriesDrawer] = useState(false);
   const [newMemoryText, setNewMemoryText] = useState("");
   const [savingMemory, setSavingMemory] = useState(false);
+
+  // Security / MFA state
+  const [mfaLoading, setMfaLoading] = useState(false);
+  const [mfaEnrolled, setMfaEnrolled] = useState(false);
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaQrSvg, setMfaQrSvg] = useState<string | null>(null);
+  const [mfaSecret, setMfaSecret] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaMessage, setMfaMessage] = useState<string>("");
+
+  // Connected apps state
+  const [connectedKeys, setConnectedKeys] = useState<ConnectedApiKey[]>([]);
+  const [loadingApps, setLoadingApps] = useState(false);
+
+  // Feedback modal state
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackCategory, setFeedbackCategory] = useState("Feature Request");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackResult, setFeedbackResult] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+    if (typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "denied") {
+        setNotifStatus("Blocked in browser settings. Enable notifications in site permissions.");
+      } else if (Notification.permission === "granted" && desktopNotifications) {
+        setNotifStatus("Desktop notifications are enabled for this browser.");
+      }
+    }
+  }, [desktopNotifications]);
 
   useEffect(() => {
     if (!isSettingsOpen || settingsTab !== "memory") return;
@@ -156,6 +205,220 @@ export default function SettingsModal() {
       })
       .catch(() => {});
   }, [isSettingsOpen, settingsTab]);
+
+  useEffect(() => {
+    if (!isSettingsOpen || settingsTab !== "connected-apps") return;
+    setLoadingApps(true);
+    hydrateIntegrationsFromServer();
+    fetch("/api/api-keys")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.keys)) {
+          setConnectedKeys(data.keys);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingApps(false));
+  }, [isSettingsOpen, settingsTab, hydrateIntegrationsFromServer]);
+
+  useEffect(() => {
+    if (!isSettingsOpen || settingsTab !== "security") return;
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseKey) return;
+    const supabase = createClient();
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => {
+        const verified = data?.totp?.find((f) => f.status === "verified");
+        if (verified) {
+          setMfaEnrolled(true);
+          setMfaFactorId(verified.id);
+        }
+      })
+      .catch(() => {});
+  }, [isSettingsOpen, settingsTab]);
+
+  const handleToggleDesktopNotifications = async () => {
+    if (desktopNotifications) {
+      setDesktopNotifications(false);
+      setNotifStatus("Desktop notifications paused.");
+      return;
+    }
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setDesktopNotifications(false);
+      setNotifStatus("Desktop notifications are not supported by this browser.");
+      return;
+    }
+    if (Notification.permission === "granted") {
+      setDesktopNotifications(true);
+      setNotifStatus("Desktop notifications are enabled for this browser.");
+      return;
+    }
+    if (Notification.permission === "denied") {
+      setDesktopNotifications(false);
+      setNotifStatus("Blocked in browser settings. Allow notifications in site permissions.");
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === "granted") {
+        setDesktopNotifications(true);
+        setNotifStatus("Desktop notifications are enabled for this browser.");
+      } else {
+        setDesktopNotifications(false);
+        setNotifStatus("Permission was not granted for desktop notifications.");
+      }
+    } catch {
+      setDesktopNotifications(false);
+      setNotifStatus("Unable to request notification permission in this context.");
+    }
+  };
+
+  const handleEnrollMfa = async () => {
+    setMfaLoading(true);
+    setMfaMessage("");
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) {
+        setMfaMessage(
+          "Sign in with a Supabase Auth account to enroll a TOTP authenticator factor. Self-hosted workspace sessions use local access controls."
+        );
+        return;
+      }
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: "GeoRetina Authenticator",
+      });
+      if (error || !data) {
+        setMfaMessage(error?.message || "Unable to start TOTP enrollment.");
+        return;
+      }
+      setMfaFactorId(data.id);
+      setMfaQrSvg(data.totp.qr_code || null);
+      setMfaSecret(data.totp.secret || null);
+      setMfaMessage("Scan the QR code with Google Authenticator or 1Password, then enter the 6-digit code below.");
+    } catch (err) {
+      setMfaMessage(
+        err instanceof Error ? err.message : "Failed to initialize authenticator setup."
+      );
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const handleVerifyMfa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaFactorId || mfaCode.trim().length < 6) return;
+    setMfaLoading(true);
+    setMfaMessage("");
+    try {
+      const supabase = createClient();
+      const { data: challenge, error: challengeErr } =
+        await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
+      if (challengeErr || !challenge) {
+        setMfaMessage(challengeErr?.message || "Failed to create MFA challenge.");
+        return;
+      }
+      const { error: verifyErr } = await supabase.auth.mfa.verify({
+        factorId: mfaFactorId,
+        challengeId: challenge.id,
+        code: mfaCode.trim(),
+      });
+      if (verifyErr) {
+        setMfaMessage(verifyErr.message || "Invalid verification code.");
+        return;
+      }
+      setMfaEnrolled(true);
+      setMfaQrSvg(null);
+      setMfaSecret(null);
+      setMfaCode("");
+      setMfaMessage("Two-step verification is now active on your account.");
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const handleDisableMfa = async () => {
+    if (!mfaFactorId) return;
+    setMfaLoading(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.mfa.unenroll({ factorId: mfaFactorId });
+      if (error) {
+        setMfaMessage(error.message);
+        return;
+      }
+      setMfaEnrolled(false);
+      setMfaFactorId(null);
+      setMfaMessage("Two-step verification has been turned off.");
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const handleRevokeConnectedKey = async (keyId: string) => {
+    const res = await fetch(`/api/api-keys/${encodeURIComponent(keyId)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setConnectedKeys((prev) => prev.filter((k) => k.id !== keyId));
+    }
+  };
+
+  const handleDisconnectIntegration = async (
+    provider: "arcgis_online" | "google_drive" | "onedrive"
+  ) => {
+    const res = await fetch("/api/integrations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, action: "disconnect" }),
+    });
+    if (res.ok) {
+      setIntegrationState(provider, { provider, connected: false, accountLabel: undefined });
+    }
+  };
+
+  const handleSubmitFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!feedbackMessage.trim() || feedbackSubmitting) return;
+    setFeedbackSubmitting(true);
+    setFeedbackResult(null);
+    try {
+      const res = await fetch("/api/sendfeedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: feedbackCategory,
+          message: feedbackMessage.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedbackResult({
+          ok: false,
+          text: data.error || "Unable to send feedback right now.",
+        });
+      } else {
+        setFeedbackResult({
+          ok: true,
+          text:
+            data.delivery === "email"
+              ? "Feedback emailed to the GeoRetina team. Thank you!"
+              : "Feedback recorded successfully. Thank you for helping improve GeoRetina AI!",
+        });
+        setFeedbackMessage("");
+      }
+    } catch {
+      setFeedbackResult({
+        ok: false,
+        text: "Network error while sending feedback.",
+      });
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
 
   const handleAddMemory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -192,11 +455,22 @@ export default function SettingsModal() {
   const handleResetAllMemories = async () => {
     await fetch("/api/v1/memories", { method: "DELETE" });
     setSavedMemories([]);
+    setConfirmResetMemory(false);
     setMemoryResetStatus("Saved memory has been cleared.");
   };
 
-  const startFormatted = formatLicenseDate(licenseStartDate, "Dec 3, 2026");
-  const endFormatted = formatLicenseDate(licenseEndDate, "Dec 17, 2026");
+  const licenseStats = mounted
+    ? computeLicensePeriodStats(licenseStartDate, licenseEndDate)
+    : null;
+  const startFormatted = licenseStats
+    ? formatShortDateUtc(licenseStats.startIso)
+    : formatShortDateUtc(licenseStartDate);
+  const endFormatted = licenseStats
+    ? formatShortDateUtc(licenseStats.endIso)
+    : formatShortDateUtc(licenseEndDate);
+  const connectedIntegrations = Object.entries(integrations).filter(
+    ([, item]) => item.connected
+  );
 
   return (
     <Dialog
@@ -347,13 +621,21 @@ export default function SettingsModal() {
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/5">
                           <div
                             className="h-full rounded-full transition-all bg-emerald-500"
-                            style={{ width: "3.22496%" }}
+                            style={{
+                              width: `${licenseStats ? Math.max(2, licenseStats.elapsedPercent) : 2}%`,
+                            }}
                           />
                         </div>
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-muted-foreground">License period</span>
                           <span className="font-medium tabular-nums text-foreground/80">
-                            14 days remaining
+                            {licenseStats
+                              ? licenseStats.isExpired
+                                ? "Expired"
+                                : `${licenseStats.daysRemaining} ${
+                                    licenseStats.daysRemaining === 1 ? "day" : "days"
+                                  } remaining`
+                              : "Active"}
                           </span>
                         </div>
                       </div>
@@ -378,25 +660,98 @@ export default function SettingsModal() {
                           </p>
                         </div>
                       </div>
-                      <span className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium bg-foreground/5 text-muted-foreground">
-                        Off
+                      <span
+                        className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+                          mfaEnrolled
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-foreground/5 text-muted-foreground"
+                        }`}
+                      >
+                        {mfaEnrolled ? "On" : "Off"}
                       </span>
                     </div>
                     <div className="space-y-4">
                       <p className="text-sm text-muted-foreground">
                         Works with apps like Google Authenticator or 1Password.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setMfaNotice(true)}
-                        className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-3"
-                      >
-                        <PlusIcon size={16} strokeWidth={1.5} className="mr-1" />
-                        Set up authenticator app
-                      </button>
-                      {mfaNotice && (
-                        <p className="text-xs text-muted-foreground">
-                          Connect Supabase Auth MFA to enroll TOTP authenticator factors.
+
+                      {!mfaEnrolled && !mfaQrSvg && (
+                        <button
+                          type="button"
+                          disabled={mfaLoading}
+                          onClick={handleEnrollMfa}
+                          className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-3 disabled:opacity-50"
+                        >
+                          <PlusIcon size={16} strokeWidth={1.5} className="mr-1" />
+                          {mfaLoading ? "Starting setup..." : "Set up authenticator app"}
+                        </button>
+                      )}
+
+                      {mfaQrSvg && (
+                        <div className="space-y-4 rounded-lg border border-border/80 bg-background/70 p-4">
+                          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                            <div className="h-36 w-36 shrink-0 overflow-hidden rounded-lg border border-border bg-white p-2">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={mfaQrSvg}
+                                alt="TOTP Authenticator QR Code"
+                                className="h-full w-full object-contain"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <p className="text-xs font-medium text-foreground">
+                                Scan QR code or enter secret key manually:
+                              </p>
+                              {mfaSecret && (
+                                <code className="block break-all rounded bg-muted px-2.5 py-1.5 text-[11px] font-mono text-foreground">
+                                  {mfaSecret}
+                                </code>
+                              )}
+                              <form onSubmit={handleVerifyMfa} className="flex items-center gap-2 pt-1">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={6}
+                                  value={mfaCode}
+                                  onChange={(e) =>
+                                    setMfaCode(e.target.value.replace(/\D/g, ""))
+                                  }
+                                  placeholder="6-digit code"
+                                  className="h-9 w-36 rounded-md border border-input bg-input-background px-3 text-sm tracking-widest text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={mfaLoading || mfaCode.length < 6}
+                                  className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-foreground px-3.5 text-xs font-medium text-background disabled:opacity-50"
+                                >
+                                  {mfaLoading ? "Verifying..." : "Verify & enable"}
+                                </button>
+                              </form>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {mfaEnrolled && (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+                          <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            <span>Authenticator app verified and active</span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={mfaLoading}
+                            onClick={handleDisableMfa}
+                            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-sm border border-destructive/30 bg-destructive/10 px-3 text-xs font-medium text-destructive hover:bg-destructive/20 disabled:opacity-50"
+                          >
+                            Disable
+                          </button>
+                        </div>
+                      )}
+
+                      {mfaMessage && (
+                        <p role="status" className="text-xs leading-relaxed text-muted-foreground">
+                          {mfaMessage}
                         </p>
                       )}
                     </div>
@@ -426,7 +781,7 @@ export default function SettingsModal() {
                               type="button"
                               className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none hover:bg-hover hover:text-accent-foreground h-10 w-10 cursor-pointer relative bg-transparent text-foreground border border-input"
                             >
-                              {theme === "dark" ? (
+                              {mounted && resolvedTheme === "dark" ? (
                                 <Moon className="h-[18px] w-[18px]" />
                               ) : (
                                 <SunThemeIcon size={19} />
@@ -503,7 +858,7 @@ export default function SettingsModal() {
                             <h3 className="text-sm font-medium">Desktop notifications</h3>
                             <p className="text-xs text-muted-foreground">
                               <span id="browser-notifications-status" role="status">
-                                Get alerted when a chat needs your attention
+                                {notifStatus}
                               </span>
                             </p>
                           </div>
@@ -514,7 +869,7 @@ export default function SettingsModal() {
                           aria-checked={desktopNotifications}
                           data-state={desktopNotifications ? "checked" : "unchecked"}
                           aria-label="Desktop notifications"
-                          onClick={() => setDesktopNotifications(!desktopNotifications)}
+                          onClick={handleToggleDesktopNotifications}
                           className="peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-primary data-[state=unchecked]:bg-input"
                         >
                           <span
@@ -684,14 +1039,39 @@ export default function SettingsModal() {
                             </p>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={handleResetAllMemories}
-                          className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border h-9 px-3 shrink-0 border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 hover:text-destructive"
-                        >
-                          Reset memory
-                        </button>
+                        {!confirmResetMemory ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetMemory(true)}
+                            className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border h-9 px-3 shrink-0 border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 hover:text-destructive"
+                          >
+                            Reset memory
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmResetMemory(false)}
+                              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleResetAllMemories}
+                              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-sm bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
+                            >
+                              Confirm reset
+                            </button>
+                          </div>
+                        )}
                       </div>
+                      {confirmResetMemory && (
+                        <p className="mt-3 text-xs text-destructive">
+                          This permanently deletes all {savedMemories.length} saved{" "}
+                          {savedMemories.length === 1 ? "memory" : "memories"} and cannot be undone.
+                        </p>
+                      )}
                       {memoryResetStatus && (
                         <p
                           role="status"
@@ -708,88 +1088,264 @@ export default function SettingsModal() {
                 {settingsTab === "connected-apps" && (
                   <div className="space-y-4">
                     <div className="rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-6">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-                          <PlugConnectedIcon size={18} className="text-foreground/70" />
+                      <div className="flex min-w-0 items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+                            <PlugConnectedIcon size={18} className="text-foreground/70" />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold leading-tight">
+                              Connected apps &amp; API clients
+                            </h3>
+                            <p className="text-xs text-muted-foreground">
+                              Assistants and integrations authorized to access your GeoRetina AI workspace
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-semibold leading-tight">
-                            Connected apps
-                          </h3>
-                          <p className="text-xs text-muted-foreground">
-                            Assistants you allowed to use GeoRetina AI for you, such as
-                            Claude or ChatGPT through MCP
-                          </p>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeSettings();
+                            router.push("/api-keys");
+                          }}
+                          className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                        >
+                          Manage API keys
+                        </button>
                       </div>
-                      <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs leading-relaxed text-muted-foreground">
-                        No apps are connected. When you connect an assistant to GeoRetina
-                        AI, it appears here and you can disconnect it at any time.
-                      </p>
+
+                      {loadingApps ? (
+                        <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs text-muted-foreground">
+                          Loading connected clients...
+                        </p>
+                      ) : connectedKeys.length === 0 &&
+                        connectedIntegrations.length === 0 ? (
+                        <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs leading-relaxed text-muted-foreground">
+                          No apps are connected. When you connect an integration or create an
+                          API/MCP key for an assistant like Claude or ChatGPT, it appears here
+                          and you can disconnect it at any time.
+                        </p>
+                      ) : (
+                        <div className="mt-4 space-y-2.5 border-t border-[hsl(var(--sidebar-border))] pt-4">
+                          {connectedIntegrations.map(([provider, item]) => {
+                            const typedProvider = provider as
+                              | "arcgis_online"
+                              | "google_drive"
+                              | "onedrive";
+                            const displayName =
+                              typedProvider === "arcgis_online"
+                                ? "ArcGIS Online"
+                                : typedProvider === "google_drive"
+                                ? "Google Drive"
+                                : typedProvider === "onedrive"
+                                ? "Microsoft OneDrive"
+                                : provider;
+                            return (
+                              <div
+                                key={provider}
+                                className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/60 px-3.5 py-2.5"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                                    <span className="truncate text-xs font-semibold text-foreground">
+                                      {displayName}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                    {item.accountLabel || "Cloud integration connected"}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDisconnectIntegration(typedProvider)
+                                  }
+                                  className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-sm border border-destructive/30 bg-destructive/10 px-2.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"
+                                >
+                                  Disconnect
+                                </button>
+                              </div>
+                            );
+                          })}
+                          {connectedKeys.map((apiKey) => (
+                            <div
+                              key={apiKey.id}
+                              className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/60 px-3.5 py-2.5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2">
+                                    <span className="truncate text-xs font-semibold text-foreground">
+                                      {apiKey.name}
+                                    </span>
+                                    <code className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                      {apiKey.prefix}
+                                    </code>
+                                  </div>
+                                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                    {apiKey.scopes && apiKey.scopes.length > 0
+                                      ? `Scopes: ${apiKey.scopes.join(", ")}`
+                                      : "API / MCP client"}
+                                    {apiKey.lastUsedAt
+                                      ? ` · Last used ${formatShortDateUtc(apiKey.lastUsedAt)}`
+                                      : ""}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeConnectedKey(apiKey.id)}
+                                className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-sm border border-destructive/30 bg-destructive/10 px-2.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"
+                              >
+                                Revoke
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
 
                 {/* HELP & SUPPORT TAB */}
                 {settingsTab === "help" && (
-                  <div className="grid gap-3">
-                    {[
-                      {
-                        icon: BookOpenIcon,
-                        title: "Welcome Guide",
-                        desc: "Learn how to use GeoRetina AI effectively",
-                        action: () => window.open("https://georetina.com/docs", "_blank"),
-                      },
-                      {
-                        icon: RouteTourIcon,
-                        title: "Take Tour Again",
-                        desc: "Replay the guided chat and map controls tour",
-                        action: () => closeSettings(),
-                      },
-                      {
-                        icon: UsagePlanIcon,
-                        title: "Usage Overview",
-                        desc: "Check your current usage and limits",
-                        action: () => {
-                          closeSettings();
-                          router.push("/usage");
+                  <div className="space-y-4">
+                    <div className="grid gap-3">
+                      {[
+                        {
+                          icon: BookOpenIcon,
+                          title: "Welcome Guide",
+                          desc: "Learn how to use GeoRetina AI effectively",
+                          action: () =>
+                            window.open(
+                              "https://georetina.com/docs",
+                              "_blank",
+                              "noopener,noreferrer"
+                            ),
                         },
-                      },
-                      {
-                        icon: FeedbackBubbleIcon,
-                        title: "Send Feedback",
-                        desc: "Help us improve GeoRetina AI",
-                        action: () => closeSettings(),
-                      },
-                    ].map((card) => {
-                      const Icon = card.icon;
-                      return (
-                        <button
-                          key={card.title}
-                          type="button"
-                          onClick={card.action}
-                          className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors h-auto w-full justify-start bg-transparent p-0 hover:bg-transparent"
-                        >
-                          <div className="group w-full rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-4 whitespace-normal transition-colors duration-200 hover:bg-[hsl(var(--hover))]">
-                            <div className="flex w-full items-center gap-3">
-                              <div className="flex h-12 w-12 items-center justify-center rounded-lg text-foreground/60 transition-colors">
-                                <Icon size={20} strokeWidth={1.5} />
+                        {
+                          icon: RouteTourIcon,
+                          title: "Take Tour Again",
+                          desc: "Replay the guided chat and map controls tour",
+                          action: () => {
+                            closeSettings();
+                            router.push("/");
+                            window.setTimeout(() => startTour(), 250);
+                          },
+                        },
+                        {
+                          icon: UsagePlanIcon,
+                          title: "Usage Overview",
+                          desc: "Check your current usage and limits",
+                          action: () => {
+                            closeSettings();
+                            router.push("/usage");
+                          },
+                        },
+                        {
+                          icon: FeedbackBubbleIcon,
+                          title: "Send Feedback",
+                          desc: "Help us improve GeoRetina AI",
+                          action: () => {
+                            setFeedbackResult(null);
+                            setFeedbackOpen((v) => !v);
+                          },
+                        },
+                      ].map((card) => {
+                        const Icon = card.icon;
+                        return (
+                          <button
+                            key={card.title}
+                            type="button"
+                            onClick={card.action}
+                            className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors h-auto w-full justify-start bg-transparent p-0 hover:bg-transparent"
+                          >
+                            <div className="group w-full rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-4 whitespace-normal transition-colors duration-200 hover:bg-[hsl(var(--hover))]">
+                              <div className="flex w-full items-center gap-3">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-lg text-foreground/60 transition-colors">
+                                  <Icon size={20} strokeWidth={1.5} />
+                                </div>
+                                <div className="min-w-0 flex-1 text-left">
+                                  <h3 className="text-sm font-medium">{card.title}</h3>
+                                  <p className="text-xs text-muted-foreground">
+                                    {card.desc}
+                                  </p>
+                                </div>
+                                <ChevronRightIcon
+                                  size={16}
+                                  className="text-muted-foreground transition-colors group-hover:text-foreground"
+                                />
                               </div>
-                              <div className="min-w-0 flex-1 text-left">
-                                <h3 className="text-sm font-medium">{card.title}</h3>
-                                <p className="text-xs text-muted-foreground">
-                                  {card.desc}
-                                </p>
-                              </div>
-                              <ChevronRightIcon
-                                size={16}
-                                className="text-muted-foreground transition-colors group-hover:text-foreground"
-                              />
                             </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {feedbackOpen && (
+                      <form
+                        onSubmit={handleSubmitFeedback}
+                        className="rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-5 space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-sm font-semibold text-foreground">
+                            Send Feedback
+                          </h4>
+                          <select
+                            value={feedbackCategory}
+                            onChange={(e) => setFeedbackCategory(e.target.value)}
+                            aria-label="Feedback category"
+                            className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none"
+                          >
+                            <option value="Feature Request">Feature Request</option>
+                            <option value="Bug Report">Bug Report</option>
+                            <option value="Data & Accuracy">Data &amp; Accuracy</option>
+                            <option value="General">General</option>
+                          </select>
+                        </div>
+                        <textarea
+                          rows={4}
+                          value={feedbackMessage}
+                          onChange={(e) => setFeedbackMessage(e.target.value)}
+                          placeholder="Share a suggestion, report a bug, or tell us what geospatial workflow you need next..."
+                          className="w-full rounded-md border border-input bg-input-background p-3 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="text-xs">
+                            {feedbackResult && (
+                              <span
+                                role="status"
+                                className={
+                                  feedbackResult.ok
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-destructive"
+                                }
+                              >
+                                {feedbackResult.text}
+                              </span>
+                            )}
                           </div>
-                        </button>
-                      );
-                    })}
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setFeedbackOpen(false)}
+                              className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={!feedbackMessage.trim() || feedbackSubmitting}
+                              className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3.5 text-xs font-medium text-background disabled:opacity-50"
+                            >
+                              {feedbackSubmitting ? "Sending..." : "Submit feedback"}
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 )}
 
