@@ -1,0 +1,125 @@
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
+import { createDocument, listDocuments } from "@/lib/backend/store";
+
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+
+export async function GET(request: Request) {
+  const ctx = await resolveRequestContext(request);
+  if (!ctx) {
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+  }
+  if (!hasScope(ctx, "vectors:read") && !hasScope(ctx, "read")) {
+    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:read' scope.", 403, {
+      rateKey: ctx.userId,
+    });
+  }
+
+  const docs = listDocuments(ctx.userId);
+  return apiV1Json(
+    {
+      uploads: docs.map((d) => ({
+        id: d.id,
+        name: d.name,
+        type: d.type,
+        mime_type: d.mimeType,
+        size_bytes: d.sizeBytes,
+        pages: d.pages,
+        created_at: d.createdAt,
+      })),
+      total: docs.length,
+    },
+    { rateKey: ctx.userId }
+  );
+}
+
+export async function POST(request: Request) {
+  const ctx = await resolveRequestContext(request);
+  if (!ctx) {
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+  }
+  if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "write")) {
+    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:write' scope.", 403, {
+      rateKey: ctx.userId,
+    });
+  }
+
+  const contentType = request.headers.get("content-type") || "";
+  let fileName = "";
+  let mimeType = "application/octet-stream";
+  let contentText = "";
+  let sizeBytes = 0;
+
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) {
+      return apiV1Error("MISSING_FILE", "Multipart field 'file' is required.", 400, {
+        rateKey: ctx.userId,
+      });
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return apiV1Error("FILE_TOO_LARGE", "Maximum upload size is 20 MB.", 413, {
+        rateKey: ctx.userId,
+      });
+    }
+    fileName = file.name || "uploaded-asset";
+    mimeType = file.type || "application/octet-stream";
+    sizeBytes = file.size;
+    contentText = await file.text();
+  } else {
+    let body: { name?: string; mime_type?: string; content?: string; geojson?: unknown };
+    try {
+      body = (await request.json()) as typeof body;
+    } catch {
+      return apiV1Error("INVALID_JSON", "Provide multipart/form-data or valid JSON body.", 400, {
+        rateKey: ctx.userId,
+      });
+    }
+    fileName = (body.name || "").trim();
+    if (!fileName) {
+      return apiV1Error("MISSING_NAME", "Field 'name' is required.", 400, {
+        rateKey: ctx.userId,
+      });
+    }
+    contentText =
+      typeof body.content === "string"
+        ? body.content
+        : body.geojson
+        ? JSON.stringify(body.geojson)
+        : "";
+    sizeBytes = Buffer.byteLength(contentText, "utf8");
+    if (sizeBytes > MAX_UPLOAD_BYTES) {
+      return apiV1Error("FILE_TOO_LARGE", "Maximum upload size is 20 MB.", 413, {
+        rateKey: ctx.userId,
+      });
+    }
+    mimeType = body.mime_type || (body.geojson ? "application/geo+json" : "text/plain");
+  }
+
+  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
+  const estimatedPages = Math.max(1, Math.ceil(contentText.length / 3000));
+  const created = createDocument(ctx.userId, {
+    name: fileName,
+    type: ext,
+    mimeType,
+    ownerName: ctx.name,
+    pages: estimatedPages,
+    sizeBytes,
+    contentText,
+  });
+
+  return apiV1Json(
+    {
+      upload: {
+        id: created.id,
+        name: created.name,
+        type: created.type,
+        mime_type: created.mimeType,
+        size_bytes: created.sizeBytes,
+        created_at: created.createdAt,
+      },
+    },
+    { status: 201, rateKey: ctx.userId }
+  );
+}

@@ -6,8 +6,123 @@ import type {
   LayerLegendEntry,
   ReportKpiCard,
 } from "@/stores/use-chat-analysis-store";
+import { formatNowShort } from "@/lib/utils/date-format";
 import { composeGeoRetinaReport } from "./report-composer";
 import type { AnalysisExecutionOutput, AnalysisTypeId } from "./analysis-engine";
+import {
+  runGeeForestLoss,
+  runGeePhysicalRiskScreening,
+  runGeePhysicsFloodExposure,
+  runGeeRemoteSensingFlood,
+  runGeeRestorationTrajectory,
+  runGeeVegetationMonitoring,
+  runGeeWildfireSusceptibility,
+} from "./gee-pipelines-extended";
+
+/** Structural types for the @google/earthengine runtime SDK (avoids `any`) */
+export interface EeComputedObject {
+  evaluate: <T>(callback: (result: T, err?: string) => void) => void;
+  get?: (key: string) => EeComputedObject;
+}
+
+export interface EeImage extends EeComputedObject {
+  select: (bands: string | string[]) => EeImage;
+  clip: (geometry: EeObject) => EeImage;
+  mode: () => EeImage;
+  mean: () => EeImage;
+  median: () => EeImage;
+  max: () => EeImage;
+  min: () => EeImage;
+  sum: () => EeImage;
+  neq: (other: EeImage | number) => EeImage;
+  eq: (other: EeImage | number) => EeImage;
+  gt: (other: EeImage | number) => EeImage;
+  gte: (other: EeImage | number) => EeImage;
+  lt: (other: EeImage | number) => EeImage;
+  lte: (other: EeImage | number) => EeImage;
+  and: (other: EeImage) => EeImage;
+  or: (other: EeImage) => EeImage;
+  add: (other: EeImage | number) => EeImage;
+  subtract: (other: EeImage | number) => EeImage;
+  multiply: (other: EeImage | number) => EeImage;
+  divide: (other: EeImage | number) => EeImage;
+  clamp: (low: number, high: number) => EeImage;
+  bitwiseAnd: (mask: number) => EeImage;
+  selfMask: () => EeImage;
+  unmask: (value?: number) => EeImage;
+  updateMask: (mask: EeImage) => EeImage;
+  rename: (name: string | string[]) => EeImage;
+  normalizedDifference: (bands: [string, string]) => EeImage;
+  expression: (expr: string, map: Record<string, EeImage>) => EeImage;
+  reduceRegion: (params: Record<string, unknown>) => EeComputedObject & {
+    get: (key: string) => EeComputedObject;
+  };
+  getMapId: (
+    visParams: Record<string, unknown>,
+    callback: (obj: { urlFormat?: string } | null, err?: string) => void
+  ) => void;
+}
+
+export interface EeImageCollection extends EeComputedObject {
+  filterBounds: (geometry: EeObject) => EeImageCollection;
+  filterDate: (start: string, end: string) => EeImageCollection;
+  filter: (filter: EeObject) => EeImageCollection;
+  select: (bands: string | string[]) => EeImageCollection;
+  map: (fn: (img: EeImage) => EeImage) => EeImageCollection;
+  merge: (other: EeImageCollection) => EeImageCollection;
+  size: () => EeComputedObject;
+  mode: () => EeImage;
+  mean: () => EeImage;
+  median: () => EeImage;
+  max: () => EeImage;
+  sum: () => EeImage;
+  count: () => EeImage;
+}
+
+export type EeObject = Record<string, unknown>;
+
+export interface EeReducer {
+  combine: (params: { reducer2: EeReducer; sharedInputs: boolean }) => EeReducer;
+}
+
+export interface EeClient {
+  data: {
+    authenticateViaPrivateKey: (
+      creds: Record<string, unknown>,
+      success: () => void,
+      error: (err: unknown) => void
+    ) => void;
+  };
+  initialize: (
+    baseUrl: string | null,
+    tileUrl: string | null,
+    success: () => void,
+    error: (err: unknown) => void
+  ) => void;
+  Geometry: {
+    Polygon: (coords: GeoJSON.Position[][]) => EeObject;
+  };
+  Image: {
+    (idOrValue: string | number): EeImage;
+    pixelArea: () => EeImage;
+  };
+  ImageCollection: (id: string) => EeImageCollection;
+  Terrain: {
+    slope: (dem: EeImage) => EeImage;
+  };
+  Filter: {
+    lt: (prop: string, val: number) => EeObject;
+  };
+  Reducer: {
+    frequencyHistogram: () => EeReducer;
+    mean: () => EeReducer;
+    min: () => EeReducer;
+    max: () => EeReducer;
+    sum: () => EeReducer;
+    count: () => EeReducer;
+    percentile: (percentiles: number[]) => EeReducer;
+  };
+}
 
 const DYNAMIC_WORLD_LABELS = [
   "Water",
@@ -33,9 +148,18 @@ const DYNAMIC_WORLD_PALETTE = [
   "#D1DDF9", // Snow & Ice
 ];
 
+/** Refresh GEE OAuth token every 45 minutes (Google access tokens expire at 60 min) */
+const GEE_TOKEN_TTL_MS = 45 * 60 * 1000;
+
 const globalGeeState = globalThis as typeof globalThis & {
   __chat2geoGeeInitPromise?: Promise<void> | null;
+  __chat2geoGeeInitAt?: number;
 };
+
+export function invalidateGeeSession(): void {
+  globalGeeState.__chat2geoGeeInitPromise = null;
+  globalGeeState.__chat2geoGeeInitAt = 0;
+}
 
 export function hasGeeCredentials(): boolean {
   const raw = process.env.GCP_SERVICE_ACCOUNT_KEY?.trim();
@@ -52,31 +176,40 @@ export async function ensureGeeInitialized(): Promise<void> {
   if (!hasGeeCredentials()) {
     throw new Error("GCP_SERVICE_ACCOUNT_KEY is not configured");
   }
-  if (!globalGeeState.__chat2geoGeeInitPromise) {
+  const now = Date.now();
+  const isExpired =
+    !globalGeeState.__chat2geoGeeInitAt ||
+    now - globalGeeState.__chat2geoGeeInitAt > GEE_TOKEN_TTL_MS;
+
+  if (!globalGeeState.__chat2geoGeeInitPromise || isExpired) {
+    globalGeeState.__chat2geoGeeInitAt = now;
     globalGeeState.__chat2geoGeeInitPromise = new Promise<void>((resolve, reject) => {
       try {
-        const ee = lazyEe();
-        const creds = JSON.parse(process.env.GCP_SERVICE_ACCOUNT_KEY!);
+        const ee = lazyEe() as unknown as EeClient;
+        const creds = JSON.parse(process.env.GCP_SERVICE_ACCOUNT_KEY!) as Record<string, unknown>;
         ee.data.authenticateViaPrivateKey(
           creds,
           () => {
             ee.initialize(
               null,
               null,
-              () => resolve(),
+              () => {
+                globalGeeState.__chat2geoGeeInitAt = Date.now();
+                resolve();
+              },
               (initErr: unknown) => {
-                globalGeeState.__chat2geoGeeInitPromise = null;
+                invalidateGeeSession();
                 reject(new Error(String(initErr || "GEE initialize failed")));
               }
             );
           },
           (authErr: unknown) => {
-            globalGeeState.__chat2geoGeeInitPromise = null;
+            invalidateGeeSession();
             reject(new Error(String(authErr || "GEE private key auth failed")));
           }
         );
       } catch (err) {
-        globalGeeState.__chat2geoGeeInitPromise = null;
+        invalidateGeeSession();
         reject(err instanceof Error ? err : new Error(String(err)));
       }
     });
@@ -99,6 +232,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+function isAuthError(err: unknown): boolean {
+  const msg = String(err instanceof Error ? err.message : err);
+  return /\b401\b|unauthenticated|invalid_grant|token.*expired|authorization|credential/i.test(msg);
+}
+
 function isTransientSocketError(err: unknown): boolean {
   const msg = String(err instanceof Error ? err.message : err);
   return /aborted|ECONNRESET|ETIMEDOUT|socket hang up|Invalid JSON/i.test(msg);
@@ -111,6 +249,13 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
       return await fn();
     } catch (err) {
       lastErr = err;
+      if (isAuthError(err)) {
+        invalidateGeeSession();
+        if (attempt < maxRetries) {
+          await ensureGeeInitialized();
+          continue;
+        }
+      }
       if (attempt < maxRetries && isTransientSocketError(err)) {
         await new Promise((r) => setTimeout(r, 600));
         continue;
@@ -121,12 +266,12 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
   throw lastErr;
 }
 
-function eeEvaluate<T>(computed: any, timeoutMs = 30000): Promise<T> {
+export function eeEvaluate<T>(computed: EeComputedObject, timeoutMs = 30000): Promise<T> {
   return withRetry(
     () =>
       withTimeout(
         new Promise<T>((resolve, reject) => {
-          computed.evaluate((result: T, err?: string) => {
+          computed.evaluate<T>((result: T, err?: string) => {
             if (err) {
               reject(new Error(err));
             } else {
@@ -141,8 +286,8 @@ function eeEvaluate<T>(computed: any, timeoutMs = 30000): Promise<T> {
   );
 }
 
-function eeGetMapId(
-  image: any,
+export function eeGetMapId(
+  image: EeImage,
   visParams: Record<string, unknown>,
   timeoutMs = 25000
 ): Promise<{ urlFormat: string }> {
@@ -150,7 +295,7 @@ function eeGetMapId(
     () =>
       withTimeout(
         new Promise<{ urlFormat: string }>((resolve, reject) => {
-          image.getMapId(visParams, (obj: { urlFormat?: string } | null, err?: string) => {
+          image.getMapId(visParams, (obj, err) => {
             if (err || !obj?.urlFormat) {
               reject(new Error(err || "Failed to generate GEE map tile URL"));
             } else {
@@ -163,11 +308,6 @@ function eeGetMapId(
       ),
     1
   );
-}
-
-function formatNowShort(): string {
-  const now = new Date();
-  return now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 }
 
 export interface GeeRunContext {
@@ -185,43 +325,66 @@ export interface GeeRunContext {
   endDate2?: string;
 }
 
+const GEE_SUPPORTED_TYPES: ReadonlySet<AnalysisTypeId> = new Set<AnalysisTypeId>([
+  "lulc_dynamic_world",
+  "lulc_change",
+  "urban_heat_island",
+  "air_pollution",
+  "forest_loss",
+  "remote_sensing_flood",
+  "physics_flood_exposure",
+  "restoration_trajectory",
+  "vegetation_monitoring",
+  "wildfire_susceptibility",
+  "physical_risk_screening",
+]);
+
 /**
  * Executes real Google Earth Engine satellite analysis when GCP_SERVICE_ACCOUNT_KEY is configured.
  * Returns null if the analysis type is not GEE-backed or if GEE returns empty imagery / errors,
- * allowing analysis-engine.ts to fall back smoothly to open-data engines.
+ * allowing analysis-engine.ts to fall back smoothly to live open-data engines.
  */
 export async function tryExecuteGeeAnalysis(
   ctx: GeeRunContext
 ): Promise<AnalysisExecutionOutput | null> {
   if (!hasGeeCredentials()) return null;
-
-  const supported: AnalysisTypeId[] = [
-    "lulc_dynamic_world",
-    "lulc_change",
-    "urban_heat_island",
-    "air_pollution",
-  ];
-  if (!supported.includes(ctx.analysisType)) return null;
+  if (!GEE_SUPPORTED_TYPES.has(ctx.analysisType)) return null;
 
   try {
     await withRetry(() => withTimeout(ensureGeeInitialized(), 35000, "GEE auth"), 1);
-    const ee = lazyEe();
+    const ee = lazyEe() as unknown as EeClient;
     const geometry = ee.Geometry.Polygon(ctx.roiPolygon.coordinates);
 
-    if (ctx.analysisType === "lulc_dynamic_world") {
-      return await runGeeDynamicWorld(ee, geometry, ctx);
+    switch (ctx.analysisType) {
+      case "lulc_dynamic_world":
+        return await runGeeDynamicWorld(ee, geometry, ctx);
+      case "lulc_change":
+        return await runGeeLandCoverChange(ee, geometry, ctx);
+      case "urban_heat_island":
+        return await runGeeLandsatUhi(ee, geometry, ctx);
+      case "air_pollution":
+        return await runGeeSentinel5pAirPollution(ee, geometry, ctx);
+      case "forest_loss":
+        return await runGeeForestLoss(ee, geometry, ctx);
+      case "remote_sensing_flood":
+        return await runGeeRemoteSensingFlood(ee, geometry, ctx);
+      case "physics_flood_exposure":
+        return await runGeePhysicsFloodExposure(ee, geometry, ctx);
+      case "restoration_trajectory":
+        return await runGeeRestorationTrajectory(ee, geometry, ctx);
+      case "vegetation_monitoring":
+        return await runGeeVegetationMonitoring(ee, geometry, ctx);
+      case "wildfire_susceptibility":
+        return await runGeeWildfireSusceptibility(ee, geometry, ctx);
+      case "physical_risk_screening":
+        return await runGeePhysicalRiskScreening(ee, geometry, ctx);
+      default:
+        return null;
     }
-    if (ctx.analysisType === "lulc_change") {
-      return await runGeeLandCoverChange(ee, geometry, ctx);
-    }
-    if (ctx.analysisType === "urban_heat_island") {
-      return await runGeeLandsatUhi(ee, geometry, ctx);
-    }
-    if (ctx.analysisType === "air_pollution") {
-      return await runGeeSentinel5pAirPollution(ee, geometry, ctx);
-    }
-    return null;
   } catch (err) {
+    if (isAuthError(err)) {
+      invalidateGeeSession();
+    }
     console.warn(
       `[chat2geo-gee] GEE ${ctx.analysisType} fallback triggered:`,
       err instanceof Error ? err.message : String(err)
@@ -231,8 +394,8 @@ export async function tryExecuteGeeAnalysis(
 }
 
 async function runGeeDynamicWorld(
-  ee: any,
-  geometry: any,
+  ee: EeClient,
+  geometry: EeObject,
   ctx: GeeRunContext
 ): Promise<AnalysisExecutionOutput | null> {
   const collection = ee
@@ -285,15 +448,16 @@ async function runGeeDynamicWorld(
     .filter((c) => c.pixels > 0)
     .sort((a, b) => b.pct - a.pct);
 
+  if (classes.length === 0) return null;
+
   const dominant = classes[0];
   const trees = classes.find((c) => c.label === "Trees");
   const built = classes.find((c) => c.label === "Built Area");
   const water = classes.find((c) => c.label === "Water");
-
   const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
 
   const table: DataTableBlock = {
-    headers: ["Land Cover Class", "Share (%)", `Est. Area (km²)`, `Valid Pixels (${scale} m)`],
+    headers: ["Land Cover Class", "Share (%)", "Est. Area (km²)", `Valid Pixels (${scale} m)`],
     rows: classes.map((c) => [
       c.label,
       `${c.pct.toFixed(2)}%`,
@@ -306,7 +470,9 @@ async function runGeeDynamicWorld(
   const chart: InlineChartBlock = {
     id: `chart-gee-dw-${Date.now()}`,
     title: `Google Dynamic World V1 Land Cover — ${ctx.regionName} (${periodLabel})`,
+    chartType: "bar",
     xAxisLabel: "Area Share (%)",
+    unitSuffix: "%",
     maxValue: chartMax,
     ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
     bars: classes.slice(0, 7).map((c, i) => ({
@@ -435,14 +601,19 @@ async function runGeeDynamicWorld(
 }
 
 async function runGeeLandCoverChange(
-  ee: any,
-  geometry: any,
+  ee: EeClient,
+  geometry: EeObject,
   ctx: GeeRunContext
 ): Promise<AnalysisExecutionOutput | null> {
-  const start1 = ctx.startDate || "2020-06-01";
-  const end1 = `${start1.slice(0, 4)}-08-31`;
-  const start2 = ctx.startDate2 || "2024-06-01";
-  const end2 = ctx.endDate2 || ctx.endDate || "2024-08-31";
+  // Properly derive non-overlapping Period 1 and Period 2 windows
+  const start1Year = Math.max(2016, Math.min(2024, Number(ctx.startDate?.slice(0, 4)) || 2020));
+  const rawEnd2Year = Number((ctx.endDate2 || ctx.endDate)?.slice(0, 4)) || 2024;
+  const end2Year = Math.max(start1Year + 1, Math.min(2025, rawEnd2Year));
+
+  const start1 = `${start1Year}-06-01`;
+  const end1 = `${start1Year}-08-31`;
+  const start2 = ctx.startDate2 || `${end2Year}-06-01`;
+  const end2 = ctx.endDate2 || `${end2Year}-08-31`;
   const scale = ctx.areaSqKm > 80 ? 30 : 20;
 
   const col1 = ee.ImageCollection("GOOGLE/DYNAMICWORLD/V1").filterBounds(geometry).filterDate(start1, end1);
@@ -504,8 +675,10 @@ async function runGeeLandCoverChange(
     const delta = Number((p2 - p1).toFixed(2));
     return { label, color: DYNAMIC_WORLD_PALETTE[idx], p1, p2, delta };
   })
-    .filter((d) => d.p1 > 0.1 || d.p2 > 0.1)
+    .filter((d) => d.p1 > 0.05 || d.p2 > 0.05)
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+  if (diffs.length === 0) return null;
 
   const biggestShift = diffs[0];
   const treesDiff = diffs.find((d) => d.label === "Trees");
@@ -522,11 +695,14 @@ async function runGeeLandCoverChange(
     ]),
   };
 
-  const chartMax = Math.max(10, Math.ceil(Math.max(...diffs.map((d) => Math.abs(d.delta))) / 5) * 5);
+  const maxAbsDelta = diffs.reduce((m, d) => Math.max(m, Math.abs(d.delta)), 0);
+  const chartMax = Math.max(10, Math.ceil(maxAbsDelta / 5) * 5);
   const chart: InlineChartBlock = {
     id: `chart-gee-change-${Date.now()}`,
     title: `Bi-Temporal Land Cover Shift (Absolute pp) — ${ctx.regionName}`,
+    chartType: "bar",
     xAxisLabel: "Absolute Shift (percentage points)",
+    unitSuffix: " pp",
     maxValue: chartMax,
     ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
     bars: diffs.slice(0, 6).map((d, i) => ({
@@ -536,7 +712,7 @@ async function runGeeLandCoverChange(
       color: d.color,
       highlighted: i === 0,
     })),
-    footnote: `Live Google Earth Engine Dynamic World V1 comparison (${count1} scenes in P1 vs ${count2} scenes in P2).`,
+    footnote: `Live Google Earth Engine Dynamic World V1 comparison (${count1} scenes in ${start1.slice(0, 4)} vs ${count2} scenes in ${start2.slice(0, 4)}).`,
   };
 
   const layer: AnalysisMapLayer = {
@@ -649,11 +825,11 @@ async function runGeeLandCoverChange(
 }
 
 async function runGeeLandsatUhi(
-  ee: any,
-  geometry: any,
+  ee: EeClient,
+  geometry: EeObject,
   ctx: GeeRunContext
 ): Promise<AnalysisExecutionOutput | null> {
-  const maskAndScaleLst = (img: any) => {
+  const maskAndScaleLst = (img: EeImage): EeImage => {
     const qa = img.select("QA_PIXEL");
     const cloudBit = 1 << 3;
     const cloudShadowBit = 1 << 4;
@@ -686,17 +862,9 @@ async function runGeeLandsatUhi(
   if (!sceneCount || sceneCount <= 0) return null;
 
   const lstImage = merged.median().clip(geometry);
-
-  const dwMode = ee
-    .ImageCollection("GOOGLE/DYNAMICWORLD/V1")
-    .filterBounds(geometry)
-    .filterDate(ctx.startDate, ctx.endDate)
-    .select("label")
-    .mode()
-    .clip(geometry);
-
-  const builtMask = dwMode.eq(6);
-  const nonBuiltMask = dwMode.neq(6);
+  const startYear = Number(ctx.startDate.slice(0, 4)) || 2024;
+  // Dynamic World V1 starts June 2015 — guard pre-2015 thermal queries safely
+  const canUseDynamicWorld = startYear >= 2016;
 
   const statsExpr = lstImage.reduceRegion({
     reducer: ee.Reducer.mean()
@@ -709,23 +877,46 @@ async function runGeeLandsatUhi(
     bestEffort: true,
   });
 
-  const urbanMeanExpr = lstImage
-    .updateMask(builtMask)
-    .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 30, maxPixels: 1e9, bestEffort: true })
-    .get("LST_C");
+  let urbanMean: number | null = null;
+  let nonUrbanMean: number | null = null;
+  let stats: Record<string, number | null>;
 
-  const ruralMeanExpr = lstImage
-    .updateMask(nonBuiltMask)
-    .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 30, maxPixels: 1e9, bestEffort: true })
-    .get("LST_C");
+  if (canUseDynamicWorld) {
+    const dwCol = ee
+      .ImageCollection("GOOGLE/DYNAMICWORLD/V1")
+      .filterBounds(geometry)
+      .filterDate(ctx.startDate, ctx.endDate);
+    const dwCount = await eeEvaluate<number>(dwCol.size(), 12000).catch(() => 0);
 
-  const thermalPalette = ["#2563EB", "#10B981", "#F59E0B", "#EA580C", "#DC2626"];
+    if (dwCount && dwCount > 0) {
+      const dwMode = dwCol.select("label").mode().clip(geometry);
+      const builtMask = dwMode.eq(6);
+      const nonBuiltMask = dwMode.neq(6);
 
-  const [stats, urbanMean, nonUrbanMean] = await Promise.all([
-    eeEvaluate<Record<string, number | null>>(statsExpr, 26000),
-    eeEvaluate<number | null>(urbanMeanExpr, 26000),
-    eeEvaluate<number | null>(ruralMeanExpr, 26000),
-  ]);
+      const urbanMeanExpr = lstImage
+        .updateMask(builtMask)
+        .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 30, maxPixels: 1e9, bestEffort: true })
+        .get("LST_C");
+
+      const ruralMeanExpr = lstImage
+        .updateMask(nonBuiltMask)
+        .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 30, maxPixels: 1e9, bestEffort: true })
+        .get("LST_C");
+
+      const [evalStats, evalUrban, evalRural] = await Promise.all([
+        eeEvaluate<Record<string, number | null>>(statsExpr, 26000),
+        eeEvaluate<number | null>(urbanMeanExpr, 26000).catch(() => null),
+        eeEvaluate<number | null>(ruralMeanExpr, 26000).catch(() => null),
+      ]);
+      stats = evalStats;
+      urbanMean = evalUrban;
+      nonUrbanMean = evalRural;
+    } else {
+      stats = await eeEvaluate<Record<string, number | null>>(statsExpr, 26000);
+    }
+  } else {
+    stats = await eeEvaluate<Record<string, number | null>>(statsExpr, 26000);
+  }
 
   const meanLst = typeof stats?.LST_C_mean === "number" ? stats.LST_C_mean : null;
   const minLst = typeof stats?.LST_C_min === "number" ? stats.LST_C_min : null;
@@ -734,8 +925,10 @@ async function runGeeLandsatUhi(
 
   if (meanLst === null || minLst === null || maxLst === null) return null;
 
-  const visMin = Math.max(5, Math.floor(minLst));
+  // Preserve sub-zero / cold-climate minimum LST rather than clamping at +5°C
+  const visMin = Math.floor(minLst);
   const visMax = Math.max(visMin + 5, Math.ceil(p90Lst ?? maxLst));
+  const thermalPalette = ["#2563EB", "#10B981", "#F59E0B", "#EA580C", "#DC2626"];
   const mapMeta = await eeGetMapId(lstImage, { min: visMin, max: visMax, palette: thermalPalette }, 20000);
 
   const suhii =
@@ -764,22 +957,24 @@ async function runGeeLandsatUhi(
     ],
   };
 
-  const chartMax = Math.max(45, Math.ceil(maxLst / 10) * 10);
+  const chartMax = Math.max(20, Math.ceil(Math.max(maxLst, 0) / 10) * 10);
   const chart: InlineChartBlock = {
     id: `chart-gee-uhi-${Date.now()}`,
     title: `Landsat 8/9 Land Surface Temperature — ${ctx.regionName} (${periodLabel})`,
+    chartType: "bar",
     xAxisLabel: "Surface Temperature (°C)",
+    unitSuffix: "°C",
     maxValue: chartMax,
     ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
     bars: [
-      { label: "Peak LST", value: Number(maxLst.toFixed(1)), displayValue: `${maxLst.toFixed(1)}°C`, color: "#DC2626", highlighted: true },
-      { label: "P90 Hotspots", value: Number((p90Lst ?? maxLst).toFixed(1)), displayValue: `${(p90Lst ?? maxLst).toFixed(1)}°C`, color: "#EA580C" },
+      { label: "Peak LST", value: Math.max(0, Number(maxLst.toFixed(1))), displayValue: `${maxLst.toFixed(1)}°C`, color: "#DC2626", highlighted: true },
+      { label: "P90 Hotspots", value: Math.max(0, Number((p90Lst ?? maxLst).toFixed(1))), displayValue: `${(p90Lst ?? maxLst).toFixed(1)}°C`, color: "#EA580C" },
       ...(typeof urbanMean === "number"
-        ? [{ label: "Built-Up Mean", value: Number(urbanMean.toFixed(1)), displayValue: `${urbanMean.toFixed(1)}°C`, color: "#F59E0B" }]
+        ? [{ label: "Built-Up Mean", value: Math.max(0, Number(urbanMean.toFixed(1))), displayValue: `${urbanMean.toFixed(1)}°C`, color: "#F59E0B" }]
         : []),
-      { label: "ROI Mean LST", value: Number(meanLst.toFixed(1)), displayValue: `${meanLst.toFixed(1)}°C`, color: "#10B981" },
+      { label: "ROI Mean LST", value: Math.max(0, Number(meanLst.toFixed(1))), displayValue: `${meanLst.toFixed(1)}°C`, color: "#10B981" },
       ...(typeof nonUrbanMean === "number"
-        ? [{ label: "Non-Built Mean", value: Number(nonUrbanMean.toFixed(1)), displayValue: `${nonUrbanMean.toFixed(1)}°C`, color: "#2563EB" }]
+        ? [{ label: "Non-Built Mean", value: Math.max(0, Number(nonUrbanMean.toFixed(1))), displayValue: `${nonUrbanMean.toFixed(1)}°C`, color: "#2563EB" }]
         : []),
     ],
     footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud-masked Landsat 8/9 Collection 2 Level-2 thermal scenes (30 m).`,
@@ -787,9 +982,9 @@ async function runGeeLandsatUhi(
 
   const legend: LayerLegendEntry[] = [
     { label: `Cool (${visMin}°C)`, color: "#2563EB" },
-    { label: `Moderate`, color: "#10B981" },
-    { label: `Warm`, color: "#F59E0B" },
-    { label: `Hot`, color: "#EA580C" },
+    { label: "Moderate", color: "#10B981" },
+    { label: "Warm", color: "#F59E0B" },
+    { label: "Hot", color: "#EA580C" },
     { label: `Extreme (${visMax}°C+)`, color: "#DC2626" },
   ];
 
@@ -826,7 +1021,7 @@ async function runGeeLandsatUhi(
       label: "SUHII INDEX",
       value: suhii !== null ? `${suhii >= 0 ? "+" : ""}${suhii.toFixed(2)}°C` : "N/A",
       unit: "Built vs Non-Built",
-      description: "Dynamic World stratified",
+      description: canUseDynamicWorld ? "Dynamic World stratified" : "Pre-2016 thermal window",
       accentColor: "#F59E0B",
     },
     {
@@ -843,7 +1038,7 @@ async function runGeeLandsatUhi(
   const contextBullets = [
     {
       bold: "Satellite Thermal Derivation:",
-      text: `Derived from 30 m Landsat 8/9 Band ST_B10 calibrated to Celsius with QA_PIXEL cloud and cloud-shadow masking.`,
+      text: "Derived from 30 m Landsat 8/9 Band ST_B10 calibrated to Celsius with QA_PIXEL cloud and cloud-shadow masking.",
     },
     {
       bold: "Urban vs. Vegetated Contrast:",
@@ -857,7 +1052,7 @@ async function runGeeLandsatUhi(
   const closingParagraph = `Inspect the live 30 m Landsat thermal mosaic directly in the Insights Viewer map to pinpoint street-level heat hotspots for tree-canopy or cool-roof mitigation.`;
   const attributions = [
     "Google Earth Engine (USGS Landsat 8/9 Collection 2 L2 ST_B10)",
-    "Google Dynamic World V1 (Urban Mask)",
+    ...(canUseDynamicWorld ? ["Google Dynamic World V1 (Urban Mask)"] : []),
   ];
 
   const report = composeGeoRetinaReport({
@@ -903,15 +1098,24 @@ async function runGeeLandsatUhi(
 }
 
 async function runGeeSentinel5pAirPollution(
-  ee: any,
-  geometry: any,
+  ee: EeClient,
+  geometry: EeObject,
   ctx: GeeRunContext
 ): Promise<AnalysisExecutionOutput | null> {
-  // Use a 30-day window ending on endDate for reliable Sentinel-5P swath coverage
-  const end = ctx.endDate || "2024-12-31";
-  const startObj = new Date(end);
-  startObj.setDate(startObj.getDate() - 30);
+  // Validate endDate and clamp to Sentinel-5P archive availability (July 2018+)
+  const rawEnd = ctx.endDate || "2024-12-31";
+  const parsedEnd = new Date(rawEnd);
+  const validEndDate = Number.isNaN(parsedEnd.getTime())
+    ? new Date("2024-12-31T00:00:00Z")
+    : parsedEnd;
+  const minS5pDate = new Date("2018-07-15T00:00:00Z");
+  const maxSafeDate = new Date(Date.now() - 3 * 86_400_000);
+  const clampedEnd = new Date(
+    Math.min(maxSafeDate.getTime(), Math.max(minS5pDate.getTime(), validEndDate.getTime()))
+  );
+  const startObj = new Date(clampedEnd.getTime() - 30 * 86_400_000);
   const start = startObj.toISOString().slice(0, 10);
+  const end = clampedEnd.toISOString().slice(0, 10);
 
   const no2Col = ee
     .ImageCollection("COPERNICUS/S5P/OFFL/L3_NO2")
@@ -949,7 +1153,7 @@ async function runGeeSentinel5pAirPollution(
         .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 1113.2, maxPixels: 1e9, bestEffort: true })
         .get("CO_column_number_density"),
       25000
-    ),
+    ).catch(() => null),
     eeGetMapId(
       no2Img,
       { min: 20, max: 220, palette: ["#16A34A", "#EAB308", "#F97316", "#DC2626", "#7E22CE"] },
@@ -957,17 +1161,20 @@ async function runGeeSentinel5pAirPollution(
     ),
   ]);
 
-  const meanNo2 = typeof no2Stats?.tropospheric_NO2_column_number_density_mean === "number"
-    ? no2Stats.tropospheric_NO2_column_number_density_mean
-    : null;
+  const meanNo2 =
+    typeof no2Stats?.tropospheric_NO2_column_number_density_mean === "number"
+      ? no2Stats.tropospheric_NO2_column_number_density_mean
+      : null;
   if (meanNo2 === null) return null;
 
-  const maxNo2 = typeof no2Stats?.tropospheric_NO2_column_number_density_max === "number"
-    ? no2Stats.tropospheric_NO2_column_number_density_max
-    : meanNo2;
-  const minNo2 = typeof no2Stats?.tropospheric_NO2_column_number_density_min === "number"
-    ? no2Stats.tropospheric_NO2_column_number_density_min
-    : meanNo2;
+  const maxNo2 =
+    typeof no2Stats?.tropospheric_NO2_column_number_density_max === "number"
+      ? no2Stats.tropospheric_NO2_column_number_density_max
+      : meanNo2;
+  const minNo2 =
+    typeof no2Stats?.tropospheric_NO2_column_number_density_min === "number"
+      ? no2Stats.tropospheric_NO2_column_number_density_min
+      : meanNo2;
 
   const severity =
     meanNo2 < 50 ? "Low" : meanNo2 < 120 ? "Moderate" : meanNo2 < 200 ? "Elevated" : "High";
@@ -990,7 +1197,9 @@ async function runGeeSentinel5pAirPollution(
   const chart: InlineChartBlock = {
     id: `chart-gee-s5p-${Date.now()}`,
     title: `Sentinel-5P TROPOMI Tropospheric NO₂ — ${ctx.regionName} (${periodLabel})`,
+    chartType: "bar",
     xAxisLabel: "Column Density (µmol/m²)",
+    unitSuffix: "",
     maxValue: chartMax,
     ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
     bars: [
@@ -1057,11 +1266,11 @@ async function runGeeSentinel5pAirPollution(
   const contextBullets = [
     {
       bold: "Satellite Trace-Gas Observation:",
-      text: `Derived directly from Copernicus Sentinel-5P OFFL L3 NO₂ and CO collections at ~1.1 km resolution in Google Earth Engine.`,
+      text: "Derived directly from Copernicus Sentinel-5P OFFL L3 NO₂ and CO collections at ~1.1 km resolution in Google Earth Engine.",
     },
     {
       bold: "Emission Plume Screening:",
-      text: `Live TROPOMI raster tiles are streamed into the Insights Viewer map to inspect combustion, transport, and industrial NO₂ gradients.`,
+      text: "Live TROPOMI raster tiles are streamed into the Insights Viewer map to inspect combustion, transport, and industrial NO₂ gradients.",
     },
   ];
 

@@ -160,7 +160,7 @@ export function StreamdownDataTable({ table }: { table: DataTableBlock }) {
   );
 }
 
-/** Crisp horizontal bar chart matching 15-chat-inline-chart-and-actions.png & 16-chat-chart-expanded-modal.png */
+/** Crisp SVG chart renderer supporting Horizontal Bar, Time-Series Line, and Distribution Histogram */
 export function HorizontalShareChart({
   chart,
   expanded = false,
@@ -169,7 +169,429 @@ export function HorizontalShareChart({
   expanded?: boolean;
 }) {
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
+  const inferredUnit =
+    chart.unitSuffix !== undefined
+      ? chart.unitSuffix
+      : chart.xAxisLabel.includes("%") || chart.yAxisLabel?.includes("%")
+      ? "%"
+      : "";
+
+  const chartType = chart.chartType ?? "bar";
+
+  // ---------------------------------------------------------------------------
+  // 1. Time-Series Line Chart (for Weather Forecast, Forest Loss, Restoration)
+  // ---------------------------------------------------------------------------
+  if (chartType === "line") {
+    const svgWidth = expanded ? 1020 : 660;
+    const svgHeight = expanded ? 480 : 300;
+    const topPad = expanded ? 34 : 24;
+    const leftPad = expanded ? 76 : 58;
+    const rightPad = expanded ? 36 : 24;
+    const bottomPad = expanded ? 86 : 68;
+    const plotWidth = svgWidth - leftPad - rightPad;
+    const plotHeight = svgHeight - topPad - bottomPad;
+
+    const seriesList =
+      chart.series && chart.series.length > 0
+        ? chart.series
+        : [
+            {
+              label: chart.yAxisLabel || chart.xAxisLabel,
+              color: chart.bars[0]?.color || "#397D49",
+              points: chart.bars.map((b) => ({
+                x: b.label,
+                y: b.value,
+                displayValue: b.displayValue,
+              })),
+            },
+          ];
+
+    const primaryPoints = seriesList[0]?.points ?? [];
+    const minVal = chart.minValue ?? Math.min(0, ...chart.ticks);
+    const maxVal = Math.max(minVal + 1e-6, chart.maxValue);
+    const valSpan = maxVal - minVal;
+
+    const getX = (idx: number, total: number) =>
+      total <= 1
+        ? leftPad + plotWidth / 2
+        : leftPad + (idx / (total - 1)) * plotWidth;
+    const getY = (val: number) =>
+      topPad + plotHeight - ((val - minVal) / valSpan) * plotHeight;
+
+    const xTickStep = Math.max(1, Math.ceil(primaryPoints.length / (expanded ? 12 : 7)));
+    const gradientId = `line-area-${chart.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+    return (
+      <div
+        className={`w-full h-full flex flex-col ${
+          expanded ? "justify-start" : "justify-center"
+        }`}
+      >
+        <svg
+          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+          className="w-full h-auto max-h-full select-none"
+          role="img"
+          aria-label={chart.title}
+        >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop
+                offset="0%"
+                stopColor={seriesList[0]?.color || "#397D49"}
+                stopOpacity={0.28}
+              />
+              <stop
+                offset="100%"
+                stopColor={seriesList[0]?.color || "#397D49"}
+                stopOpacity={0.02}
+              />
+            </linearGradient>
+          </defs>
+
+          {/* Horizontal Grid Lines & Y-Axis Ticks */}
+          {chart.ticks.map((tick) => {
+            const y = getY(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={leftPad}
+                  y1={y}
+                  x2={leftPad + plotWidth}
+                  y2={y}
+                  stroke="currentColor"
+                  strokeOpacity={0.14}
+                  strokeWidth={1}
+                />
+                <text
+                  x={leftPad - 10}
+                  y={y + 4}
+                  textAnchor="end"
+                  fill="currentColor"
+                  fillOpacity={0.75}
+                  fontSize={expanded ? 13 : 11}
+                >
+                  {tick}
+                  {inferredUnit}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Axes */}
+          <line
+            x1={leftPad}
+            y1={topPad}
+            x2={leftPad}
+            y2={topPad + plotHeight}
+            stroke="currentColor"
+            strokeOpacity={0.32}
+            strokeWidth={1}
+          />
+          <line
+            x1={leftPad}
+            y1={topPad + plotHeight}
+            x2={leftPad + plotWidth}
+            y2={topPad + plotHeight}
+            stroke="currentColor"
+            strokeOpacity={0.38}
+            strokeWidth={1}
+          />
+
+          {/* Area under primary series */}
+          {primaryPoints.length > 1 && (
+            <path
+              d={[
+                `M ${getX(0, primaryPoints.length)} ${topPad + plotHeight}`,
+                ...primaryPoints.map(
+                  (pt, i) => `L ${getX(i, primaryPoints.length)} ${getY(pt.y)}`
+                ),
+                `L ${getX(primaryPoints.length - 1, primaryPoints.length)} ${topPad + plotHeight}`,
+                "Z",
+              ].join(" ")}
+              fill={`url(#${gradientId})`}
+            />
+          )}
+
+          {/* Lines & Points */}
+          {seriesList.map((s) => {
+            if (s.points.length === 0) return null;
+            const pathD = s.points
+              .map(
+                (pt, i) =>
+                  `${i === 0 ? "M" : "L"} ${getX(i, s.points.length)} ${getY(pt.y)}`
+              )
+              .join(" ");
+            return (
+              <g key={s.label}>
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={expanded ? 2.8 : 2.2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+                {s.points.map((pt, i) => {
+                  const cx = getX(i, s.points.length);
+                  const cy = getY(pt.y);
+                  const isActive = hoveredIdx === i;
+                  return (
+                    <g
+                      key={`${s.label}-${pt.x}-${i}`}
+                      onMouseEnter={() => setHoveredIdx(i)}
+                      onMouseLeave={() => setHoveredIdx(null)}
+                      className="cursor-pointer"
+                    >
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={isActive ? (expanded ? 6 : 4.5) : expanded ? 4 : 3}
+                        fill={s.color}
+                        stroke="hsl(var(--background))"
+                        strokeWidth={1.5}
+                      />
+                      {isActive && (
+                        <text
+                          x={cx}
+                          y={Math.max(topPad + 12, cy - 10)}
+                          textAnchor="middle"
+                          fill="currentColor"
+                          fontSize={expanded ? 13 : 11}
+                          fontWeight={600}
+                        >
+                          {pt.displayValue ?? `${pt.y}${inferredUnit}`}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })}
+
+          {/* X-Axis Labels */}
+          {primaryPoints.map((pt, i) => {
+            if (i % xTickStep !== 0 && i !== primaryPoints.length - 1) return null;
+            const x = getX(i, primaryPoints.length);
+            return (
+              <text
+                key={`x-${pt.x}-${i}`}
+                x={x}
+                y={topPad + plotHeight + (expanded ? 22 : 17)}
+                textAnchor="middle"
+                fill="currentColor"
+                fillOpacity={0.78}
+                fontSize={expanded ? 13 : 10.5}
+              >
+                {pt.x}
+              </text>
+            );
+          })}
+
+          {/* Multi-series Legend */}
+          {seriesList.length > 1 && (
+            <g transform={`translate(${leftPad}, ${expanded ? 14 : 11})`}>
+              {seriesList.map((s, idx) => (
+                <g key={s.label} transform={`translate(${idx * (expanded ? 175 : 135)}, 0)`}>
+                  <rect width={12} height={3} y={-5} rx={1.5} fill={s.color} />
+                  <text
+                    x={17}
+                    y={0}
+                    fill="currentColor"
+                    fillOpacity={0.85}
+                    fontSize={expanded ? 13 : 10.5}
+                  >
+                    {s.label}
+                  </text>
+                </g>
+              ))}
+            </g>
+          )}
+
+          {/* X-Axis Title */}
+          <text
+            x={leftPad + plotWidth / 2}
+            y={topPad + plotHeight + (expanded ? 46 : 36)}
+            textAnchor="middle"
+            fill="currentColor"
+            fillOpacity={0.72}
+            fontSize={expanded ? 14 : 11.5}
+          >
+            {chart.xAxisLabel}
+          </text>
+
+          {/* Footnote */}
+          {chart.footnote && (
+            <text
+              x={14}
+              y={svgHeight - 6}
+              textAnchor="start"
+              fill="currentColor"
+              fillOpacity={0.55}
+              fontSize={expanded ? 12 : 10.5}
+            >
+              {chart.footnote}
+            </text>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Vertical Column / Distribution Histogram Chart
+  // ---------------------------------------------------------------------------
+  if (chartType === "histogram") {
+    const svgWidth = expanded ? 1020 : 660;
+    const svgHeight = expanded ? 470 : 295;
+    const topPad = expanded ? 32 : 22;
+    const leftPad = expanded ? 76 : 58;
+    const rightPad = expanded ? 28 : 20;
+    const bottomPad = expanded ? 92 : 72;
+    const plotWidth = svgWidth - leftPad - rightPad;
+    const plotHeight = svgHeight - topPad - bottomPad;
+    const maxVal = Math.max(1e-6, chart.maxValue);
+    const count = Math.max(1, chart.bars.length);
+    const slotW = plotWidth / count;
+    const colW = Math.min(expanded ? 74 : 46, slotW * 0.68);
+
+    return (
+      <div
+        className={`w-full h-full flex flex-col ${
+          expanded ? "justify-start" : "justify-center"
+        }`}
+      >
+        <svg
+          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+          className="w-full h-auto max-h-full select-none"
+          role="img"
+          aria-label={chart.title}
+        >
+          {/* Horizontal Grid Lines */}
+          {chart.ticks.map((tick) => {
+            const y = topPad + plotHeight - (tick / maxVal) * plotHeight;
+            return (
+              <g key={tick}>
+                <line
+                  x1={leftPad}
+                  y1={y}
+                  x2={leftPad + plotWidth}
+                  y2={y}
+                  stroke="currentColor"
+                  strokeOpacity={0.14}
+                  strokeWidth={1}
+                />
+                <text
+                  x={leftPad - 10}
+                  y={y + 4}
+                  textAnchor="end"
+                  fill="currentColor"
+                  fillOpacity={0.75}
+                  fontSize={expanded ? 13 : 11}
+                >
+                  {tick}
+                  {inferredUnit}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Baseline X-axis */}
+          <line
+            x1={leftPad}
+            y1={topPad + plotHeight}
+            x2={leftPad + plotWidth}
+            y2={topPad + plotHeight}
+            stroke="currentColor"
+            strokeOpacity={0.38}
+            strokeWidth={1}
+          />
+
+          {/* Vertical Histogram Bins */}
+          {chart.bars.map((bar, idx) => {
+            const barH = Math.max(
+              bar.value > 0 ? 3 : 0,
+              (bar.value / maxVal) * plotHeight
+            );
+            const x = leftPad + idx * slotW + (slotW - colW) / 2;
+            const y = topPad + plotHeight - barH;
+            const isHovered = hoveredLabel === bar.label;
+            return (
+              <g
+                key={`${bar.label}-${idx}`}
+                onMouseEnter={() => setHoveredLabel(bar.label)}
+                onMouseLeave={() => setHoveredLabel(null)}
+                className="cursor-default"
+              >
+                <rect
+                  x={x}
+                  y={y}
+                  width={colW}
+                  height={barH}
+                  rx={4}
+                  fill={bar.color}
+                  fillOpacity={isHovered ? 0.85 : 1}
+                />
+                <text
+                  x={x + colW / 2}
+                  y={Math.max(topPad + 10, y - 6)}
+                  textAnchor="middle"
+                  fill="currentColor"
+                  fillOpacity={bar.highlighted || isHovered ? 0.96 : 0.82}
+                  fontSize={expanded ? 13 : 10.5}
+                  fontWeight={bar.highlighted ? 600 : 500}
+                >
+                  {bar.displayValue}
+                </text>
+                <text
+                  x={x + colW / 2}
+                  y={topPad + plotHeight + (expanded ? 22 : 17)}
+                  textAnchor="middle"
+                  fill="currentColor"
+                  fillOpacity={0.82}
+                  fontSize={expanded ? 13 : 10.5}
+                >
+                  {bar.label.length > 14 ? `${bar.label.slice(0, 12)}…` : bar.label}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* X-Axis Title */}
+          <text
+            x={leftPad + plotWidth / 2}
+            y={topPad + plotHeight + (expanded ? 48 : 38)}
+            textAnchor="middle"
+            fill="currentColor"
+            fillOpacity={0.72}
+            fontSize={expanded ? 14 : 11.5}
+          >
+            {chart.xAxisLabel}
+          </text>
+
+          {/* Footnote */}
+          {chart.footnote && (
+            <text
+              x={14}
+              y={svgHeight - 6}
+              textAnchor="start"
+              fill="currentColor"
+              fillOpacity={0.55}
+              fontSize={expanded ? 12 : 10.5}
+            >
+              {chart.footnote}
+            </text>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Default Horizontal Bar Chart
+  // ---------------------------------------------------------------------------
   const svgWidth = expanded ? 1020 : 660;
   const rowHeight = expanded ? 56 : 36;
   const barHeight = expanded ? 32 : 21;
@@ -180,6 +602,7 @@ export function HorizontalShareChart({
   const chartAreaHeight = chart.bars.length * rowHeight;
   const axisY = topPad + chartAreaHeight + 6;
   const svgHeight = axisY + (expanded ? 86 : 62);
+  const safeMax = Math.max(1e-6, chart.maxValue);
 
   return (
     <div
@@ -195,7 +618,7 @@ export function HorizontalShareChart({
       >
         {/* Vertical Grid Lines */}
         {chart.ticks.map((tick) => {
-          const x = leftPad + (tick / chart.maxValue) * plotWidth;
+          const x = leftPad + (tick / safeMax) * plotWidth;
           return (
             <g key={tick}>
               <line
@@ -224,7 +647,8 @@ export function HorizontalShareChart({
                 fillOpacity={0.78}
                 fontSize={expanded ? 15 : 12}
               >
-                {tick}%
+                {tick}
+                {inferredUnit}
               </text>
             </g>
           );
@@ -245,8 +669,8 @@ export function HorizontalShareChart({
         {chart.bars.map((bar, idx) => {
           const rowY = topPad + idx * rowHeight;
           const barY = rowY + (rowHeight - barHeight) / 2;
-          const rawWidth = (bar.value / chart.maxValue) * plotWidth;
-          const barW = Math.max(bar.value > 0 ? 3 : 0, rawWidth);
+          const rawWidth = (bar.value / safeMax) * plotWidth;
+          const barW = Math.max(bar.value > 0 ? 3 : 0, Math.min(plotWidth, rawWidth));
           const isHovered = hoveredLabel === bar.label;
 
           return (

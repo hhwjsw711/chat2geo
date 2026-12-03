@@ -25,13 +25,24 @@ export interface ChartBarItem {
   highlighted?: boolean;
 }
 
+export interface ChartSeriesItem {
+  label: string;
+  color: string;
+  points: Array<{ x: string; y: number; displayValue?: string }>;
+}
+
 export interface InlineChartBlock {
   id: string;
   title: string;
+  chartType?: "bar" | "line" | "histogram";
   xAxisLabel: string;
+  yAxisLabel?: string;
+  unitSuffix?: string;
+  minValue?: number;
   maxValue: number;
   ticks: number[];
   bars: ChartBarItem[];
+  series?: ChartSeriesItem[];
   footnote?: string;
 }
 

@@ -1,6 +1,6 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Error, apiV1Json } from "@/lib/backend/api-response";
 import {
   addChatReport,
   createAnalysisJob,
@@ -9,45 +9,72 @@ import {
   updateAnalysisJob,
 } from "@/lib/backend/store";
 import {
+  ANALYSIS_CATALOG,
   executeGeospatialAnalysis,
   type AnalysisTypeId,
 } from "@/lib/geospatial/analysis-engine";
 
 export const maxDuration = 60;
 
+const VALID_TYPES = new Set<string>(ANALYSIS_CATALOG.map((c) => c.id));
+
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+  }
+  if (!hasScope(ctx, "analyses:read")) {
+    return apiV1Error("FORBIDDEN", "API key lacks 'analyses:read' scope.", 403, {
+      rateKey: ctx.userId,
+    });
   }
   const jobs = listAnalysisJobs(ctx.userId);
-  return NextResponse.json({ analyses: jobs });
+  return apiV1Json({ analyses: jobs, total: jobs.length }, { rateKey: ctx.userId });
 }
 
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+  }
+  if (!hasScope(ctx, "analyses:write")) {
+    return apiV1Error("FORBIDDEN", "API key lacks 'analyses:write' scope.", 403, {
+      rateKey: ctx.userId,
+    });
   }
 
   let body: {
-    analysis_type?: AnalysisTypeId;
-    analysisType?: AnalysisTypeId;
+    analysis_type?: string;
+    analysisType?: string;
     location?: string;
     roi_name?: string;
     geometry?: GeoJSON.Geometry;
     start_date?: string;
     end_date?: string;
+    start_date_2?: string;
+    end_date_2?: string;
     chat_id?: string;
+    unit_system?: "metric" | "imperial";
   };
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return apiV1Error("INVALID_JSON", "Request body must be valid JSON.", 400, {
+      rateKey: ctx.userId,
+    });
   }
 
-  const analysisType: AnalysisTypeId =
-    body.analysis_type || body.analysisType || "lulc_dynamic_world";
+  const rawType = body.analysis_type || body.analysisType || "lulc_dynamic_world";
+  if (!VALID_TYPES.has(rawType)) {
+    return apiV1Error(
+      "INVALID_ANALYSIS_TYPE",
+      `Unsupported analysis_type '${rawType}'. Check GET /api/v1/analyses/catalog for valid IDs.`,
+      400,
+      { rateKey: ctx.userId }
+    );
+  }
+  const analysisType = rawType as AnalysisTypeId;
+
   const jobId = crypto.randomUUID();
   createAnalysisJob({
     id: jobId,
@@ -74,6 +101,9 @@ export async function POST(request: Request) {
       roiGeometry: body.geometry,
       startDate: body.start_date,
       endDate: body.end_date,
+      startDate2: body.start_date_2,
+      endDate2: body.end_date_2,
+      unitSystem: body.unit_system,
     });
 
     addChatReport(ctx.userId, body.chat_id ?? null, result.report);
@@ -96,13 +126,19 @@ export async function POST(request: Request) {
       completedAt: new Date().toISOString(),
     });
 
-    return NextResponse.json(
+    return apiV1Json(
       {
         analysis: completed,
         report_id: result.report.id,
         layer: result.layer,
+        assets: {
+          geojson: `/api/v1/analysis-assets/${jobId}/geojson`,
+          csv: `/api/v1/analysis-assets/${jobId}/csv`,
+          report_html: `/api/v1/analysis-assets/${jobId}/report-html`,
+          metadata: `/api/v1/analysis-assets/${jobId}/metadata`,
+        },
       },
-      { status: 201 }
+      { status: 201, rateKey: ctx.userId }
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Analysis failed";
@@ -112,6 +148,9 @@ export async function POST(request: Request) {
       errorMessage: msg,
       completedAt: new Date().toISOString(),
     });
-    return NextResponse.json({ error: msg, id: jobId }, { status: 500 });
+    return apiV1Error("ANALYSIS_FAILED", msg, 422, {
+      rateKey: ctx.userId,
+      details: { job_id: jobId },
+    });
   }
 }

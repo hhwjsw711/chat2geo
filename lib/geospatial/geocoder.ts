@@ -189,6 +189,77 @@ const CURATED_PLACES: Array<{
   },
 ];
 
+const GEOCODE_CACHE_TTL_MS = 15 * 60 * 1000;
+const GEOCODE_CACHE_MAX = 256;
+const geocodeCache = new Map<string, { expiresAt: number; data: GeocodedPlace[] }>();
+let lastNominatimRequestAt = 0;
+
+function sanitizeOrigin(raw?: string): string {
+  const fallback = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : process.env.BASE_URL || "http://localhost:3000";
+  if (!raw) return fallback;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore invalid origin
+  }
+  return fallback;
+}
+
+function parseDirectCoordinates(query: string): GeocodedPlace | null {
+  const match = query.match(
+    /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/
+  );
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return null;
+  }
+  const box = squarePolygonFromCenter(lng, lat);
+  const label = `${lat.toFixed(4)}°, ${lng.toFixed(4)}°`;
+  return {
+    name: label,
+    displayName: `Coordinates (${label})`,
+    lat,
+    lng,
+    bounds: box.bounds,
+    polygon: box.polygon,
+    source: "curated",
+  };
+}
+
+function setGeocodeCache(key: string, data: GeocodedPlace[]): void {
+  if (geocodeCache.size >= GEOCODE_CACHE_MAX) {
+    const oldestKey = geocodeCache.keys().next().value;
+    if (oldestKey) geocodeCache.delete(oldestKey);
+  }
+  geocodeCache.set(key, {
+    expiresAt: Date.now() + GEOCODE_CACHE_TTL_MS,
+    data,
+  });
+}
+
+async function throttleNominatim(): Promise<void> {
+  const now = Date.now();
+  const elapsed = now - lastNominatimRequestAt;
+  if (elapsed < 1050) {
+    await new Promise((resolve) => setTimeout(resolve, 1050 - elapsed));
+  }
+  lastNominatimRequestAt = Date.now();
+}
+
 export async function geocodeLocation(
   query: string,
   options?: { origin?: string; limit?: number }
@@ -196,6 +267,18 @@ export async function geocodeLocation(
   const trimmed = query.trim();
   if (!trimmed) return [];
   const limit = Math.min(Math.max(options?.limit ?? 5, 1), 8);
+
+  // 0. Direct "lat, lng" coordinate queries
+  const directCoord = parseDirectCoordinates(trimmed);
+  if (directCoord) {
+    return [directCoord];
+  }
+
+  const cacheKey = `${trimmed.toLowerCase()}::${limit}`;
+  const cached = geocodeCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
 
   // 1. Tianditu Geocoder when TIANDITU_KEY is configured
   const tiandituKey = process.env.TIANDITU_KEY;
@@ -205,11 +288,7 @@ export async function geocodeLocation(
       const url = `https://api.tianditu.gov.cn/geocoder?ds=${encodeURIComponent(
         ds
       )}&tk=${tiandituKey}`;
-      const deploymentOrigin =
-        options?.origin ||
-        (process.env.VERCEL_URL
-          ? `https://${process.env.VERCEL_URL}`
-          : process.env.BASE_URL || "http://localhost:3000");
+      const deploymentOrigin = sanitizeOrigin(options?.origin);
 
       const res = await fetch(url, {
         method: "GET",
@@ -232,7 +311,7 @@ export async function geocodeLocation(
         const lat = parseFloat(String(data.location?.lat ?? ""));
         if (ok && Number.isFinite(lon) && Number.isFinite(lat)) {
           const box = squarePolygonFromCenter(lon, lat);
-          return [
+          const result: GeocodedPlace[] = [
             {
               name: data.location?.keyWord || trimmed,
               displayName: data.location?.address || data.location?.keyWord || trimmed,
@@ -243,6 +322,8 @@ export async function geocodeLocation(
               source: "tianditu",
             },
           ];
+          setGeocodeCache(cacheKey, result);
+          return result;
         }
       }
     } catch {
@@ -250,8 +331,9 @@ export async function geocodeLocation(
     }
   }
 
-  // 2. Live OpenStreetMap Nominatim (free, zero API key, global)
+  // 2. Live OpenStreetMap Nominatim (free, zero API key, global, rate-limited 1 req/s)
   try {
+    await throttleNominatim();
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${limit}&q=${encodeURIComponent(
       trimmed
     )}`;
@@ -272,7 +354,7 @@ export async function geocodeLocation(
         boundingbox?: [string, string, string, string]; // [south, north, west, east]
       }>;
       if (Array.isArray(items) && items.length > 0) {
-        return items
+        const result = items
           .map((item) => {
             const lat = parseFloat(item.lat || "");
             const lng = parseFloat(item.lon || "");
@@ -303,21 +385,31 @@ export async function geocodeLocation(
             };
           })
           .filter((x): x is NonNullable<typeof x> => x !== null);
+        if (result.length > 0) {
+          setGeocodeCache(cacheKey, result);
+          return result;
+        }
       }
     }
   } catch {
     // Fall through to curated offline fallback
   }
 
-  // 3. Curated offline fallback
+  // 3. Curated offline fallback (reject short <3-char substring false positives)
   const lower = trimmed.toLowerCase();
-  const matched = CURATED_PLACES.filter(
-    (p) =>
+  const isCjk = /[\u4e00-\u9fff]/.test(trimmed);
+  const allowSubstring = isCjk ? trimmed.length >= 2 : lower.length >= 3;
+  const matched = CURATED_PLACES.filter((p) => {
+    const exactMatch = p.aliases.some((a) => a === lower);
+    if (exactMatch) return true;
+    if (!allowSubstring) return false;
+    return (
       p.aliases.some((a) => lower.includes(a) || a.includes(lower)) ||
       p.displayName.toLowerCase().includes(lower)
-  );
+    );
+  });
   if (matched.length > 0) {
-    return matched.slice(0, limit).map((p) => {
+    const result = matched.slice(0, limit).map((p) => {
       const box = p.bounds
         ? clampBoundingBox(p.bounds[0][0], p.bounds[0][1], p.bounds[1][0], p.bounds[1][1])
         : squarePolygonFromCenter(p.lng, p.lat);
@@ -331,6 +423,8 @@ export async function geocodeLocation(
         source: "curated" as const,
       };
     });
+    setGeocodeCache(cacheKey, result);
+    return result;
   }
 
   return [];

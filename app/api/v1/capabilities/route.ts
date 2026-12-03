@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
 import { resolveRequestContext } from "@/lib/backend/auth";
+import { apiV1Json } from "@/lib/backend/api-response";
 import { isUsingEphemeralTmpStore } from "@/lib/backend/store";
 import { resolveStorageRuntimeMode } from "@/lib/backend/supabase-sync";
 import { ANALYSIS_CATALOG } from "@/lib/geospatial/analysis-engine";
@@ -9,26 +9,50 @@ export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   const storageMode = await resolveStorageRuntimeMode(isUsingEphemeralTmpStore());
 
-  return NextResponse.json({
-    api_version: "v1",
-    modes: ["core", "super"],
-    mcp_endpoint: "/api/mcp",
-    analyses: ANALYSIS_CATALOG,
-    features: {
-      streaming_chat: true,
-      report_composer: true,
-      knowledge_base_rag: true,
-      saved_memory: true,
-      scheduled_tasks: true,
-      studio_geoprocessing: true,
-      storage_mode: storageMode,
-      supabase_v2_ready: storageMode === "supabase",
-      ...(ctx
-        ? {
-            gee_connected: Boolean(process.env.GCP_SERVICE_ACCOUNT_KEY),
-            llm_provider: getLlmProviderInfo(),
-          }
-        : {}),
+  return apiV1Json(
+    {
+      api_version: "v1",
+      modes: ["core", "super"],
+      mcp_endpoint: "/api/mcp",
+      endpoints: [
+        "/api/v1/health",
+        "/api/v1/capabilities",
+        "/api/v1/auth/whoami",
+        "/api/v1/chats",
+        "/api/v1/chats/start",
+        "/api/v1/chats/{chatId}/messages",
+        "/api/v1/analyses",
+        "/api/v1/analyses/catalog",
+        "/api/v1/jobs/{id}",
+        "/api/v1/analysis-assets/{jobId}/{kind}",
+        "/api/v1/uploads",
+        "/api/v1/roi-geometries",
+        "/api/v1/projects",
+        "/api/v1/memories",
+        "/api/v1/reports/{reportId}",
+        "/api/v1/usage",
+      ],
+      analyses: ANALYSIS_CATALOG,
+      total_analyses: ANALYSIS_CATALOG.length,
+      features: {
+        streaming_chat: true,
+        report_composer: true,
+        knowledge_base_rag: true,
+        saved_memory: true,
+        scheduled_tasks: true,
+        studio_geoprocessing: true,
+        terrain_3d: true,
+        weather_forecast: true,
+        storage_mode: storageMode,
+        supabase_v2_ready: storageMode === "supabase",
+        ...(ctx
+          ? {
+              gee_connected: Boolean(process.env.GCP_SERVICE_ACCOUNT_KEY),
+              llm_provider: getLlmProviderInfo(),
+            }
+          : {}),
+      },
     },
-  });
+    { rateKey: ctx?.userId || "public" }
+  );
 }

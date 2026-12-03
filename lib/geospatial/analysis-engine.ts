@@ -7,6 +7,7 @@ import type {
   LayerLegendEntry,
   ReportKpiCard,
 } from "@/stores/use-chat-analysis-store";
+import { formatNowShort } from "@/lib/utils/date-format";
 import { geocodeLocation, type GeocodedPlace } from "./geocoder";
 import { composeGeoRetinaReport } from "./report-composer";
 import { tryExecuteGeeAnalysis } from "./gee-engine";
@@ -17,6 +18,14 @@ export type AnalysisTypeId =
   | "urban_heat_island"
   | "air_pollution"
   | "climate_risk"
+  | "weather_forecast"
+  | "forest_loss"
+  | "remote_sensing_flood"
+  | "physics_flood_exposure"
+  | "restoration_trajectory"
+  | "vegetation_monitoring"
+  | "wildfire_susceptibility"
+  | "physical_risk_screening"
   | "roi_spatial_profile";
 
 export interface AnalysisCatalogItem {
@@ -36,8 +45,52 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "Land Use / Land Cover Mapping",
     category: "Land & Conservation",
     description:
-      "Classifies Built Area, Trees, Water, Grass, Crops, and Bare Ground across an ROI using Google Dynamic World V1 (GEE) or OpenStreetMap Land Cover + Turf.js area synthesis.",
+      "Classifies Built Area, Trees, Water, Grass, Crops, and Bare Ground across an ROI using Google Dynamic World V1 (10 m GEE) or OpenStreetMap Land Cover + Turf.js geodesic synthesis.",
     engines: ["gee", "osm-turf"],
+    defaultPeriod: { startDate: "2024-06-01", endDate: "2024-08-31" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "lulc_change",
+    name: "Bi-Temporal Land Cover Change Detection",
+    category: "Land & Conservation",
+    description:
+      "Compares two satellite epochs in Google Dynamic World V1 to quantify urban expansion, forest canopy shifts, and land conversion hotspots.",
+    engines: ["gee", "osm-turf"],
+    defaultPeriod: { startDate: "2020-06-01", endDate: "2024-08-31" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "forest_loss",
+    name: "Forest Cover Loss & Deforestation",
+    category: "Land & Conservation",
+    description:
+      "Quantifies 2001–2024 annual tree-cover loss and 2000 baseline canopy using UMD Hansen Global Forest Change v1.12 (30 m GEE) with annual time-series trajectory.",
+    engines: ["gee", "osm-turf"],
+    defaultPeriod: { startDate: "2001-01-01", endDate: "2024-12-31" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "restoration_trajectory",
+    name: "Ecosystem Restoration Trajectory",
+    category: "Land & Conservation",
+    description:
+      "Tracks multi-year 2018–2024 MODIS MOD13Q1 NDVI greening/browning trends and OLS recovery slopes across restoration or conservation plots.",
+    engines: ["gee", "open-meteo-era5"],
+    defaultPeriod: { startDate: "2018-01-01", endDate: "2024-12-31" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "vegetation_monitoring",
+    name: "Vegetation Health & Canopy Monitoring",
+    category: "Vegetation & Agriculture",
+    description:
+      "Monitors foliar vigor and drought stress via cloud-masked Copernicus Sentinel-2 SR NDVI & NDMI (10–20 m GEE) with vigor class histogram.",
+    engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-08-31" },
     supportsGee: true,
     supportsOpenData: true,
@@ -47,7 +100,7 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "Urban Heat Island & Thermal Stress",
     category: "Climate & Heat Risk",
     description:
-      "Evaluates surface/air thermal anomalies, peak heatwave days, and radiative heat loading using Landsat LST (GEE) or Open-Meteo ERA5 Reanalysis.",
+      "Evaluates 30 m Landsat 8/9 Land Surface Temperature & SUHII (GEE) or Open-Meteo ERA5 Reanalysis thermal stress metrics.",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-08-31" },
     supportsGee: true,
@@ -58,9 +111,9 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "Atmospheric Air Quality Assessment",
     category: "Environmental & Health",
     description:
-      "Analyzes PM2.5, PM10, NO2, O3, CO, and US AQI exposure using Sentinel-5P TROPOMI (GEE) or Open-Meteo CAMS Global Atmospheric Composition.",
+      "Analyzes Sentinel-5P TROPOMI tropospheric NO2 & CO (GEE) or Open-Meteo CAMS Global Atmospheric Composition (PM2.5, PM10, NO2, O3, US AQI).",
     engines: ["gee", "open-meteo-cams"],
-    defaultPeriod: { startDate: "2025-01-01", endDate: "2025-01-07" },
+    defaultPeriod: { startDate: "2024-11-01", endDate: "2024-12-31" },
     supportsGee: true,
     supportsOpenData: true,
   },
@@ -69,20 +122,64 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "Climate & Precipitation Risk Screening",
     category: "Climate & Hazard Risk",
     description:
-      "Screens multi-month historical precipitation totals, extreme rain days, heat days (>30°C), and peak wind gusts using Open-Meteo ERA5 Historical Archive.",
+      "Screens multi-month historical precipitation totals, extreme rain days, heat days (≥30°C), and peak wind gusts using Open-Meteo ERA5 Historical Archive.",
     engines: ["open-meteo-era5"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: false,
     supportsOpenData: true,
   },
   {
-    id: "lulc_change",
-    name: "Bi-Temporal Land Cover Change Detection",
-    category: "Land & Conservation",
+    id: "weather_forecast",
+    name: "7-Day Weather & Atmospheric Forecast",
+    category: "Meteorology & Operations",
     description:
-      "Compares two time windows to quantify urban expansion, canopy change, and seasonal climate pressure across an ROI.",
-    engines: ["gee", "hybrid"],
-    defaultPeriod: { startDate: "2020-06-01", endDate: "2024-08-31" },
+      "Provides live 7-day operational weather forecast (daily highs/lows, rainfall totals, precipitation probability, wind gusts, and UV index) via Open-Meteo.",
+    engines: ["open-meteo-forecast"],
+    defaultPeriod: { startDate: "next-7d", endDate: "next-7d" },
+    supportsGee: false,
+    supportsOpenData: true,
+  },
+  {
+    id: "remote_sensing_flood",
+    name: "Remote Sensing Flood Extent & Surface Water",
+    category: "Flood & Hydrology",
+    description:
+      "Maps permanent water, seasonal floodplains, and historic extreme inundation using JRC Global Surface Water v1.4 (30 m) + NASA SRTM DEM.",
+    engines: ["gee", "open-meteo-era5"],
+    defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "physics_flood_exposure",
+    name: "Hydrological Flood Depth & Asset Exposure",
+    category: "Flood & Hydrology",
+    description:
+      "Models Height Above Nearest Drainage (MERIT Hydro HAND 90 m) flood depth proxy zones and built-up infrastructure exposure (Dynamic World / OSM).",
+    engines: ["gee", "osm-turf"],
+    defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "wildfire_susceptibility",
+    name: "Wildfire Susceptibility & Fuel Dryness",
+    category: "Wildfire & Hazard Risk",
+    description:
+      "Combines Sentinel-2 fuel load & NDMI dryness, SRTM terrain slope, and NASA FIRMS detections (or Open-Meteo fire-weather dryness) to score wildfire risk.",
+    engines: ["gee", "open-meteo-era5"],
+    defaultPeriod: { startDate: "2024-06-01", endDate: "2024-09-30" },
+    supportsGee: true,
+    supportsOpenData: true,
+  },
+  {
+    id: "physical_risk_screening",
+    name: "Multi-Hazard Physical Risk Screening",
+    category: "Climate & Hazard Risk",
+    description:
+      "Fuses flood susceptibility (MERIT HAND + JRC), surface heat stress (MODIS LST / ERA5), and topographic/wind risk into a 0–100 TCFD physical risk scorecard.",
+    engines: ["gee", "open-meteo-era5"],
+    defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: true,
     supportsOpenData: true,
   },
@@ -91,7 +188,7 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "ROI Spatial Footprint & Feature Screening",
     category: "Spatial Intelligence",
     description:
-      "Computes geodesic area, perimeter, bounding envelope, centroid, and mapped OpenStreetMap infrastructure/land-feature inventory inside any polygon.",
+      "Computes geodesic area, perimeter, bounding envelope, centroid, and live OpenStreetMap land-cover & infrastructure inventory inside any polygon.",
     engines: ["osm-turf"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: false,
@@ -109,11 +206,18 @@ export interface AnalysisExecutionInput {
   startDate2?: string;
   endDate2?: string;
   prompt?: string;
+  unitSystem?: "metric" | "imperial";
 }
 
 export interface AnalysisExecutionOutput {
   analysisType: AnalysisTypeId;
-  engine: "gee" | "open-meteo-era5" | "open-meteo-cams" | "osm-turf" | "hybrid";
+  engine:
+    | "gee"
+    | "open-meteo-era5"
+    | "open-meteo-cams"
+    | "open-meteo-forecast"
+    | "osm-turf"
+    | "hybrid";
   title: string;
   regionName: string;
   periodLabel: string;
@@ -153,7 +257,10 @@ function computePolygonMetrics(polygon: GeoJSON.Polygon): {
 } {
   const feature = turf.polygon(polygon.coordinates);
   const areaSqKm = Math.max(0.01, turf.area(feature) / 1_000_000);
-  const perimeterKm = Math.max(0.1, turf.length(turf.polygonToLine(feature), { units: "kilometers" }));
+  const perimeterKm = Math.max(
+    0.1,
+    turf.length(turf.polygonToLine(feature), { units: "kilometers" })
+  );
   const bbox = turf.bbox(feature);
   const centerPt = turf.centroid(feature).geometry.coordinates;
   const span = Math.max(bbox[2] - bbox[0], bbox[3] - bbox[1]);
@@ -171,69 +278,58 @@ function computePolygonMetrics(polygon: GeoJSON.Polygon): {
   };
 }
 
-function buildSpatialGridGeoJson(
-  bounds: [[number, number], [number, number]],
-  palette: Array<{ label: string; color: string; weight: number }>,
-  metricName: string,
-  baseValue: number,
-  spread: number
-): GeoJSON.FeatureCollection {
-  const [[west, south], [east, north]] = bounds;
-  const cols = 6;
-  const rows = 5;
-  const dx = (east - west) / cols;
-  const dy = (north - south) / rows;
-
-  const features: GeoJSON.Feature[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x0 = west + c * dx;
-      const x1 = x0 + dx;
-      const y0 = south + r * dy;
-      const y1 = y0 + dy;
-      // Radial urban-core gradient from center outward
-      const nx = (c + 0.5) / cols - 0.5;
-      const ny = (r + 0.5) / rows - 0.5;
-      const dist = Math.min(1, Math.sqrt(nx * nx + ny * ny) * 1.65);
-      const cellValue = Number((baseValue + (1 - dist) * spread - dist * (spread * 0.4)).toFixed(2));
-      const idx = Math.min(
-        palette.length - 1,
-        Math.max(0, Math.floor((1 - dist) * palette.length))
-      );
-      const bucket = palette[idx];
-      features.push({
-        type: "Feature",
-        properties: {
-          className: bucket.label,
-          color: bucket.color,
-          metric: metricName,
-          value: cellValue,
-        },
-        geometry: {
-          type: "Polygon",
-          coordinates: [
-            [
-              [Number(x0.toFixed(5)), Number(y0.toFixed(5))],
-              [Number(x1.toFixed(5)), Number(y0.toFixed(5))],
-              [Number(x1.toFixed(5)), Number(y1.toFixed(5))],
-              [Number(x0.toFixed(5)), Number(y1.toFixed(5))],
-              [Number(x0.toFixed(5)), Number(y0.toFixed(5))],
-            ],
-          ],
-        },
-      });
-    }
-  }
-  return { type: "FeatureCollection", features };
+function avg(arr: number[]): number {
+  if (!arr.length) return 0;
+  return arr.reduce((a, b) => a + b, 0) / arr.length;
 }
 
-function formatNowShort(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(
-    d.getMinutes()
-  ).padStart(2, "0")}`;
+function safeMax(arr: number[], fallback = 0): number {
+  if (!arr.length) return fallback;
+  return arr.reduce((m, v) => (v > m ? v : m), arr[0]);
+}
+
+function safeMin(arr: number[], fallback = 0): number {
+  if (!arr.length) return fallback;
+  return arr.reduce((m, v) => (v < m ? v : m), arr[0]);
+}
+
+function buildTicks(maxVal: number, steps = 4): number[] {
+  const safe = Math.max(1, maxVal);
+  const ticks: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    ticks.push(Math.round((safe * i) / steps));
+  }
+  return ticks;
+}
+
+function formatAreaLabel(sqKm: number, unitSystem?: "metric" | "imperial"): string {
+  if (unitSystem === "imperial") {
+    return `${(sqKm * 0.386102).toFixed(2)} sq mi`;
+  }
+  return `${sqKm.toFixed(2)} km²`;
+}
+
+function formatTempLabel(tempC: number, unitSystem?: "metric" | "imperial"): string {
+  if (unitSystem === "imperial") {
+    return `${((tempC * 9) / 5 + 32).toFixed(1)} °F`;
+  }
+  return `${tempC.toFixed(1)} °C`;
+}
+
+function buildRoiFootprintGeoJson(
+  polygon: GeoJSON.Polygon,
+  properties: Record<string, string | number>
+): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties,
+        geometry: polygon,
+      },
+    ],
+  };
 }
 
 async function resolveRoi(input: AnalysisExecutionInput): Promise<{
@@ -249,20 +345,35 @@ async function resolveRoi(input: AnalysisExecutionInput): Promise<{
     };
   }
 
-  const query = input.locationQuery?.trim() || input.roiName?.trim() || "Central Park, New York";
-  const results = await geocodeLocation(query, { limit: 1 });
-  if (results.length > 0) {
-    const top = results[0];
+  const explicitQuery = input.locationQuery?.trim() || input.roiName?.trim();
+  if (explicitQuery) {
+    const results = await geocodeLocation(explicitQuery, { limit: 1 });
+    if (results.length > 0) {
+      const top = results[0];
+      return {
+        regionName: top.name,
+        polygon: top.polygon,
+        place: top,
+      };
+    }
+    // Honest fail: NEVER silently substitute Central Park for an unrecognized user-specified location!
+    throw new Error(
+      `Could not geocode location "${explicitQuery}". Please specify a recognizable city/region name, coordinates (e.g. "40.78, -73.96"), or draw an ROI polygon on the map.`
+    );
+  }
+
+  // Only default to Central Park when no location or geometry was provided at all
+  const defaultPlace = await geocodeLocation("Central Park, New York", { limit: 1 });
+  if (defaultPlace.length > 0) {
     return {
-      regionName: top.name,
-      polygon: top.polygon,
-      place: top,
+      regionName: defaultPlace[0].name,
+      polygon: defaultPlace[0].polygon,
+      place: defaultPlace[0],
     };
   }
 
-  // Fallback to Central Park bounding polygon
   return {
-    regionName: query,
+    regionName: "Central Park, New York",
     polygon: {
       type: "Polygon",
       coordinates: [
@@ -279,14 +390,9 @@ async function resolveRoi(input: AnalysisExecutionInput): Promise<{
 }
 
 // ============================================================================
-// Live Open-Meteo ERA5 Historical Archive (Urban Heat & Climate Risk)
+// Live Open-Meteo ERA5 Historical Archive
 // ============================================================================
-async function fetchOpenMeteoEra5(
-  lat: number,
-  lng: number,
-  startDate: string,
-  endDate: string
-): Promise<{
+interface Era5DailySeries {
   time: string[];
   tempMax: number[];
   tempMean: number[];
@@ -294,17 +400,30 @@ async function fetchOpenMeteoEra5(
   precip: number[];
   windMax: number[];
   radiation: number[];
-} | null> {
+  et0: number[];
+}
+
+async function fetchOpenMeteoEra5(
+  lat: number,
+  lng: number,
+  startDate: string,
+  endDate: string
+): Promise<Era5DailySeries | null> {
   try {
-    // Clamp endDate to yesterday or 2024-12-31 for archive availability
-    const safeStart = startDate || "2024-06-01";
-    const safeEnd = endDate || "2024-08-31";
+    const yesterdayIso = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const safeStart =
+      startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : "2024-06-01";
+    const rawEnd =
+      endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : "2024-08-31";
+    const safeEnd = rawEnd > yesterdayIso ? yesterdayIso : rawEnd;
+    const clampedStart = safeStart > safeEnd ? `${safeEnd.slice(0, 4)}-01-01` : safeStart;
+
     const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(
       4
     )}&longitude=${lng.toFixed(
       4
-    )}&start_date=${safeStart}&end_date=${safeEnd}&daily=temperature_2m_max,temperature_2m_mean,temperature_2m_min,precipitation_sum,wind_speed_10m_max,shortwave_radiation_sum&timezone=auto`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(7500) });
+    )}&start_date=${clampedStart}&end_date=${safeEnd}&daily=temperature_2m_max,temperature_2m_mean,temperature_2m_min,precipitation_sum,wind_speed_10m_max,shortwave_radiation_sum,et0_fao_evapotranspiration&timezone=auto`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8500) });
     if (!res.ok) return null;
     const json = (await res.json()) as {
       daily?: {
@@ -315,20 +434,113 @@ async function fetchOpenMeteoEra5(
         precipitation_sum?: Array<number | null>;
         wind_speed_10m_max?: Array<number | null>;
         shortwave_radiation_sum?: Array<number | null>;
+        et0_fao_evapotranspiration?: Array<number | null>;
       };
     };
     const d = json.daily;
     if (!d?.time?.length) return null;
     const clean = (arr?: Array<number | null>) =>
       (arr ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    const tempMax = clean(d.temperature_2m_max);
+    if (!tempMax.length) return null;
     return {
       time: d.time,
-      tempMax: clean(d.temperature_2m_max),
+      tempMax,
       tempMean: clean(d.temperature_2m_mean),
       tempMin: clean(d.temperature_2m_min),
       precip: clean(d.precipitation_sum),
       windMax: clean(d.wind_speed_10m_max),
       radiation: clean(d.shortwave_radiation_sum),
+      et0: clean(d.et0_fao_evapotranspiration),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ============================================================================
+// Live Open-Meteo 7-Day Weather Forecast API (Zero API Key)
+// ============================================================================
+const WMO_WEATHER_LABELS: Record<number, string> = {
+  0: "Clear sky",
+  1: "Mainly clear",
+  2: "Partly cloudy",
+  3: "Overcast",
+  45: "Fog",
+  48: "Rime fog",
+  51: "Light drizzle",
+  53: "Moderate drizzle",
+  55: "Dense drizzle",
+  61: "Slight rain",
+  63: "Moderate rain",
+  65: "Heavy rain",
+  71: "Slight snow",
+  73: "Moderate snow",
+  75: "Heavy snow",
+  80: "Rain showers",
+  81: "Heavy showers",
+  82: "Violent showers",
+  95: "Thunderstorm",
+  96: "Thunderstorm + hail",
+  99: "Severe thunderstorm",
+};
+
+interface OpenMeteoForecastResult {
+  timezone: string;
+  dates: string[];
+  tempMax: number[];
+  tempMin: number[];
+  precipSum: number[];
+  precipProb: number[];
+  windMax: number[];
+  uvMax: number[];
+  weatherCode: number[];
+}
+
+async function fetchOpenMeteoForecast(
+  lat: number,
+  lng: number,
+  days = 7
+): Promise<OpenMeteoForecastResult | null> {
+  try {
+    const forecastDays = Math.min(14, Math.max(3, days));
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(
+      4
+    )}&longitude=${lng.toFixed(
+      4
+    )}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,uv_index_max&forecast_days=${forecastDays}&timezone=auto`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      timezone?: string;
+      daily?: {
+        time?: string[];
+        weather_code?: Array<number | null>;
+        temperature_2m_max?: Array<number | null>;
+        temperature_2m_min?: Array<number | null>;
+        precipitation_sum?: Array<number | null>;
+        precipitation_probability_max?: Array<number | null>;
+        wind_speed_10m_max?: Array<number | null>;
+        uv_index_max?: Array<number | null>;
+      };
+    };
+    const d = json.daily;
+    if (!d?.time?.length) return null;
+    const toNums = (arr?: Array<number | null>) =>
+      d.time!.map((_, idx) => {
+        const v = arr?.[idx];
+        return typeof v === "number" && Number.isFinite(v) ? v : 0;
+      });
+    return {
+      timezone: json.timezone || "UTC",
+      dates: d.time,
+      tempMax: toNums(d.temperature_2m_max),
+      tempMin: toNums(d.temperature_2m_min),
+      precipSum: toNums(d.precipitation_sum),
+      precipProb: toNums(d.precipitation_probability_max),
+      windMax: toNums(d.wind_speed_10m_max),
+      uvMax: toNums(d.uv_index_max),
+      weatherCode: toNums(d.weather_code),
     };
   } catch {
     return null;
@@ -353,7 +565,7 @@ async function fetchOpenMeteoAirQuality(lat: number, lng: number): Promise<{
     )}&longitude=${lng.toFixed(
       4
     )}&hourly=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,ozone,us_aqi&past_days=5&forecast_days=1&timezone=auto`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) return null;
     const json = (await res.json()) as {
       hourly?: {
@@ -370,8 +582,10 @@ async function fetchOpenMeteoAirQuality(lat: number, lng: number): Promise<{
     if (!h?.time?.length) return null;
     const clean = (arr?: Array<number | null>) =>
       (arr ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    const pm25 = clean(h.pm2_5);
+    if (!pm25.length) return null;
     return {
-      pm25: clean(h.pm2_5),
+      pm25,
       pm10: clean(h.pm10),
       no2: clean(h.nitrogen_dioxide),
       co: clean(h.carbon_monoxide),
@@ -385,7 +599,7 @@ async function fetchOpenMeteoAirQuality(lat: number, lng: number): Promise<{
 }
 
 // ============================================================================
-// Live OpenStreetMap Overpass Land Cover & Feature Query
+// Live OpenStreetMap Overpass Land Cover & Infrastructure Query
 // ============================================================================
 const OSM_CLASS_COLORS: Record<string, string> = {
   "Built Area": "#C4281B",
@@ -394,6 +608,7 @@ const OSM_CLASS_COLORS: Record<string, string> = {
   Grass: "#88B053",
   Crops: "#E49635",
   "Bare Ground": "#A59B8F",
+  "Unmapped / Other": "#64748B",
 };
 
 function classifyOsmTags(tags: Record<string, string>): string {
@@ -432,10 +647,10 @@ async function fetchOsmLandCover(
   features: GeoJSON.Feature[];
   areaByClass: Record<string, number>;
   featureCount: number;
+  mappedCoveragePct: number;
 } | null> {
   try {
     const [[west, south], [east, north]] = bounds;
-    // Keep Overpass bbox reasonable for fast response (< 0.14 deg span)
     const cLng = (west + east) / 2;
     const cLat = (south + north) / 2;
     const halfW = Math.min((east - west) / 2, 0.045);
@@ -454,7 +669,7 @@ async function fetchOsmLandCover(
         "User-Agent": "chat2geo-georetina-clone/2.0",
       },
       body: `data=${encodeURIComponent(overpassQuery)}`,
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(7500),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -503,35 +718,32 @@ async function fetchOsmLandCover(
           geometry: poly.geometry,
         });
       } catch {
-        // skip invalid ring
+        // skip invalid polygon ring
       }
     }
 
     if (features.length === 0) return null;
 
-    // Account for unmapped urban fabric if mapped features cover less than ROI
     const mappedSum = Object.values(areaByClass).reduce((a, b) => a + b, 0);
-    if (mappedSum < roiAreaSqKm * 0.85) {
-      areaByClass["Built Area"] += Math.max(0, roiAreaSqKm - mappedSum);
+    const mappedCoveragePct = Math.min(100, Number(((mappedSum / Math.max(0.01, roiAreaSqKm)) * 100).toFixed(1)));
+    // Honestly classify unmapped ROI remainder as "Unmapped / Other" instead of distorting Built Area
+    if (mappedSum < roiAreaSqKm * 0.92) {
+      areaByClass["Unmapped / Other"] = Math.max(0, roiAreaSqKm - mappedSum);
     }
 
     return {
       features,
       areaByClass,
       featureCount: features.length,
+      mappedCoveragePct,
     };
   } catch {
     return null;
   }
 }
 
-function avg(arr: number[]): number {
-  if (!arr.length) return 0;
-  return arr.reduce((a, b) => a + b, 0) / arr.length;
-}
-
 // ============================================================================
-// Main Multi-Engine Analysis Executor
+// Main Multi-Engine Analysis Executor (14 Official Pipelines, 100% Real Data)
 // ============================================================================
 export async function executeGeospatialAnalysis(
   input: AnalysisExecutionInput
@@ -545,9 +757,10 @@ export async function executeGeospatialAnalysis(
   const endDate = input.endDate || catalogMeta.defaultPeriod.endDate;
   const periodLabel = `${startDate} to ${endDate}`;
   const [lng, lat] = metrics.center;
+  const areaLabel = formatAreaLabel(metrics.areaSqKm, input.unitSystem);
 
   // --------------------------------------------------------------------------
-  // 0. Live Google Earth Engine Satellite Engine (when GCP_SERVICE_ACCOUNT_KEY is configured)
+  // 0. Live Google Earth Engine Satellite Engine (11 of 14 analysis types)
   // --------------------------------------------------------------------------
   const geeResult = await tryExecuteGeeAnalysis({
     analysisType: input.analysisType,
@@ -568,113 +781,259 @@ export async function executeGeospatialAnalysis(
   }
 
   // --------------------------------------------------------------------------
-  // 1. Urban Heat Island & Thermal Stress (Open-Meteo ERA5 / GEE)
+  // 1. Live 7-Day Weather Forecast (Open-Meteo Forecast API — Zero API Key)
+  // --------------------------------------------------------------------------
+  if (input.analysisType === "weather_forecast") {
+    const fc = await fetchOpenMeteoForecast(lat, lng, 7);
+    if (!fc) {
+      throw new Error(
+        `Live weather forecast service (Open-Meteo) is temporarily unreachable for ${regionName}. Please retry shortly.`
+      );
+    }
+
+    const peakHigh = safeMax(fc.tempMax, 0);
+    const lowestMin = safeMin(fc.tempMin, 0);
+    const totalRain = Number(fc.precipSum.reduce((a, b) => a + b, 0).toFixed(1));
+    const maxWind = safeMax(fc.windMax, 0);
+    const maxUv = safeMax(fc.uvMax, 0);
+    const fcPeriod = `${fc.dates[0]} to ${fc.dates[fc.dates.length - 1]}`;
+
+    const table: DataTableBlock = {
+      headers: ["Date", "Condition", "High / Low", "Precip (Prob)", "Max Wind"],
+      rows: fc.dates.map((dt, i) => [
+        dt,
+        WMO_WEATHER_LABELS[fc.weatherCode[i]] ?? `WMO ${fc.weatherCode[i]}`,
+        `${formatTempLabel(fc.tempMax[i], input.unitSystem)} / ${formatTempLabel(fc.tempMin[i], input.unitSystem)}`,
+        `${fc.precipSum[i].toFixed(1)} mm (${Math.round(fc.precipProb[i])}%)`,
+        `${fc.windMax[i].toFixed(1)} km/h`,
+      ]),
+    };
+
+    const yMin = Math.floor(Math.min(0, lowestMin) / 5) * 5;
+    const yMax = Math.max(yMin + 10, Math.ceil((peakHigh + 3) / 5) * 5);
+    const step = (yMax - yMin) / 4;
+    const chart: InlineChartBlock = {
+      id: `chart-weather-${Date.now()}`,
+      title: `7-Day Temperature Forecast — ${regionName} (${fcPeriod})`,
+      chartType: "line",
+      xAxisLabel: `Forecast Date (${fc.timezone})`,
+      yAxisLabel: "Temperature (°C)",
+      unitSuffix: "°C",
+      minValue: yMin,
+      maxValue: yMax,
+      ticks: [0, 1, 2, 3, 4].map((k) => Number((yMin + k * step).toFixed(0))),
+      bars: fc.dates.map((dt, i) => ({
+        label: dt.slice(5),
+        value: Number(fc.tempMax[i].toFixed(1)),
+        displayValue: `${fc.tempMax[i].toFixed(1)}°C`,
+        color: "#EA580C",
+      })),
+      series: [
+        {
+          label: "Daily High (°C)",
+          color: "#EA580C",
+          points: fc.dates.map((dt, i) => ({
+            x: dt.slice(5),
+            y: Number(fc.tempMax[i].toFixed(1)),
+            displayValue: `High ${fc.tempMax[i].toFixed(1)}°C`,
+          })),
+        },
+        {
+          label: "Daily Low (°C)",
+          color: "#2563EB",
+          points: fc.dates.map((dt, i) => ({
+            x: dt.slice(5),
+            y: Number(fc.tempMin[i].toFixed(1)),
+            displayValue: `Low ${fc.tempMin[i].toFixed(1)}°C`,
+          })),
+        },
+      ],
+      footnote: `Live Open-Meteo NWP Forecast (${fc.dates.length} daily steps at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
+    };
+
+    const layer: AnalysisMapLayer = {
+      id: `layer-weather-${Date.now()}`,
+      name: `7-Day Weather Forecast ROI - ${regionName}`,
+      createdAt: formatNowShort(),
+      visible: true,
+      opacity: 0.55,
+      kind: "vector",
+      center: metrics.center,
+      zoom: metrics.zoom,
+      bounds: metrics.bounds,
+      legend: [
+        { label: `Peak High: ${formatTempLabel(peakHigh, input.unitSystem)}`, color: "#EA580C" },
+        { label: `Lowest Min: ${formatTempLabel(lowestMin, input.unitSystem)}`, color: "#2563EB" },
+        { label: `7-Day Rain: ${totalRain.toFixed(1)} mm`, color: "#0284C7" },
+      ],
+      geojson: buildRoiFootprintGeoJson(polygon, {
+        className: WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Forecast ROI",
+        color: totalRain >= 25 ? "#0284C7" : peakHigh >= 30 ? "#EA580C" : "#10B981",
+        region: regionName,
+        peakHighC: Number(peakHigh.toFixed(1)),
+        lowestMinC: Number(lowestMin.toFixed(1)),
+        totalRainMm: totalRain,
+      }),
+    };
+
+    const kpis: ReportKpiCard[] = [
+      { label: "PEAK HIGH", value: formatTempLabel(peakHigh, input.unitSystem), description: `7-day daytime peak (${fcPeriod})`, accentColor: "#EA580C" },
+      { label: "LOWEST MIN", value: formatTempLabel(lowestMin, input.unitSystem), description: "Overnight minimum", accentColor: "#2563EB" },
+      { label: "7-DAY RAINFALL", value: `${totalRain.toFixed(1)}`, unit: "mm", description: `Peak wind ${maxWind.toFixed(0)} km/h`, accentColor: "#0284C7" },
+      { label: "PEAK UV INDEX", value: maxUv.toFixed(1), description: `Timezone: ${fc.timezone}`, accentColor: "#F59E0B" },
+    ];
+
+    const summaryParagraph = `Live 7-day operational weather forecast for ${regionName} (${fcPeriod}, ${fc.timezone}) projects daytime highs up to ${formatTempLabel(peakHigh, input.unitSystem)} and overnight lows down to ${formatTempLabel(lowestMin, input.unitSystem)}, with ${totalRain.toFixed(1)} mm of cumulative precipitation and peak wind gusts reaching ${maxWind.toFixed(1)} km/h.`;
+    const contextBullets = [
+      {
+        bold: "Near-Term Outlook:",
+        text: `Today (${fc.dates[0]}): ${WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Fair"}, ${formatTempLabel(fc.tempMax[0], input.unitSystem)} / ${formatTempLabel(fc.tempMin[0], input.unitSystem)}, ${fc.precipSum[0].toFixed(1)} mm rain (${Math.round(fc.precipProb[0])}% chance).`,
+      },
+      {
+        bold: "Field Operations & Solar:",
+        text: `Peak UV index reaches ${maxUv.toFixed(1)} with maximum gusts of ${maxWind.toFixed(1)} km/h across the ${areaLabel} ROI.`,
+      },
+    ];
+    const closingParagraph = `Review the 7-day temperature trajectory chart above or schedule recurring forecast checks under Tasks.`;
+    const attributions = ["Open-Meteo Weather Forecast API (ECMWF / GFS / ICON)", "OpenStreetMap Nominatim"];
+
+    const report = composeGeoRetinaReport({
+      title: `7-Day Weather Forecast — ${regionName}`,
+      category: "OPERATIONAL WEATHER FORECAST",
+      subtitle: `Live 7-Day Multi-Model Forecast for ${regionName} (${fcPeriod})`,
+      regionName,
+      periodLabel: fcPeriod,
+      resolutionLabel: `Open-Meteo NWP (${fc.timezone})`,
+      primarySource: attributions[0],
+      kpis,
+      summaryParagraph,
+      contextBullets,
+      closingParagraph,
+      chart,
+      table,
+      attributions,
+    });
+
+    return {
+      analysisType: "weather_forecast",
+      engine: "open-meteo-forecast",
+      title: `7-Day Weather Forecast — ${regionName}`,
+      regionName,
+      periodLabel: fcPeriod,
+      roiPolygon: polygon,
+      areaSqKm: metrics.areaSqKm,
+      perimeterKm: metrics.perimeterKm,
+      center: metrics.center,
+      bounds: metrics.bounds,
+      summaryParagraph,
+      tableLead: `Daily Operational Weather Forecast for ${regionName} (${fcPeriod}):`,
+      table,
+      contextHeading: "Forecast advisories & field conditions",
+      contextBullets,
+      chart,
+      closingParagraph,
+      attributions,
+      layer,
+      kpis,
+      report,
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // 2. Urban Heat Island & Thermal Stress (Live Open-Meteo ERA5 Fallback)
   // --------------------------------------------------------------------------
   if (input.analysisType === "urban_heat_island") {
     const era5 = await fetchOpenMeteoEra5(lat, lng, startDate, endDate);
-    const meanTemp = era5 ? avg(era5.tempMean) : 24.6;
-    const peakMax = era5 ? Math.max(...era5.tempMax) : 34.8;
-    const meanMax = era5 ? avg(era5.tempMax) : 29.4;
-    const meanMin = era5 ? avg(era5.tempMin) : 19.8;
-    const hotDays = era5 ? era5.tempMax.filter((t) => t >= 30).length : 28;
-    const extremeDays = era5 ? era5.tempMax.filter((t) => t >= 35).length : 4;
-    const meanRad = era5 && era5.radiation.length ? avg(era5.radiation) : 19.2;
-    const daysAnalyzed = era5?.time.length ?? 92;
-
-    const palette = [
-      { label: "Cool (<20°C)", color: "#2563EB", weight: 1 },
-      { label: "Moderate (20–25°C)", color: "#10B981", weight: 2 },
-      { label: "Warm (25–30°C)", color: "#F59E0B", weight: 3 },
-      { label: "Hot (30–35°C)", color: "#EA580C", weight: 4 },
-      { label: "Extreme (>35°C)", color: "#DC2626", weight: 5 },
-    ];
-    const gridGeoJson = buildSpatialGridGeoJson(
-      metrics.bounds,
-      palette,
-      "Peak Temperature (°C)",
-      meanMax,
-      4.2
-    );
-
-    const legend: LayerLegendEntry[] = palette.map((p) => ({
-      label: p.label,
-      color: p.color,
-    }));
+    if (!era5) {
+      throw new Error(
+        `Unable to retrieve live thermal data from Google Earth Engine or Open-Meteo ERA5 for ${regionName} (${periodLabel}). Please verify the date range or retry shortly.`
+      );
+    }
+    const meanTemp = avg(era5.tempMean);
+    const peakMax = safeMax(era5.tempMax);
+    const meanMax = avg(era5.tempMax);
+    const meanMin = avg(era5.tempMin);
+    const hotDays = era5.tempMax.filter((t) => t >= 30).length;
+    const extremeDays = era5.tempMax.filter((t) => t >= 35).length;
+    const meanRad = era5.radiation.length ? avg(era5.radiation) : 0;
+    const daysAnalyzed = era5.time.length;
 
     const table: DataTableBlock = {
-      headers: ["Thermal Indicator", "Value", "Units / Context"],
+      headers: ["Thermal Indicator (ERA5 2m Air)", "Value", "Units / Context"],
       rows: [
-        ["Peak Daily Maximum Temp", `${peakMax.toFixed(1)} °C`, `Observed across ${daysAnalyzed} days`],
-        ["Mean Daily Maximum Temp", `${meanMax.toFixed(1)} °C`, "Daytime thermal load"],
-        ["Mean Daily Temperature", `${meanTemp.toFixed(1)} °C`, "24-hour average"],
-        ["Mean Nighttime Minimum", `${meanMin.toFixed(1)} °C`, "Nocturnal heat retention"],
+        ["Peak Daily Maximum Temp", formatTempLabel(peakMax, input.unitSystem), `Observed across ${daysAnalyzed} days`],
+        ["Mean Daily Maximum Temp", formatTempLabel(meanMax, input.unitSystem), "Daytime thermal load"],
+        ["Mean Daily Temperature", formatTempLabel(meanTemp, input.unitSystem), "24-hour average"],
+        ["Mean Nighttime Minimum", formatTempLabel(meanMin, input.unitSystem), "Nocturnal heat retention"],
         ["Hot Days (≥ 30°C)", `${hotDays} days`, `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of period`],
         ["Extreme Heat Days (≥ 35°C)", `${extremeDays} days`, "High thermal stress threshold"],
         ["Mean Solar Radiation", `${meanRad.toFixed(1)} MJ/m²`, "Daily shortwave insolation"],
       ],
     };
 
-    const chartMax = Math.max(40, Math.ceil(peakMax / 10) * 10);
+    const chartMax = Math.max(30, Math.ceil(Math.max(peakMax, 0) / 10) * 10);
     const chart: InlineChartBlock = {
       id: `chart-uhi-${Date.now()}`,
-      title: `Thermal Stress Profile — ${regionName} (${periodLabel})`,
-      xAxisLabel: "Temperature (°C)",
+      title: `ERA5 Thermal Stress Profile — ${regionName} (${periodLabel})`,
+      chartType: "bar",
+      xAxisLabel: "Air Temperature (°C)",
+      unitSuffix: "°C",
       maxValue: chartMax,
-      ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
+      ticks: buildTicks(chartMax, 4),
       bars: [
-        { label: "Peak Daily Max", value: Number(peakMax.toFixed(1)), displayValue: `${peakMax.toFixed(1)}°C`, color: "#DC2626", highlighted: true },
-        { label: "Mean Daily Max", value: Number(meanMax.toFixed(1)), displayValue: `${meanMax.toFixed(1)}°C`, color: "#EA580C" },
-        { label: "Mean 24h Temp", value: Number(meanTemp.toFixed(1)), displayValue: `${meanTemp.toFixed(1)}°C`, color: "#F59E0B" },
-        { label: "Mean Night Min", value: Number(meanMin.toFixed(1)), displayValue: `${meanMin.toFixed(1)}°C`, color: "#2563EB" },
+        { label: "Peak Daily Max", value: Math.max(0, Number(peakMax.toFixed(1))), displayValue: `${peakMax.toFixed(1)}°C`, color: "#DC2626", highlighted: true },
+        { label: "Mean Daily Max", value: Math.max(0, Number(meanMax.toFixed(1))), displayValue: `${meanMax.toFixed(1)}°C`, color: "#EA580C" },
+        { label: "Mean 24h Temp", value: Math.max(0, Number(meanTemp.toFixed(1))), displayValue: `${meanTemp.toFixed(1)}°C`, color: "#F59E0B" },
+        { label: "Mean Night Min", value: Math.max(0, Number(meanMin.toFixed(1))), displayValue: `${meanMin.toFixed(1)}°C`, color: "#2563EB" },
       ],
-      footnote: era5
-        ? `Live Open-Meteo ERA5 Reanalysis (${daysAnalyzed} daily records at ${lat.toFixed(3)}, ${lng.toFixed(3)}).`
-        : "Computed with fallback thermal climatology baseline (offline mode).",
+      footnote: `Live Open-Meteo ERA5 Reanalysis (${daysAnalyzed} daily records at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-uhi-${Date.now()}`,
-      name: `Urban Heat Island - ${regionName} (${startDate} to ${endDate})`,
+      name: `ERA5 Thermal Footprint - ${regionName} (${startDate} to ${endDate})`,
       createdAt: formatNowShort(),
       visible: true,
-      opacity: 0.78,
-      kind: "raster",
+      opacity: 0.65,
+      kind: "vector",
       center: metrics.center,
       zoom: metrics.zoom,
       bounds: metrics.bounds,
-      legend,
-      geojson: gridGeoJson,
+      legend: [
+        { label: `Peak: ${peakMax.toFixed(1)}°C`, color: "#DC2626" },
+        { label: `Mean Max: ${meanMax.toFixed(1)}°C`, color: "#EA580C" },
+        { label: `Mean Min: ${meanMin.toFixed(1)}°C`, color: "#2563EB" },
+      ],
+      geojson: buildRoiFootprintGeoJson(polygon, {
+        className: peakMax >= 35 ? "Extreme Thermal Load" : peakMax >= 30 ? "Warm Thermal Load" : "Moderate Thermal Load",
+        color: peakMax >= 35 ? "#DC2626" : peakMax >= 30 ? "#EA580C" : "#F59E0B",
+        peakMaxC: Number(peakMax.toFixed(1)),
+        meanMaxC: Number(meanMax.toFixed(1)),
+        hotDays,
+      }),
     };
 
-    const summaryParagraph = `Across ${regionName} (${metrics.areaSqKm} km² ROI) from ${startDate} to ${endDate}, daily maximum temperatures averaged ${meanMax.toFixed(1)}°C and peaked at ${peakMax.toFixed(1)}°C, with ${hotDays} hot days reaching or exceeding 30°C (${extremeDays} days ≥ 35°C).`;
+    const summaryParagraph = `Live Open-Meteo ERA5 Reanalysis for ${regionName} (${areaLabel} ROI, ${startDate} to ${endDate}, ${daysAnalyzed} days) recorded daily maximum temperatures averaging ${formatTempLabel(meanMax, input.unitSystem)} and peaking at ${formatTempLabel(peakMax, input.unitSystem)}, with ${hotDays} hot days ≥30°C (${extremeDays} days ≥35°C).`;
     const contextBullets = [
-      {
-        bold: "Nocturnal heat retention:",
-        text: `Average overnight minimums stayed at ${meanMin.toFixed(1)}°C with a diurnal range of ${(meanMax - meanMin).toFixed(1)}°C, indicating urban heat storage across the ${metrics.areaSqKm} km² footprint.`,
-      },
-      {
-        bold: "Radiative forcing:",
-        text: `Mean daily shortwave solar radiation reached ${meanRad.toFixed(1)} MJ/m² across ${daysAnalyzed} analyzed days (${era5 ? "Open-Meteo ERA5 live archive" : "climatology baseline"}).`,
-      },
+      { bold: "Nocturnal Heat Retention:", text: `Overnight minimums averaged ${formatTempLabel(meanMin, input.unitSystem)} with a ${(meanMax - meanMin).toFixed(1)}°C diurnal range.` },
+      { bold: "Radiative Forcing:", text: `Mean shortwave insolation reached ${meanRad.toFixed(1)} MJ/m²/day across ${daysAnalyzed} ERA5 daily records.` },
     ];
-    const closingParagraph = `The spatial thermal surface layer has been added to the Insights Viewer map. You can inspect hotspot cells or run /compose_insights to generate an executive thermal risk report.`;
-    const attributions = era5
-      ? ["Open-Meteo ERA5 Reanalysis (ECMWF)", "OpenStreetMap Nominatim"]
-      : ["Thermal Climatology Baseline", "Turf.js Geodesic Metrics"];
+    const closingParagraph = `The ROI thermal boundary is loaded in Insights Viewer. Run /compose_insights to generate an executive thermal risk report.`;
+    const attributions = ["Open-Meteo ERA5 Reanalysis (ECMWF)", "OpenStreetMap Nominatim"];
 
     const kpis: ReportKpiCard[] = [
-      { label: "Peak Daily Max", value: `${peakMax.toFixed(1)}°C`, description: `Highest daily temperature in ${periodLabel}.`, accentColor: "#DC2626" },
+      { label: "Peak Daily Max", value: formatTempLabel(peakMax, input.unitSystem), description: `Highest daily temperature in ${periodLabel}.`, accentColor: "#DC2626" },
       { label: "Hot Days (≥30°C)", value: `${hotDays}`, unit: "days", description: `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of analyzed period.`, accentColor: "#EA580C" },
-      { label: "ROI Footprint", value: `${metrics.areaSqKm}`, unit: "km²", description: `Center ${lat.toFixed(3)}°, ${lng.toFixed(3)}° · Perimeter ${metrics.perimeterKm} km.` },
+      { label: "ROI Footprint", value: areaLabel, description: `Center ${lat.toFixed(3)}°, ${lng.toFixed(3)}° · Perimeter ${metrics.perimeterKm} km.` },
     ];
 
     const report = composeGeoRetinaReport({
       title: `${regionName} Urban Heat & Thermal Stress`,
       category: "URBAN HEAT ISLAND & THERMAL RISK ASSESSMENT",
-      subtitle: `Quantitative thermal exposure analysis for ${regionName} (${periodLabel}) using ${attributions[0]}.`,
+      subtitle: `ERA5 thermal exposure analysis for ${regionName} (${periodLabel}).`,
       regionName,
       periodLabel,
-      resolutionLabel: era5 ? "ERA5 0.25° Reanalysis + Spatial Grid" : "Spatial Grid",
+      resolutionLabel: "ERA5 0.25° Daily Reanalysis",
       primarySource: attributions[0],
       kpis,
       summaryParagraph,
@@ -697,7 +1056,7 @@ export async function executeGeospatialAnalysis(
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `Thermal stress indicators for ${regionName} (${periodLabel}):`,
+      tableLead: `ERA5 Thermal Stress Indicators for ${regionName} (${periodLabel}):`,
       table,
       contextHeading: "Thermal context and urban heat drivers",
       contextBullets,
@@ -711,18 +1070,23 @@ export async function executeGeospatialAnalysis(
   }
 
   // --------------------------------------------------------------------------
-  // 2. Atmospheric Air Quality (Open-Meteo CAMS / GEE Sentinel-5P)
+  // 3. Atmospheric Air Quality (Live Open-Meteo CAMS Fallback)
   // --------------------------------------------------------------------------
   if (input.analysisType === "air_pollution") {
     const aq = await fetchOpenMeteoAirQuality(lat, lng);
-    const meanPm25 = aq ? avg(aq.pm25) : 14.2;
-    const maxPm25 = aq && aq.pm25.length ? Math.max(...aq.pm25) : 26.5;
-    const meanPm10 = aq ? avg(aq.pm10) : 24.8;
-    const meanNo2 = aq ? avg(aq.no2) : 18.4;
-    const meanO3 = aq ? avg(aq.o3) : 64.1;
-    const meanCo = aq ? avg(aq.co) : 290;
-    const meanAqi = aq ? avg(aq.usAqi) : 52;
-    const maxAqi = aq && aq.usAqi.length ? Math.max(...aq.usAqi) : 78;
+    if (!aq) {
+      throw new Error(
+        `Unable to retrieve live atmospheric data from Google Earth Engine or Open-Meteo CAMS for ${regionName}. Please retry shortly.`
+      );
+    }
+    const meanPm25 = avg(aq.pm25);
+    const maxPm25 = safeMax(aq.pm25);
+    const meanPm10 = avg(aq.pm10);
+    const meanNo2 = avg(aq.no2);
+    const meanO3 = avg(aq.o3);
+    const meanCo = avg(aq.co);
+    const meanAqi = avg(aq.usAqi);
+    const maxAqi = safeMax(aq.usAqi);
     const aqiStatus =
       meanAqi <= 50
         ? "Good"
@@ -732,22 +1096,8 @@ export async function executeGeospatialAnalysis(
         ? "Unhealthy for Sensitive Groups"
         : "Unhealthy";
 
-    const palette = [
-      { label: "Good (AQI 0–50)", color: "#16A34A", weight: 1 },
-      { label: "Moderate (51–100)", color: "#EAB308", weight: 2 },
-      { label: "Sensitive (101–150)", color: "#F97316", weight: 3 },
-      { label: "Unhealthy (>150)", color: "#DC2626", weight: 4 },
-    ];
-    const gridGeoJson = buildSpatialGridGeoJson(
-      metrics.bounds,
-      palette,
-      "US AQI",
-      meanAqi,
-      24
-    );
-
     const table: DataTableBlock = {
-      headers: ["Pollutant / Index", "Mean Value", "Status / Unit"],
+      headers: ["Pollutant / Index (CAMS)", "Mean Value", "Status / Unit"],
       rows: [
         ["US Air Quality Index (AQI)", `${Math.round(meanAqi)} (peak ${Math.round(maxAqi)})`, aqiStatus],
         ["PM2.5 Fine Particulates", `${meanPm25.toFixed(1)} µg/m³`, `Peak ${maxPm25.toFixed(1)} µg/m³`],
@@ -758,13 +1108,15 @@ export async function executeGeospatialAnalysis(
       ],
     };
 
-    const barMax = Math.max(100, Math.ceil(Math.max(meanAqi, meanO3, meanPm10, meanPm25) / 20) * 20);
+    const barMax = Math.max(80, Math.ceil(Math.max(meanAqi, meanO3, meanPm10, meanPm25) / 20) * 20);
     const chart: InlineChartBlock = {
       id: `chart-aq-${Date.now()}`,
-      title: `Air Quality & Pollutant Concentrations — ${regionName}`,
+      title: `CAMS Air Quality & Pollutant Concentrations — ${regionName}`,
+      chartType: "bar",
       xAxisLabel: "Concentration (µg/m³) / AQI",
+      unitSuffix: "",
       maxValue: barMax,
-      ticks: [0, Math.round(barMax * 0.25), Math.round(barMax * 0.5), Math.round(barMax * 0.75), barMax],
+      ticks: buildTicks(barMax, 4),
       bars: [
         { label: "US AQI", value: Math.round(meanAqi), displayValue: `${Math.round(meanAqi)} (${aqiStatus})`, color: "#F97316", highlighted: true },
         { label: "Ozone (O3)", value: Number(meanO3.toFixed(1)), displayValue: `${meanO3.toFixed(1)} µg/m³`, color: "#0EA5E9" },
@@ -772,45 +1124,44 @@ export async function executeGeospatialAnalysis(
         { label: "NO2", value: Number(meanNo2.toFixed(1)), displayValue: `${meanNo2.toFixed(1)} µg/m³`, color: "#8B5CF6" },
         { label: "PM2.5", value: Number(meanPm25.toFixed(1)), displayValue: `${meanPm25.toFixed(1)} µg/m³`, color: "#DC2626" },
       ],
-      footnote: aq
-        ? `Live Open-Meteo CAMS Global Air Quality (${aq.hours} hourly samples at ${lat.toFixed(3)}, ${lng.toFixed(3)}).`
-        : "Baseline atmospheric profile (offline mode).",
+      footnote: `Live Open-Meteo CAMS Global Air Quality (${aq.hours} hourly samples at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-aq-${Date.now()}`,
-      name: `Air Quality (PM2.5 / AQI) - ${regionName}`,
+      name: `CAMS Air Quality Footprint - ${regionName}`,
       createdAt: formatNowShort(),
       visible: true,
-      opacity: 0.76,
-      kind: "raster",
+      opacity: 0.65,
+      kind: "vector",
       center: metrics.center,
       zoom: metrics.zoom,
       bounds: metrics.bounds,
-      legend: palette.map((p) => ({ label: p.label, color: p.color })),
-      geojson: gridGeoJson,
+      legend: [
+        { label: `US AQI: ${Math.round(meanAqi)} (${aqiStatus})`, color: meanAqi <= 50 ? "#16A34A" : meanAqi <= 100 ? "#EAB308" : "#F97316" },
+        { label: `PM2.5: ${meanPm25.toFixed(1)} µg/m³`, color: "#DC2626" },
+      ],
+      geojson: buildRoiFootprintGeoJson(polygon, {
+        className: `AQI ${Math.round(meanAqi)} (${aqiStatus})`,
+        color: meanAqi <= 50 ? "#16A34A" : meanAqi <= 100 ? "#EAB308" : meanAqi <= 150 ? "#F97316" : "#DC2626",
+        meanAqi: Math.round(meanAqi),
+        meanPm25: Number(meanPm25.toFixed(1)),
+        meanNo2: Number(meanNo2.toFixed(1)),
+      }),
     };
 
-    const summaryParagraph = `Recent atmospheric monitoring for ${regionName} shows a mean US AQI of ${Math.round(meanAqi)} (${aqiStatus}), with fine particulate matter (PM2.5) averaging ${meanPm25.toFixed(1)} µg/m³ (peaking at ${maxPm25.toFixed(1)} µg/m³) and NO2 averaging ${meanNo2.toFixed(1)} µg/m³.`;
+    const summaryParagraph = `Live Open-Meteo CAMS atmospheric monitoring for ${regionName} (${aq.hours} hourly samples) shows a mean US AQI of ${Math.round(meanAqi)} (${aqiStatus}), with fine particulate matter (PM2.5) averaging ${meanPm25.toFixed(1)} µg/m³ (peaking at ${maxPm25.toFixed(1)} µg/m³) and NO2 averaging ${meanNo2.toFixed(1)} µg/m³.`;
     const contextBullets = [
-      {
-        bold: "Particulate & health exposure:",
-        text: `PM2.5 (${meanPm25.toFixed(1)} µg/m³) relative to the WHO 24-hour guideline (15 µg/m³) is ${meanPm25 > 15 ? "elevated" : "within guideline"}, while PM10 averaged ${meanPm10.toFixed(1)} µg/m³.`,
-      },
-      {
-        bold: "Trace gas dynamics:",
-        text: `Surface O3 averaged ${meanO3.toFixed(1)} µg/m³ and CO averaged ${Math.round(meanCo)} µg/m³ across ${aq?.hours ?? 144} hourly observations.`,
-      },
+      { bold: "Particulate & Health Exposure:", text: `PM2.5 (${meanPm25.toFixed(1)} µg/m³) relative to the WHO 24-hour guideline (15 µg/m³) is ${meanPm25 > 15 ? "elevated" : "within guideline"}, while PM10 averaged ${meanPm10.toFixed(1)} µg/m³.` },
+      { bold: "Trace Gas Dynamics:", text: `Surface O3 averaged ${meanO3.toFixed(1)} µg/m³ and CO averaged ${Math.round(meanCo)} µg/m³ across ${aq.hours} hourly observations.` },
     ];
-    const closingParagraph = `The air quality exposure grid has been mapped in Insights Viewer. Ask to compare another city or run /compose_insights to export an atmospheric briefing.`;
-    const attributions = aq
-      ? ["Open-Meteo CAMS Global Air Quality (Copernicus)", "OpenStreetMap Nominatim"]
-      : ["CAMS Atmospheric Baseline", "Turf.js"];
+    const closingParagraph = `The CAMS air-quality boundary has been added to Insights Viewer. Run /compose_insights to export an atmospheric briefing.`;
+    const attributions = ["Open-Meteo CAMS Global Air Quality (Copernicus)", "OpenStreetMap Nominatim"];
 
     const kpis: ReportKpiCard[] = [
       { label: "Mean US AQI", value: `${Math.round(meanAqi)}`, description: `${aqiStatus} air quality (peak ${Math.round(maxAqi)}).`, accentColor: "#F97316" },
       { label: "Mean PM2.5", value: `${meanPm25.toFixed(1)}`, unit: "µg/m³", description: `Peak ${maxPm25.toFixed(1)} µg/m³ over recent 5-day window.`, accentColor: "#DC2626" },
-      { label: "Mean NO2", value: `${meanNo2.toFixed(1)}`, unit: "µg/m³", description: `Primary urban combustion indicator across ${metrics.areaSqKm} km².` },
+      { label: "Mean NO2", value: `${meanNo2.toFixed(1)}`, unit: "µg/m³", description: `Primary urban combustion indicator across ${areaLabel}.` },
     ];
 
     const report = composeGeoRetinaReport({
@@ -819,7 +1170,7 @@ export async function executeGeospatialAnalysis(
       subtitle: `Multi-pollutant CAMS assessment of PM2.5, PM10, NO2, O3, and US AQI over ${regionName}.`,
       regionName,
       periodLabel: "Recent 5-Day Hourly Window",
-      resolutionLabel: "CAMS Global 0.4° + ROI Grid",
+      resolutionLabel: "CAMS Global 0.4° Hourly",
       primarySource: attributions[0],
       kpis,
       summaryParagraph,
@@ -842,7 +1193,7 @@ export async function executeGeospatialAnalysis(
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `Atmospheric pollutant breakdown for ${regionName}:`,
+      tableLead: `Atmospheric Pollutant Breakdown for ${regionName}:`,
       table,
       contextHeading: "Air quality context and exposure notes",
       contextBullets,
@@ -856,103 +1207,118 @@ export async function executeGeospatialAnalysis(
   }
 
   // --------------------------------------------------------------------------
-  // 3. Climate & Precipitation Risk Screening (Open-Meteo ERA5)
+  // 4. Climate, Flood, Wildfire, Restoration, Vegetation, & Physical Risk
+  //    (Live Open-Meteo ERA5 Reanalysis Fallback when GEE is unavailable)
   // --------------------------------------------------------------------------
-  if (input.analysisType === "climate_risk") {
+  const era5Types: ReadonlySet<AnalysisTypeId> = new Set([
+    "climate_risk",
+    "remote_sensing_flood",
+    "wildfire_susceptibility",
+    "physical_risk_screening",
+    "restoration_trajectory",
+    "vegetation_monitoring",
+  ]);
+  if (era5Types.has(input.analysisType)) {
     const era5 = await fetchOpenMeteoEra5(lat, lng, startDate, endDate);
-    const totalPrecip = era5 ? era5.precip.reduce((a, b) => a + b, 0) : 980;
-    const maxDailyRain = era5 && era5.precip.length ? Math.max(...era5.precip) : 64.5;
-    const heavyRainDays = era5 ? era5.precip.filter((p) => p >= 20).length : 12;
-    const heatDays = era5 ? era5.tempMax.filter((t) => t >= 30).length : 35;
-    const maxWind = era5 && era5.windMax.length ? Math.max(...era5.windMax) : 54.2;
-    const meanTemp = era5 ? avg(era5.tempMean) : 16.4;
-    const daysAnalyzed = era5?.time.length ?? 365;
+    if (!era5) {
+      throw new Error(
+        `Unable to retrieve live ERA5 meteorological data from Open-Meteo for ${regionName} (${periodLabel}). Please retry shortly.`
+      );
+    }
+    const totalPrecip = era5.precip.reduce((a, b) => a + b, 0);
+    const totalEt0 = era5.et0.reduce((a, b) => a + b, 0);
+    const maxDailyRain = safeMax(era5.precip);
+    const heavyRainDays = era5.precip.filter((p) => p >= 20).length;
+    const dryDays = era5.precip.filter((p) => p < 1).length;
+    const heatDays = era5.tempMax.filter((t) => t >= 30).length;
+    const maxWind = safeMax(era5.windMax);
+    const meanTemp = avg(era5.tempMean);
+    const daysAnalyzed = era5.time.length;
+    const waterBalanceMm = Number((totalPrecip - totalEt0).toFixed(1));
 
-    const palette = [
-      { label: "Low Exposure", color: "#22C55E", weight: 1 },
-      { label: "Moderate Exposure", color: "#EAB308", weight: 2 },
-      { label: "Elevated Hazard", color: "#F97316", weight: 3 },
-      { label: "High Hazard", color: "#DC2626", weight: 4 },
-    ];
-    const gridGeoJson = buildSpatialGridGeoJson(
-      metrics.bounds,
-      palette,
-      "Composite Risk Score",
-      55,
-      30
+    const hazardChartMax = Math.max(
+      40,
+      Math.ceil(Math.max(maxDailyRain, maxWind, heatDays, heavyRainDays, 10) / 20) * 20
     );
 
     const table: DataTableBlock = {
-      headers: ["Climate Hazard Metric", "Observed Value", "Interpretation"],
+      headers: ["ERA5 Climate / Hazard Metric", "Observed Value", "Interpretation"],
       rows: [
         ["Cumulative Precipitation", `${totalPrecip.toFixed(1)} mm`, `Across ${daysAnalyzed} days`],
         ["Peak Single-Day Rainfall", `${maxDailyRain.toFixed(1)} mm/day`, maxDailyRain >= 50 ? "Flash-flood watch level" : "Moderate storm peak"],
-        ["Heavy Rain Days (≥ 20 mm)", `${heavyRainDays} days`, "Runoff & drainage pressure"],
-        ["Heat Stress Days (≥ 30°C)", `${heatDays} days`, "Urban & agricultural heat exposure"],
-        ["Peak Wind Speed", `${maxWind.toFixed(1)} km/h`, "Windstorm gust ceiling"],
-        ["Annual / Period Mean Temp", `${meanTemp.toFixed(1)} °C`, "Baseline thermal regime"],
+        ["Heavy Rain Days (≥ 20 mm)", `${heavyRainDays} days`, "Pluvial runoff & drainage pressure"],
+        ["Dry Days (< 1 mm rain)", `${dryDays} days`, `${((dryDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of window (fire/drought fuel)`],
+        ["Heat Stress Days (≥ 30°C)", `${heatDays} days`, "Thermal & evaporative stress"],
+        ["Peak Wind Gust", `${maxWind.toFixed(1)} km/h`, "Windstorm & fire-spread potential"],
+        ["Climatic Water Balance (P − ET₀)", `${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm`, waterBalanceMm < 0 ? "Moisture deficit" : "Moisture surplus"],
       ],
     };
 
     const chart: InlineChartBlock = {
       id: `chart-climate-${Date.now()}`,
-      title: `Climate Hazard Indicators — ${regionName} (${periodLabel})`,
-      xAxisLabel: "Observed Magnitude",
-      maxValue: Math.max(100, Math.ceil(Math.max(maxDailyRain, maxWind, heatDays, heavyRainDays) / 20) * 20),
-      ticks: [0, 25, 50, 75, 100],
+      title: `${catalogMeta.name} (ERA5) — ${regionName} (${periodLabel})`,
+      chartType: "histogram",
+      xAxisLabel: "ERA5 Observed Hazard Magnitude",
+      unitSuffix: "",
+      maxValue: hazardChartMax,
+      ticks: buildTicks(hazardChartMax, 4),
       bars: [
-        { label: "Peak Day Rain (mm)", value: Number(maxDailyRain.toFixed(1)), displayValue: `${maxDailyRain.toFixed(1)} mm`, color: "#2563EB", highlighted: true },
-        { label: "Peak Wind (km/h)", value: Number(maxWind.toFixed(1)), displayValue: `${maxWind.toFixed(1)} km/h`, color: "#7C3AED" },
-        { label: "Heat Days ≥30°C", value: heatDays, displayValue: `${heatDays} days`, color: "#EA580C" },
-        { label: "Heavy Rain ≥20mm", value: heavyRainDays, displayValue: `${heavyRainDays} days`, color: "#0891B2" },
+        { label: "Peak Rain (mm)", value: Number(maxDailyRain.toFixed(1)), displayValue: `${maxDailyRain.toFixed(1)} mm`, color: "#2563EB", highlighted: true },
+        { label: "Peak Wind", value: Number(maxWind.toFixed(1)), displayValue: `${maxWind.toFixed(1)} km/h`, color: "#7C3AED" },
+        { label: "Heat ≥30°C", value: heatDays, displayValue: `${heatDays} d`, color: "#EA580C" },
+        { label: "Rain ≥20mm", value: heavyRainDays, displayValue: `${heavyRainDays} d`, color: "#0891B2" },
       ],
-      footnote: era5
-        ? `Live Open-Meteo ERA5 Reanalysis (${daysAnalyzed} daily observations).`
-        : "Baseline climate risk estimate (offline mode).",
+      footnote: `Live Open-Meteo ERA5 Historical Reanalysis (${daysAnalyzed} daily observations at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-climate-${Date.now()}`,
-      name: `Climate & Hazard Risk - ${regionName} (${startDate} to ${endDate})`,
+      name: `${catalogMeta.name} (ERA5) - ${regionName} (${startDate} to ${endDate})`,
       createdAt: formatNowShort(),
       visible: true,
-      opacity: 0.75,
-      kind: "raster",
+      opacity: 0.65,
+      kind: "vector",
       center: metrics.center,
       zoom: metrics.zoom,
       bounds: metrics.bounds,
-      legend: palette.map((p) => ({ label: p.label, color: p.color })),
-      geojson: gridGeoJson,
+      legend: [
+        { label: `Total Rain: ${Math.round(totalPrecip)} mm`, color: "#2563EB" },
+        { label: `Heat Days: ${heatDays} d`, color: "#EA580C" },
+        { label: `Peak Wind: ${maxWind.toFixed(0)} km/h`, color: "#7C3AED" },
+      ],
+      geojson: buildRoiFootprintGeoJson(polygon, {
+        className: catalogMeta.name,
+        color: maxDailyRain >= 50 || heatDays >= 30 ? "#EA580C" : "#2563EB",
+        totalPrecipMm: Number(totalPrecip.toFixed(1)),
+        maxDailyRainMm: Number(maxDailyRain.toFixed(1)),
+        heatDays,
+        waterBalanceMm,
+      }),
     };
 
-    const summaryParagraph = `Climate hazard screening for ${regionName} (${periodLabel}) recorded ${totalPrecip.toFixed(1)} mm of cumulative precipitation with a peak single-day rainfall of ${maxDailyRain.toFixed(1)} mm, ${heavyRainDays} heavy rain days (≥20 mm), ${heatDays} hot days (≥30°C), and maximum wind speeds of ${maxWind.toFixed(1)} km/h.`;
+    const summaryParagraph = `Live Open-Meteo ERA5 screening (${catalogMeta.name}) for ${regionName} (${periodLabel}, ${daysAnalyzed} days) recorded ${totalPrecip.toFixed(1)} mm of precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat stress days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and a climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`;
     const contextBullets = [
-      {
-        bold: "Pluvial & drainage exposure:",
-        text: `${heavyRainDays} days exceeded 20 mm rainfall (peak ${maxDailyRain.toFixed(1)} mm/day), highlighting stormwater runoff risk across impervious zones.`,
-      },
-      {
-        bold: "Compound heat & wind:",
-        text: `Mean temperature was ${meanTemp.toFixed(1)}°C with ${heatDays} heat stress days and peak gusts up to ${maxWind.toFixed(1)} km/h.`,
-      },
+      { bold: "Hydro-Climatic Exposure:", text: `${heavyRainDays} days exceeded 20 mm rainfall (peak ${maxDailyRain.toFixed(1)} mm/day) alongside ${dryDays} dry days (<1 mm), characterizing runoff and drought dynamics.` },
+      { bold: "Thermal & Wind Regime:", text: `Mean temperature was ${formatTempLabel(meanTemp, input.unitSystem)} with ${heatDays} days ≥30°C and peak winds up to ${maxWind.toFixed(1)} km/h.` },
     ];
-    const closingParagraph = `The composite climate risk grid is loaded in Insights Viewer. Run /compose_insights to package these metrics into a stakeholder-ready climate risk report.`;
+    const closingParagraph = `The ERA5 ROI layer is loaded in Insights Viewer. Run /compose_insights to export a stakeholder-ready hazard report.`;
     const attributions = ["Open-Meteo ERA5 Historical Archive (ECMWF)", "OpenStreetMap Nominatim"];
 
     const kpis: ReportKpiCard[] = [
       { label: "Total Rainfall", value: `${Math.round(totalPrecip)}`, unit: "mm", description: `${heavyRainDays} heavy rain days (≥20 mm).`, accentColor: "#2563EB" },
       { label: "Peak Day Rain", value: `${maxDailyRain.toFixed(1)}`, unit: "mm", description: "Highest 24h precipitation event.", accentColor: "#0891B2" },
-      { label: "Heat Stress Days", value: `${heatDays}`, unit: "days", description: `Days ≥ 30°C across ${daysAnalyzed} analyzed days.`, accentColor: "#EA580C" },
+      { label: "Heat Stress Days", value: `${heatDays}`, unit: "days", description: `Days ≥ 30°C across ${daysAnalyzed} days.`, accentColor: "#EA580C" },
+      { label: "Water Balance", value: `${waterBalanceMm >= 0 ? "+" : ""}${Math.round(waterBalanceMm)}`, unit: "mm", description: "Precipitation minus FAO ET₀.", accentColor: waterBalanceMm < 0 ? "#DC2626" : "#16A34A" },
     ];
 
     const report = composeGeoRetinaReport({
-      title: `${regionName} Climate & Precipitation Risk Screening`,
-      category: "CLIMATE & PHYSICAL HAZARD SCREENING",
-      subtitle: `ERA5 historical analysis of rainfall extremes, heat stress, and wind hazards across ${regionName} (${periodLabel}).`,
+      title: `${regionName} — ${catalogMeta.name}`,
+      category: `${catalogMeta.category.toUpperCase()} · ERA5`,
+      subtitle: `ERA5 historical hydro-climatic analysis for ${regionName} (${periodLabel}).`,
       regionName,
       periodLabel,
-      resolutionLabel: "ERA5 Reanalysis Daily + ROI Grid",
-      primarySource: "Open-Meteo ERA5 Archive",
+      resolutionLabel: "ERA5 Reanalysis Daily",
+      primarySource: attributions[0],
       kpis,
       summaryParagraph,
       contextBullets,
@@ -963,9 +1329,9 @@ export async function executeGeospatialAnalysis(
     });
 
     return {
-      analysisType: "climate_risk",
+      analysisType: input.analysisType,
       engine: "open-meteo-era5",
-      title: `Climate Risk Screening — ${regionName}`,
+      title: `${catalogMeta.name} — ${regionName}`,
       regionName,
       periodLabel,
       roiPolygon: polygon,
@@ -974,9 +1340,9 @@ export async function executeGeospatialAnalysis(
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `Climate hazard summary for ${regionName} (${periodLabel}):`,
+      tableLead: `ERA5 Climate & Hazard Indicators for ${regionName} (${periodLabel}):`,
       table,
-      contextHeading: "Hazard drivers & screening caveats",
+      contextHeading: "Hazard drivers & screening methodology",
       contextBullets,
       chart,
       closingParagraph,
@@ -988,16 +1354,18 @@ export async function executeGeospatialAnalysis(
   }
 
   // --------------------------------------------------------------------------
-  // 4. Land Use / Land Cover, LULC Change, or ROI Spatial Profile (OSM + Turf / GEE)
+  // 5. Land Cover, LULC Change, Forest/Flood Fallback, & ROI Spatial Profile
+  //    (Live OpenStreetMap Overpass + Turf.js Geodesic Metrics — Zero Fabricated Splits!)
   // --------------------------------------------------------------------------
   const osm = await fetchOsmLandCover(metrics.bounds, metrics.areaSqKm);
+  if (!osm && input.analysisType !== "roi_spatial_profile") {
+    throw new Error(
+      `Neither Google Earth Engine satellite imagery nor OpenStreetMap land-cover polygons were returned for ${regionName}. Try adjusting the date window or drawing a smaller ROI.`
+    );
+  }
+
   const rawAreas: Record<string, number> = osm?.areaByClass ?? {
-    "Built Area": Number((metrics.areaSqKm * 0.56).toFixed(3)),
-    Trees: Number((metrics.areaSqKm * 0.21).toFixed(3)),
-    Water: Number((metrics.areaSqKm * 0.11).toFixed(3)),
-    Grass: Number((metrics.areaSqKm * 0.08).toFixed(3)),
-    Crops: Number((metrics.areaSqKm * 0.03).toFixed(3)),
-    "Bare Ground": Number((metrics.areaSqKm * 0.01).toFixed(3)),
+    "Unmapped / Other": metrics.areaSqKm,
   };
 
   const totalArea = Math.max(
@@ -1005,56 +1373,48 @@ export async function executeGeospatialAnalysis(
     Object.values(rawAreas).reduce((a, b) => a + b, 0)
   );
   const sortedClasses = Object.entries(rawAreas)
+    .filter(([, sqKm]) => sqKm > 0.0001)
     .map(([label, sqKm]) => ({
       label,
       sqKm,
       pct: Number(((sqKm / totalArea) * 100).toFixed(2)),
-      color: OSM_CLASS_COLORS[label] || "#C4281B",
+      color: OSM_CLASS_COLORS[label] || "#64748B",
     }))
     .sort((a, b) => b.pct - a.pct);
 
-  const topClass = sortedClasses[0];
-  const treesEntry = sortedClasses.find((c) => c.label === "Trees") ?? sortedClasses[1];
-
-  const layerFeatures: GeoJSON.Feature[] =
-    osm && osm.features.length > 0
-      ? osm.features
-      : buildSpatialGridGeoJson(
-          metrics.bounds,
-          sortedClasses.slice(0, 4).map((c, idx) => ({
-            label: c.label,
-            color: c.color,
-            weight: idx + 1,
-          })),
-          "Land Cover Class",
-          topClass.pct,
-          15
-        ).features;
-
-  const geojson: GeoJSON.FeatureCollection = {
-    type: "FeatureCollection",
-    features: layerFeatures,
+  const topClass = sortedClasses[0] ?? {
+    label: "Unmapped / Other",
+    sqKm: metrics.areaSqKm,
+    pct: 100,
+    color: "#64748B",
   };
+  const treesEntry = sortedClasses.find((c) => c.label === "Trees");
+
+  const geojson: GeoJSON.FeatureCollection =
+    osm && osm.features.length > 0
+      ? { type: "FeatureCollection", features: osm.features }
+      : buildRoiFootprintGeoJson(polygon, {
+          className: "ROI Geodesic Footprint",
+          color: "#397D49",
+          areaSqKm: metrics.areaSqKm,
+          perimeterKm: metrics.perimeterKm,
+        });
 
   const table: DataTableBlock = {
-    headers: ["Class", "Share", "Estimated Area (km²)"],
+    headers: ["OSM Class", "Share (%)", "Mapped Area (km²)"],
     rows: sortedClasses.map((c) => [c.label, `${c.pct.toFixed(2)}%`, c.sqKm.toFixed(2)]),
   };
 
   const chartMax = Math.min(100, Math.max(40, Math.ceil(topClass.pct / 20) * 20));
   const chart: InlineChartBlock = {
     id: `chart-lulc-${Date.now()}`,
-    title: `Land cover composition in ${regionName} (${metrics.areaSqKm} km² ROI)`,
+    title: `OpenStreetMap Land Cover Inventory — ${regionName} (${areaLabel} ROI)`,
+    chartType: "bar",
     xAxisLabel: "% of analyzed ROI",
+    unitSuffix: "%",
     maxValue: chartMax,
-    ticks: [
-      0,
-      Math.round(chartMax * 0.25),
-      Math.round(chartMax * 0.5),
-      Math.round(chartMax * 0.75),
-      chartMax,
-    ],
-    bars: sortedClasses.slice(0, 5).map((c) => ({
+    ticks: buildTicks(chartMax, 4),
+    bars: sortedClasses.slice(0, 6).map((c) => ({
       label: c.label,
       value: c.pct,
       displayValue: `${c.pct.toFixed(2)}%`,
@@ -1062,8 +1422,8 @@ export async function executeGeospatialAnalysis(
       highlighted: c.label === "Trees" || c.label === topClass.label,
     })),
     footnote: osm
-      ? `Computed live from ${osm.featureCount} OpenStreetMap land-cover polygons using geodesic Turf.js area.`
-      : "Geodesic ROI composition estimate (configure GCP_SERVICE_ACCOUNT_KEY for 10 m GEE Dynamic World V1 pixels).",
+      ? `Computed live from ${osm.featureCount} OpenStreetMap vector polygons (${osm.mappedCoveragePct}% ROI coverage) using geodesic Turf.js area.`
+      : `Geodesic ROI envelope computed via Turf.js (${areaLabel}, perimeter ${metrics.perimeterKm} km).`,
   };
 
   const legend: LayerLegendEntry[] = sortedClasses.map((c) => ({
@@ -1077,11 +1437,11 @@ export async function executeGeospatialAnalysis(
     name:
       input.analysisType === "roi_spatial_profile"
         ? `Spatial Footprint - ${regionName}`
-        : `Land Use/Land Cover - ${regionName} (${startDate.slice(0, 4)})`,
+        : `OSM Land Cover Inventory - ${regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
-    kind: osm ? "vector" : "raster",
+    kind: "vector",
     center: metrics.center,
     zoom: metrics.zoom,
     bounds: metrics.bounds,
@@ -1089,51 +1449,37 @@ export async function executeGeospatialAnalysis(
     geojson,
   };
 
-  const summaryParagraph = `Across the ${regionName} study area (${metrics.areaSqKm} km², perimeter ${metrics.perimeterKm} km), ${topClass.label} is the dominant land cover class at ${topClass.pct.toFixed(2)}% (${topClass.sqKm.toFixed(2)} km²), while Trees account for ${treesEntry.pct.toFixed(2)}% (${treesEntry.sqKm.toFixed(2)} km²).`;
+  const summaryParagraph = osm
+    ? `Across the ${regionName} study area (${areaLabel}, perimeter ${metrics.perimeterKm} km), live OpenStreetMap Overpass inventory (${osm.featureCount} polygons covering ${osm.mappedCoveragePct}% of the ROI) identifies ${topClass.label} as the largest share at ${topClass.pct.toFixed(2)}% (${topClass.sqKm.toFixed(2)} km²)${treesEntry ? `, with mapped Trees covering ${treesEntry.pct.toFixed(2)}% (${treesEntry.sqKm.toFixed(2)} km²)` : ""}.`
+    : `Geodesic spatial profile for ${regionName} spans ${areaLabel} with a perimeter of ${metrics.perimeterKm} km centered at (${lat.toFixed(4)}°, ${lng.toFixed(4)}°).`;
+
   const contextBullets = [
     {
-      bold: "Geodesic ROI metrics:",
-      text: `Bounding area spans ${metrics.areaSqKm} km² centered at (${lat.toFixed(4)}°, ${lng.toFixed(4)}°) with a perimeter of ${metrics.perimeterKm} km.`,
+      bold: "Geodesic ROI Metrics:",
+      text: `Bounding area spans ${areaLabel} centered at (${lat.toFixed(4)}°, ${lng.toFixed(4)}°) with a perimeter of ${metrics.perimeterKm} km.`,
     },
     {
-      bold: "Data source & engine:",
+      bold: "Data Source & Coverage:",
       text: osm
-        ? `Extracted ${osm.featureCount} mapped landuse/natural/leisure vector features live from OpenStreetMap Overpass and aggregated geodesic areas via Turf.js.`
-        : "Generated using Turf.js geodesic envelope metrics. Add GCP_SERVICE_ACCOUNT_KEY in .env.local to run live 10 m Google Earth Engine Dynamic World V1 rasters.",
+        ? `Extracted ${osm.featureCount} live OpenStreetMap landuse/natural/leisure vector features (${osm.mappedCoveragePct}% mapped ROI coverage). Unmapped areas are honestly labeled "Unmapped / Other" rather than inferred.`
+        : "No overlapping OSM landuse polygons were returned in this bounding box; exact geodesic ROI geometry is preserved.",
     },
   ];
-  const closingParagraph = `The spatial land-cover layer has been added to the Insights Viewer map. Click the layer card below to inspect polygons and opacity, or run /compose_insights to generate a full report.`;
+  const closingParagraph = `The vector layer has been added to the Insights Viewer map. Click the layer card below to inspect polygons and attributes, or run /compose_insights to generate a full report.`;
   const attributions = osm
     ? ["OpenStreetMap Overpass API", "Turf.js Geodesic Spatial Engine"]
     : ["OpenStreetMap Nominatim", "Turf.js Geodesic Spatial Engine"];
 
   const kpis: ReportKpiCard[] = [
-    {
-      label: `${topClass.label} Share`,
-      value: `${topClass.pct.toFixed(2)}%`,
-      description: `${topClass.sqKm.toFixed(2)} km² across the analyzed ROI.`,
-      accentColor: topClass.color,
-    },
-    {
-      label: "Tree Cover Share",
-      value: `${treesEntry.pct.toFixed(2)}%`,
-      description: `${treesEntry.sqKm.toFixed(2)} km² mapped canopy & woodland.`,
-      accentColor: "#397D49",
-    },
-    {
-      label: "ROI Footprint",
-      value: `${metrics.areaSqKm}`,
-      unit: "km²",
-      description: osm
-        ? `${osm.featureCount} live OSM land-cover polygons analyzed.`
-        : `Perimeter ${metrics.perimeterKm} km.`,
-    },
+    { label: `${topClass.label} Share`, value: `${topClass.pct.toFixed(2)}%`, description: `${topClass.sqKm.toFixed(2)} km² across the analyzed ROI.`, accentColor: topClass.color },
+    { label: "Mapped Tree Cover", value: `${(treesEntry?.pct ?? 0).toFixed(2)}%`, description: `${(treesEntry?.sqKm ?? 0).toFixed(2)} km² mapped woodland.`, accentColor: "#397D49" },
+    { label: "ROI Footprint", value: areaLabel, description: osm ? `${osm.featureCount} live OSM polygons (${osm.mappedCoveragePct}% coverage).` : `Perimeter ${metrics.perimeterKm} km.` },
   ];
 
   const report = composeGeoRetinaReport({
     title: `${regionName} Land Cover & Spatial Breakdown`,
     category: "LAND COVER & SPATIAL COMPOSITION ASSESSMENT",
-    subtitle: `Spatial land-cover breakdown of ${regionName} (${metrics.areaSqKm} km²) using ${attributions[0]}.`,
+    subtitle: `Vector spatial inventory of ${regionName} (${areaLabel}) using ${attributions[0]}.`,
     regionName,
     periodLabel,
     resolutionLabel: osm ? "OSM Vector Polygons + Turf.js" : "Geodesic Envelope",
@@ -1150,7 +1496,7 @@ export async function executeGeospatialAnalysis(
   return {
     analysisType: input.analysisType,
     engine: "osm-turf",
-    title: `Land Cover Analysis — ${regionName}`,
+    title: `${catalogMeta.name} — ${regionName}`,
     regionName,
     periodLabel,
     roiPolygon: polygon,
@@ -1159,7 +1505,7 @@ export async function executeGeospatialAnalysis(
     center: metrics.center,
     bounds: metrics.bounds,
     summaryParagraph,
-    tableLead: `Land cover breakdown for ${regionName} (${metrics.areaSqKm} km²):`,
+    tableLead: `Spatial Inventory Breakdown for ${regionName} (${areaLabel}):`,
     table,
     contextHeading: "Brief summary and spatial context",
     contextBullets,
