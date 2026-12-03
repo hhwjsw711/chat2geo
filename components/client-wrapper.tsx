@@ -1,4 +1,3 @@
-// components/client-wrapper.tsx
 "use client";
 
 import React from "react";
@@ -7,7 +6,8 @@ import { Toaster } from "react-hot-toast";
 import ToastMessage from "@/features/ui/toast-message";
 import MainSidebar from "@/components/main-sidebar/main-sidebar";
 import ClientHydrator from "@/components/client-hydrator";
-import ChangelogModal from "@/components/changelog-modal";
+import SettingsModal from "@/components/settings/settings-modal";
+import EditProjectModal from "@/components/projects/edit-project-modal";
 
 export default function ClientWrapper({
   userProfile,
@@ -24,9 +24,10 @@ export default function ClientWrapper({
       disableTransitionOnChange
     >
       <ClientHydrator userProfile={userProfile} />
-      <ChangelogModal />
       <Toaster />
       <ToastMessage />
+      <SettingsModal />
+      <EditProjectModal />
 
       <MainSidebar />
       {children}

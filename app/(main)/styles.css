@@ -125,7 +125,7 @@
 .maplibregl-ctrl-group {
   background: hsl(var(--background));
   display: inline-flex !important;
-  flex-direction: row !important;
+  flex-direction: column !important;
 }
 
 /* Reset button styles, remove default borders */
@@ -136,16 +136,16 @@
 
 /* Add divider between adjacent buttons */
 .maplibregl-ctrl-group > button + button {
-  border-left: 2px solid hsl(var(--border)) !important;
+  border-top: 2px solid hsl(var(--border)) !important;
 }
 
-/* Round left/right edges of group */
+/* Round top/bottom edges of group */
 .maplibregl-ctrl-group > button:first-of-type {
   border-top-left-radius: var(--radius) !important;
-  border-bottom-left-radius: var(--radius) !important;
+  border-top-right-radius: var(--radius) !important;
 }
 .maplibregl-ctrl-group > button:last-of-type {
-  border-top-right-radius: var(--radius) !important;
+  border-bottom-left-radius: var(--radius) !important;
   border-bottom-right-radius: var(--radius) !important;
 }
 

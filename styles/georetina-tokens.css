@@ -119,3 +119,116 @@
     --chart-5: 280 65% 65%;
     --hover: 240 2% 24%;
 }
+
+/* Verbatim GeoRetina AI 2.0 UI Utilities (from 2ghr7kp-ahh1q.css & 2e3-jie98usa6.css) */
+.btn-gradient {
+    background: hsl(var(--foreground));
+    transition: opacity 0.15s;
+}
+.btn-gradient:hover {
+    opacity: 0.8;
+}
+.btn-gradient:active {
+    opacity: 0.7;
+}
+
+@keyframes slide-up-welcome {
+    0% {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.animate-slide-up-welcome {
+    animation: 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards slide-up-welcome;
+}
+
+@keyframes example-prompt-enter {
+    0% {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+}
+.animate-example-prompt {
+    animation: 0.2s cubic-bezier(0.16, 1, 0.3, 1) backwards example-prompt-enter;
+}
+
+@keyframes fade-in-down {
+    0% {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.animate-fade-in-down {
+    animation: 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards fade-in-down;
+}
+
+/* Container Query equivalents for Tailwind v4 @container / @[Npx] utilities */
+.cq-container {
+    container-type: inline-size;
+}
+.cq-340-inline {
+    display: none;
+}
+.cq-380-inline {
+    display: none;
+}
+.cq-380-hidden {
+    display: inline;
+}
+.cq-420-inline {
+    display: none;
+}
+.cq-480-inline {
+    display: none;
+}
+.cq-500-inline {
+    display: none;
+}
+.cq-420-pill {
+    gap: 0;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+}
+
+@container (min-width: 340px) {
+    .cq-340-inline {
+        display: inline;
+    }
+}
+@container (min-width: 380px) {
+    .cq-380-inline {
+        display: inline;
+    }
+    .cq-380-hidden {
+        display: none;
+    }
+}
+@container (min-width: 420px) {
+    .cq-420-inline {
+        display: inline;
+    }
+    .cq-420-pill {
+        gap: 0.25rem;
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+@container (min-width: 480px) {
+    .cq-480-inline {
+        display: inline;
+    }
+}
+@container (min-width: 500px) {
+    .cq-500-inline {
+        display: inline;
+    }
+}
+

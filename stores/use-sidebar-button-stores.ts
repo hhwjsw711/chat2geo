@@ -1,26 +1,29 @@
 import { create } from "zustand";
 
-// Define the possible pages as an enum
 export enum Pages {
   NewChat = "/",
   ChatHistory = "chat-history",
-  BuildCenter = "build-center",
+  Projects = "projects",
+  Studio = "studio",
+  Tasks = "tasks",
   KnowledgeBase = "knowledge-base",
   Integrations = "integrations",
+  UsagePlan = "usage",
+  ApiKeys = "api-keys",
+  BillingRenew = "billing/renew",
+  BuildCenter = "build-center",
   DraftedReports = "drafted-reports",
   Profile = "profile",
   Settings = "settings",
 }
 
-// Define the store's state and actions
 interface SidebarButtonStoreState {
-  pageToOpen: Pages | null; // The currently active page
-  setPageToOpen: (page: Pages | null) => void; // Action to change the active page
+  pageToOpen: Pages | null;
+  setPageToOpen: (page: Pages | null) => void;
 }
 
-// Create the Zustand store
 const useSidebarButtonStores = create<SidebarButtonStoreState>((set) => ({
-  pageToOpen: null, // Default page
+  pageToOpen: null,
   setPageToOpen: (page) => set({ pageToOpen: page }),
 }));
 

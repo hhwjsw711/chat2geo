@@ -1,0 +1,146 @@
+import { create } from "zustand";
+
+export interface WorkspaceProject {
+  id: string;
+  name: string;
+  description: string;
+  isSystemDefault?: boolean;
+  chats: Array<{
+    id: string;
+    title: string;
+    updatedAt: string;
+  }>;
+}
+
+export type SettingsTabId =
+  | "account"
+  | "security"
+  | "general"
+  | "memory"
+  | "connected-apps"
+  | "help"
+  | "about";
+
+export type BasemapOption = "satellite" | "roadmap" | "hybrid";
+
+interface WorkspaceState {
+  sidebarWidth: number;
+  setSidebarWidth: (width: number) => void;
+
+  projects: WorkspaceProject[];
+  activeProjectId: string;
+  setActiveProjectId: (id: string) => void;
+  updateProject: (id: string, patch: Partial<Pick<WorkspaceProject, "name" | "description">>) => void;
+  addProject: (name: string, description: string) => WorkspaceProject;
+  deleteProject: (id: string) => void;
+
+  agentMode: "core" | "super";
+  setAgentMode: (mode: "core" | "super") => void;
+
+  unitSystem: "metric" | "imperial";
+  setUnitSystem: (unit: "metric" | "imperial") => void;
+
+  desktopNotifications: boolean;
+  setDesktopNotifications: (enabled: boolean) => void;
+
+  useSavedMemory: boolean;
+  setUseSavedMemory: (enabled: boolean) => void;
+
+  isSettingsOpen: boolean;
+  settingsTab: SettingsTabId;
+  openSettings: (tab?: SettingsTabId) => void;
+  closeSettings: () => void;
+  setSettingsTab: (tab: SettingsTabId) => void;
+
+  editingProjectId: string | null;
+  setEditingProjectId: (id: string | null) => void;
+
+  insightsTab: "map" | "3d";
+  setInsightsTab: (tab: "map" | "3d") => void;
+  isStudioLayout: boolean;
+  setIsStudioLayout: (enabled: boolean) => void;
+  basemapOption: BasemapOption;
+  setBasemapOption: (basemap: BasemapOption) => void;
+  insightsPanelPercent: number;
+  setInsightsPanelPercent: (percent: number) => void;
+}
+
+const DEFAULT_PROJECTS: WorkspaceProject[] = [
+  {
+    id: "56302d00-5ebb-425b-a602-954d052f7573",
+    name: "Personal Workspace",
+    description: "System-generated personal workspace created on first use.",
+    isSystemDefault: true,
+    chats: [],
+  },
+];
+
+export const useWorkspaceStore = create<WorkspaceState>((set) => ({
+  sidebarWidth: 208,
+  setSidebarWidth: (width) => {
+    const clamped = Math.max(208, Math.min(384, Math.round(width)));
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--sidebar-expanded-width", `${clamped}px`);
+    }
+    set({ sidebarWidth: clamped });
+  },
+
+  projects: DEFAULT_PROJECTS,
+  activeProjectId: DEFAULT_PROJECTS[0].id,
+  setActiveProjectId: (id) => set({ activeProjectId: id }),
+  updateProject: (id, patch) =>
+    set((state) => ({
+      projects: state.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    })),
+  addProject: (name, description) => {
+    const next: WorkspaceProject = {
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `proj-${Date.now()}`,
+      name,
+      description,
+      isSystemDefault: false,
+      chats: [],
+    };
+    set((state) => ({ projects: [...state.projects, next] }));
+    return next;
+  },
+  deleteProject: (id) =>
+    set((state) => {
+      const remaining = state.projects.filter((p) => p.id !== id || p.isSystemDefault);
+      return {
+        projects: remaining,
+        activeProjectId:
+          state.activeProjectId === id ? remaining[0]?.id ?? DEFAULT_PROJECTS[0].id : state.activeProjectId,
+      };
+    }),
+
+  agentMode: "core",
+  setAgentMode: (mode) => set({ agentMode: mode }),
+
+  unitSystem: "metric",
+  setUnitSystem: (unit) => set({ unitSystem: unit }),
+
+  desktopNotifications: false,
+  setDesktopNotifications: (enabled) => set({ desktopNotifications: enabled }),
+
+  useSavedMemory: false,
+  setUseSavedMemory: (enabled) => set({ useSavedMemory: enabled }),
+
+  isSettingsOpen: false,
+  settingsTab: "account",
+  openSettings: (tab = "account") => set({ isSettingsOpen: true, settingsTab: tab }),
+  closeSettings: () => set({ isSettingsOpen: false }),
+  setSettingsTab: (tab) => set({ settingsTab: tab }),
+
+  editingProjectId: null,
+  setEditingProjectId: (id) => set({ editingProjectId: id }),
+
+  insightsTab: "map",
+  setInsightsTab: (tab) => set({ insightsTab: tab }),
+  isStudioLayout: false,
+  setIsStudioLayout: (enabled) => set({ isStudioLayout: enabled }),
+  basemapOption: "satellite",
+  setBasemapOption: (basemap) => set({ basemapOption: basemap }),
+  insightsPanelPercent: 45,
+  setInsightsPanelPercent: (percent) =>
+    set({ insightsPanelPercent: Math.max(25, Math.min(75, percent)) }),
+}));

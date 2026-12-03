@@ -7,9 +7,5 @@ import { generateUUID } from "@/features/chat/utils/general-utils";
 export default async function Home() {
   const chatId = generateUUID();
 
-  return (
-    <div>
-      <MainChatPage chatId={chatId} initialMessages={[]} />
-    </div>
-  );
+  return <MainChatPage chatId={chatId} initialMessages={[]} />;
 }
