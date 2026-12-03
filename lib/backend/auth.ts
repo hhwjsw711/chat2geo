@@ -1,7 +1,8 @@
 import { createClient } from "@/utils/supabase/server";
 import {
-  findApiKeyByRawToken,
+  findApiKeyByRawTokenAsync,
   hasSupabaseBackend,
+  hydrateUserStoreIfNeeded,
   LOCAL_DEV_USER_ID,
 } from "./store";
 import type { ApiKeyScope, RequestAuthContext } from "./types";
@@ -60,10 +61,11 @@ export async function resolveRequestContext(
     const candidate = apiKeyHeader.trim() || bearer;
 
     if (candidate && isApiKeyToken(candidate)) {
-      const matched = findApiKeyByRawToken(candidate);
+      const matched = await findApiKeyByRawTokenAsync(candidate);
       if (!matched) {
         return null;
       }
+      await hydrateUserStoreIfNeeded(matched.userId);
       return {
         userId: matched.userId,
         email: "api-key@chat2geo.local",
@@ -96,6 +98,8 @@ export async function resolveRequestContext(
           (roleRow?.role as RequestAuthContext["role"] | undefined) ?? "USER";
         const defaultTier: RequestAuthContext["tier"] =
           role === "ADMIN" ? "Pro" : "Essentials";
+
+        await hydrateUserStoreIfNeeded(user.id);
 
         return {
           userId: user.id,

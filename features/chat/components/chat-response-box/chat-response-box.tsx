@@ -711,8 +711,8 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         });
       }
 
-      const userMsgId = `msg-user-${generateUUID()}`;
-      const assistantMsgId = `msg-asst-${generateUUID()}`;
+      const userMsgId = generateUUID();
+      const assistantMsgId = generateUUID();
 
       appendRichMessage(chatId, {
         id: userMsgId,

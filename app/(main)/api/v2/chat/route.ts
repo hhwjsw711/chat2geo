@@ -264,7 +264,7 @@ export async function POST(request: Request) {
   });
 
   const userMessage: RichChatMessage = {
-    id: `msg-user-${crypto.randomUUID()}`,
+    id: crypto.randomUUID(),
     role: "user",
     timestamp,
     text: prompt,
@@ -272,7 +272,7 @@ export async function POST(request: Request) {
   appendChatMessage(ctx.userId, chatId, userMessage);
   incrementUsage(ctx.userId, { messages: 1 });
 
-  const assistantMsgId = `msg-asst-${crypto.randomUUID()}`;
+  const assistantMsgId = crypto.randomUUID();
   const isReportRequest =
     /\/compose_insights|\bcompose\b.*\breport\b|\bgenerate\b.*\breport\b|\bdraft\b.*\breport\b|summary\s+report|生成报告|撰写报告|分析报告/i.test(
       prompt

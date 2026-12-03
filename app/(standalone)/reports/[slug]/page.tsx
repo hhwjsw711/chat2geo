@@ -13,18 +13,22 @@ export const dynamic = "force-dynamic";
 
 export default async function SharedReportPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ token?: string }>;
 }) {
   const { slug } = await params;
+  const { token } = await searchParams;
   const decodedSlug = decodeURIComponent(slug);
+  const shareToken = typeof token === "string" && token.trim() ? token.trim() : null;
 
   const ctx = await resolveRequestContext();
-  const localEntry = getReportBySlug(decodedSlug, ctx?.userId ?? null);
+  const localEntry = getReportBySlug(decodedSlug, ctx?.userId ?? null, shareToken);
 
   let report = localEntry?.report ?? null;
   if (!report) {
-    report = await getPublicReportFromSupabaseBySlug(decodedSlug);
+    report = await getPublicReportFromSupabaseBySlug(decodedSlug, shareToken);
   }
   if (!report) {
     // Allow built-in reference showcase slugs

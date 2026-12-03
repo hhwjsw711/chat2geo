@@ -59,6 +59,7 @@ export interface RichChatMessage {
   id: string;
   role: "user" | "assistant";
   timestamp: string;
+  createdAt?: string;
   text: string;
   /** Optional structured narrative blocks for assistant responses */
   narrative?: {
@@ -225,7 +226,7 @@ export const CENTRAL_PARK_TABLE: DataTableBlock = {
 };
 
 export const CENTRAL_PARK_REPORT: GeoRetinaReport = {
-  id: "report-central-park-lulc-2020",
+  id: "20200601-4c7a-4b88-9f12-000000000001",
   slug: "central-park-land-cover-report-2020",
   category: "LAND COVER & URBAN CANOPY ASSESSMENT",
   title: "Central Park Land Cover & Tree Canopy",
@@ -285,7 +286,7 @@ export const CENTRAL_PARK_REPORT: GeoRetinaReport = {
 };
 
 export const FOREST_LOSS_DOC_REPORT: GeoRetinaReport = {
-  id: "report-forest-loss-area-audit",
+  id: "20240511-4c7a-4b88-9f12-000000000002",
   slug: "forest-loss-report-area-audit",
   category: "DEFORESTATION & LAND CHANGE ASSESSMENT",
   title: "Forest Loss & Driver Attribution",
@@ -346,18 +347,20 @@ export function createCentralParkHarvestedSession(): ChatAnalysisSession {
     roiName: "Central Park, NY - Square ROI",
     roiPolygon: CENTRAL_PARK_ROI_POLYGON,
     layers: [CENTRAL_PARK_LAYER],
-    reports: [CENTRAL_PARK_REPORT, FOREST_LOSS_DOC_REPORT],
+    reports: [CENTRAL_PARK_REPORT],
     messages: [
       {
-        id: "message-abfea88e-f091-4b8e-8fd3-0e8ed239b3b3",
+        id: "abfea88e-f091-4b8e-8fd3-0e8ed239b3b3",
         role: "user",
         timestamp: "11:15",
+        createdAt: "2026-12-03T11:15:00Z",
         text: "What is the forest cover percentage for the summer of 2020 in Central Park, New York?",
       },
       {
-        id: "message-1a103ce0-f496-4f22-ac4b-4a0a984cd9a6",
+        id: "1a103ce0-f496-4f22-ac4b-4a0a984cd9a6",
         role: "assistant",
         timestamp: "11:15",
+        createdAt: "2026-12-03T11:16:00Z",
         text: 'For summer 2020, tree cover (the closest class to "forest") makes up 12.92% of the analyzed area around Central Park, based on Dynamic World land cover classification.',
         narrative: {
           status: "completed",
@@ -367,7 +370,7 @@ export function createCentralParkHarvestedSession(): ChatAnalysisSession {
             {
               id: "roi",
               label: "Creating ROI around Central Park, New York",
-              status: "pending",
+              status: "completed",
             },
             {
               id: "lc",
@@ -376,7 +379,7 @@ export function createCentralParkHarvestedSession(): ChatAnalysisSession {
             },
           ],
           commentary:
-            "First, I'll create a region of interest around Central Park.Now I'll map the summer 2020 land cover for this area.",
+            "First, I'll create a region of interest around Central Park. Now I'll map the summer 2020 land cover for this area.",
           tools: [
             {
               id: "tooluse_yWGIuuX26b8m0wxOX9lE16",
@@ -461,12 +464,8 @@ interface ChatAnalysisStoreState {
   removeSession: (chatId: string) => void;
 }
 
-const initialCentralPark = createCentralParkHarvestedSession();
-
 export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) => ({
-  sessions: {
-    [CENTRAL_PARK_CHAT_ID]: initialCentralPark,
-  },
+  sessions: {},
   activeReportId: null,
   focusedLayerId: null,
   activeStreamingChatId: null,

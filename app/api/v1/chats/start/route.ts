@@ -67,7 +67,7 @@ export async function POST(request: Request) {
 
   const nowClock = formatClockNow();
   appendChatMessage(ctx.userId, chatId, {
-    id: `msg-user-${crypto.randomUUID()}`,
+    id: crypto.randomUUID(),
     role: "user",
     timestamp: nowClock,
     text: prompt,
@@ -121,7 +121,7 @@ export async function POST(request: Request) {
     });
 
     const assistantMsg = {
-      id: `msg-asst-${crypto.randomUUID()}`,
+      id: crypto.randomUUID(),
       role: "assistant" as const,
       timestamp: formatClockNow(),
       text: "",

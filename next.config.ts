@@ -102,11 +102,12 @@ const nextConfig: NextConfig = {
   // tracing cannot see the dependency. Explicitly include the full
   // runtime dependency closure in every serverless route that invokes GEE.
   outputFileTracingIncludes: {
-    "/api/gee/**": geeClosure,
-    "/api/chat": geeClosure,
     "/api/v2/chat": geeClosure,
     "/api/v1/analyses": geeClosure,
+    "/api/v1/chats/start": geeClosure,
+    "/api/v1/chats/[chatId]/messages": geeClosure,
     "/api/tasks/[id]/run": geeClosure,
+    "/api/cron/run-due-tasks": geeClosure,
     "/api/mcp": geeClosure,
     "/": geeClosure,
     "/chat/[id]": geeClosure,

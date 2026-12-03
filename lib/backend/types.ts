@@ -145,6 +145,7 @@ export interface BackendApiKey {
   requestCount: number;
   lastUsedAt?: string | null;
   revokedAt?: string | null;
+  expiresAt?: string | null;
   createdAt: string;
 }
 
