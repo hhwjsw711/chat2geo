@@ -53,6 +53,8 @@ export default function BillingRenewPage() {
     canSelfManage?: boolean;
     stripeConfigured?: boolean;
     paddleConfigured?: boolean;
+    userEmail?: string;
+    tier?: string;
   } | null>(null);
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
 
@@ -72,8 +74,12 @@ export default function BillingRenewPage() {
     });
   }, []);
 
-  const userEmail = storeEmail || "Signed-in account";
-  const currentPlan = usage?.plan ?? "Essentials";
+  const userEmail = billingMeta?.userEmail || storeEmail || "Signed-in account";
+  const rawPlan = usage?.plan ?? "Essentials";
+  const currentPlan =
+    rawPlan.toLowerCase() === "trial"
+      ? billingMeta?.tier || "Essentials"
+      : rawPlan;
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
   const isEssentialsCurrent = currentPlan.toLowerCase() === "essentials";
   const isProCurrent = currentPlan.toLowerCase() === "pro";
@@ -195,7 +201,7 @@ export default function BillingRenewPage() {
             </div>
 
             <div className="space-y-3">
-              <h1 className="text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+              <h1 className="text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl sm:leading-tight">
                 Renew your GeoRetina AI plan
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
@@ -359,9 +365,7 @@ export default function BillingRenewPage() {
                 >
                   {updatingPlan === "Pro"
                     ? "Updating plan..."
-                    : isProCurrent
-                    ? "Renew Pro"
-                    : "Upgrade to Pro"}
+                    : "Renew Pro"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -473,6 +477,8 @@ export default function BillingRenewPage() {
             <span>Cancel anytime</span>
           </div>
         </section>
+
+        <section className="mx-auto w-full max-w-2xl" />
       </div>
     </main>
   );

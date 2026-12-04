@@ -45,6 +45,7 @@ export async function GET(request: Request) {
         canSelfManage,
         stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
         paddleConfigured: Boolean(process.env.PADDLE_API_KEY),
+        userEmail: ctx.email,
         currentPlan: usage.plan,
         role: usage.role,
         tier: ctx.tier,

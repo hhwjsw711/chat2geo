@@ -18,6 +18,13 @@ function calcPct(used: number, limit: number): number {
   return Math.min(100, Math.round((used / limit) * 100));
 }
 
+function formatStorageGb(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 GB";
+  const gb = bytes / (1024 * 1024 * 1024);
+  if (gb < 0.01) return `${formatBytes(bytes)}`;
+  return `${Number(gb.toFixed(2))} GB`;
+}
+
 export default function UsagePage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const storeLicenseStart = useUserStore((s) => s.licenseStartDate);
@@ -56,6 +63,7 @@ export default function UsagePage() {
   const plan = usage?.plan ?? (isLoading ? "Loading" : "Essentials");
   const normalizedPlan = plan.toLowerCase();
   const isTrialView = normalizedPlan === "trial";
+  const displayPlan = isTrialView ? "Essentials" : plan;
   const licenseStart = usage?.licenseStart || storeLicenseStart || "";
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
 
@@ -166,11 +174,11 @@ export default function UsagePage() {
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                   <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))]">
                     <span className="text-xs font-semibold tracking-wide text-foreground capitalize">
-                      {plan} Plan
+                      {displayPlan} Plan
                     </span>
                   </div>
                   <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-300">
-                    {isTrialView ? "Free Trial" : "Active"}
+                    {isTrialView ? "Trial" : "Active"}
                   </div>
                 </div>
               </div>
@@ -378,8 +386,8 @@ export default function UsagePage() {
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {formatBytes(storageBytesUsed)} of{" "}
-                    {formatBytes(storageLimitBytes)}
+                    {formatStorageGb(storageBytesUsed)} of{" "}
+                    {formatStorageGb(storageLimitBytes)}
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -389,7 +397,7 @@ export default function UsagePage() {
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      {formatBytes(storageRemainingBytes)} remaining
+                      {formatStorageGb(storageRemainingBytes)} remaining
                     </div>
                   </div>
                 </div>
@@ -465,7 +473,7 @@ export default function UsagePage() {
                     )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {chatSharesUsed} of {chatSharesLimit} shared reports
+                    {chatSharesUsed} of {chatSharesLimit}
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -505,7 +513,7 @@ export default function UsagePage() {
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
-                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] last:border-0">
                   <span className="text-sm text-muted-foreground">
                     Max analysis area
                   </span>
@@ -513,7 +521,7 @@ export default function UsagePage() {
                     {maxAreaSqKm.toLocaleString()} km²
                   </span>
                 </div>
-                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] last:border-0">
                   <span className="text-sm text-muted-foreground">
                     API &amp; MCP requests
                   </span>
@@ -522,7 +530,7 @@ export default function UsagePage() {
                     {apiKeysCount === 1 ? "key" : "keys"})
                   </span>
                 </div>
-                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] md:border-b-0">
                   <span className="text-sm text-muted-foreground">
                     Storage backend
                   </span>
@@ -536,7 +544,7 @@ export default function UsagePage() {
                       : "Local JSON Store"}
                   </span>
                 </div>
-                <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">
+                <div className="flex justify-between items-center py-2.5">
                   <span className="text-sm text-muted-foreground">
                     API keys &amp; MCP management
                   </span>

@@ -145,9 +145,6 @@ export async function resolveRequestContext(
     process.env.ALLOW_LOCAL_DEV_AUTH === "true" &&
     process.env.AUDIT_PERSONA === "ref-trial"
   ) {
-    const now = Date.now();
-    const licenseEnd = new Date(now + 15 * 86_400_000).toISOString().slice(0, 10);
-    const licenseStart = new Date(now - 86_400_000).toISOString().slice(0, 10);
     return {
       userId: LOCAL_DEV_USER_ID,
       email: "miya32@zumi.dev",
@@ -155,8 +152,8 @@ export async function resolveRequestContext(
       role: "TRIAL",
       tier: "Essentials",
       authMethod: "local-dev",
-      licenseStart,
-      licenseEnd,
+      licenseStart: "2026-12-03",
+      licenseEnd: "2026-12-17",
     };
   }
 
