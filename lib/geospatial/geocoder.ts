@@ -280,6 +280,11 @@ function setGeocodeCache(key: string, data: GeocodedPlace[]): void {
   });
 }
 
+// Circuit breaker so overseas datacenter hosts (e.g. Vercel) don't repeatedly
+// burn timeout latency when Tianditu CloudWAF blocks server-side IPs (HTTP 418).
+const TIANDITU_BLOCKED_TTL_MS = 10 * 60 * 1000;
+let tiandituBlockedUntil = 0;
+
 function throttleNominatim(): Promise<void> {
   const next = nominatimQueue.then(async () => {
     const waitMs = Math.max(0, 1050 - (Date.now() - lastNominatimRequestAt));
@@ -316,7 +321,7 @@ export async function geocodeLocation(
   const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
 
   const queryTianditu = async (): Promise<GeocodedPlace[] | null> => {
-    if (!tiandituKey) return null;
+    if (!tiandituKey || Date.now() < tiandituBlockedUntil) return null;
     try {
       const ds = JSON.stringify({ keyWord: trimmed });
       const url = `https://api.tianditu.gov.cn/geocoder?ds=${encodeURIComponent(
@@ -331,14 +336,24 @@ export async function geocodeLocation(
           Referer: `${deploymentOrigin}/`,
           "User-Agent": "chat2geo/2.0 (GeoRetina-compatible geospatial platform)",
         },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(2500),
       });
+      if (res.status === 418 || res.status === 403) {
+        tiandituBlockedUntil = Date.now() + TIANDITU_BLOCKED_TTL_MS;
+        return null;
+      }
       if (res.ok) {
         const raw = await res.text();
-        const data = JSON.parse(raw) as {
+        let data: {
           status?: string | number;
           location?: { lon?: string | number; lat?: string | number; address?: string; keyWord?: string };
         };
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          tiandituBlockedUntil = Date.now() + TIANDITU_BLOCKED_TTL_MS;
+          return null;
+        }
         const statusStr = String(data.status ?? "");
         const ok = statusStr === "0" || statusStr === "200";
         const lon = parseFloat(String(data.location?.lon ?? ""));
@@ -359,6 +374,7 @@ export async function geocodeLocation(
         }
       }
     } catch {
+      tiandituBlockedUntil = Date.now() + TIANDITU_BLOCKED_TTL_MS;
       // Fall through
     }
     return null;
@@ -383,6 +399,7 @@ export async function geocodeLocation(
       headers: {
         "User-Agent": "chat2geo-georetina-clone/2.0 (https://github.com/hhwjsw711/chat2geo)",
         Accept: "application/json",
+        ...(hasCjk ? { "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5" } : {}),
       },
       signal: AbortSignal.timeout(6500),
     });

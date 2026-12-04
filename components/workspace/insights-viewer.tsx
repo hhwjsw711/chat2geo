@@ -43,6 +43,7 @@ import {
   useChatAnalysisStore,
 } from "@/stores/use-chat-analysis-store";
 import { convertAnalysisLayerToStudioLayer } from "@/lib/studio-geoprocessing";
+import { geocodeWithBrowserTianditu } from "@/lib/geospatial/browser-tianditu";
 
 interface InsightsViewerProps {
   onClose: () => void;
@@ -1594,6 +1595,26 @@ export default function InsightsViewer({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
+        // 1. Prefer direct browser -> Tianditu for CJK queries when
+        // NEXT_PUBLIC_TIANDITU_KEY is set (bypasses Vercel datacenter WAF 418).
+        const browserTiandituResults = await geocodeWithBrowserTianditu(
+          q,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        if (browserTiandituResults && browserTiandituResults.length > 0) {
+          setLiveAddressResults(
+            browserTiandituResults.map((r) => ({
+              title: r.title,
+              subtitle: r.subtitle,
+              center: r.center,
+              zoom: r.zoom,
+            }))
+          );
+          return;
+        }
+
+        // 2. Seamless server fallback (Nominatim + curated fallback)
         const res = await fetch("/api/services/google-maps/geocode", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
