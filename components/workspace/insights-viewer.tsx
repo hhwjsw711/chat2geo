@@ -384,7 +384,9 @@ export default function InsightsViewer({
 
   const [layerSearch, setLayerSearch] = useState("");
   const [layersDrawerWidth, setLayersDrawerWidth] = useState<number>(288);
+  const [mapPaneWidth, setMapPaneWidth] = useState<number>(0);
   const [activeLayerInfoOpen, setActiveLayerInfoOpen] = useState(false);
+  const activeLayerInfoRef = useRef<HTMLDivElement | null>(null);
   const [expandedLegendIds, setExpandedLegendIds] = useState<
     Record<string, boolean>
   >({});
@@ -399,11 +401,20 @@ export default function InsightsViewer({
     (e: React.MouseEvent<HTMLDivElement>) => {
       e.preventDefault();
       const startX = e.clientX;
-      const startWidth = layersDrawerWidth;
+      const containerWidth = mapContainerRef.current?.clientWidth ?? 0;
+      const maxWidth =
+        containerWidth > 0 ? Math.min(460, containerWidth) : 460;
+      const startWidth = Math.min(layersDrawerWidth, maxWidth);
       const onMouseMove = (moveEvt: MouseEvent) => {
+        const currentContainerWidth = mapContainerRef.current?.clientWidth ?? 0;
+        const currentMax =
+          currentContainerWidth > 0
+            ? Math.min(460, currentContainerWidth)
+            : 460;
+        const currentMin = Math.min(240, currentMax);
         const nextWidth = Math.max(
-          240,
-          Math.min(460, startWidth + (moveEvt.clientX - startX))
+          currentMin,
+          Math.min(currentMax, startWidth + (moveEvt.clientX - startX))
         );
         setLayersDrawerWidth(nextWidth);
       };
@@ -727,7 +738,16 @@ export default function InsightsViewer({
     mapInstanceRef.current = map;
     setMapCurrent(map);
 
+    const syncMapPaneWidth = () => {
+      const width = mapContainerRef.current?.clientWidth ?? 0;
+      if (width > 0) {
+        setMapPaneWidth((prev) => (prev === width ? prev : width));
+      }
+    };
+    syncMapPaneWidth();
+
     const resizeObserver = new ResizeObserver(() => {
+      syncMapPaneWidth();
       map.resize();
     });
     resizeObserver.observe(mapContainerRef.current);
@@ -1997,8 +2017,42 @@ export default function InsightsViewer({
   );
   const visibleLayersCount = combinedLayers.filter((l) => l.visible).length;
   const topVisibleLayer = combinedLayers.find((l) => l.visible);
+  const topVisibleLayerId = topVisibleLayer?.id ?? null;
   const allVisible =
     combinedLayers.length > 0 && combinedLayers.every((l) => l.visible);
+
+  useEffect(() => {
+    if (!topVisibleLayerId || isROIDrawingActive || measureMode !== "off") {
+      setActiveLayerInfoOpen(false);
+    }
+  }, [topVisibleLayerId, isROIDrawingActive, measureMode]);
+
+  useEffect(() => {
+    setActiveLayerInfoOpen(false);
+  }, [topVisibleLayerId]);
+
+  useEffect(() => {
+    if (!activeLayerInfoOpen) return;
+    const handlePointerDown = (evt: PointerEvent) => {
+      if (
+        activeLayerInfoRef.current &&
+        !activeLayerInfoRef.current.contains(evt.target as Node)
+      ) {
+        setActiveLayerInfoOpen(false);
+      }
+    };
+    const handleKeyDown = (evt: KeyboardEvent) => {
+      if (evt.key === "Escape") {
+        setActiveLayerInfoOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [activeLayerInfoOpen]);
 
   const curatedMatches = CURATED_ADDRESSES.filter((a) => {
     const q = addressQuery.trim().toLowerCase();
@@ -2366,7 +2420,10 @@ export default function InsightsViewer({
             {!isROIDrawingActive &&
               measureMode === "off" &&
               topVisibleLayer && (
-                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[5000] max-w-[80%]">
+                <div
+                  ref={activeLayerInfoRef}
+                  className="absolute top-2 left-1/2 -translate-x-1/2 z-[5000] max-w-[80%]"
+                >
                   <div className="border border-border/70 bg-background/80 font-semibold text-foreground shadow-lg shadow-black/5 backdrop-blur-md text-center text-sm w-full h-full p-2 rounded-lg text-nowrap flex items-center gap-2 relative overflow-hidden">
                     <button
                       type="button"
@@ -2430,7 +2487,13 @@ export default function InsightsViewer({
                     <div
                       role="menu"
                       aria-label="Active layer actions"
-                      className="mt-1.5 w-72 rounded-lg border border-border bg-background/95 p-2.5 text-left text-xs shadow-xl backdrop-blur-xl"
+                      style={{
+                        width:
+                          mapPaneWidth > 0
+                            ? `${Math.min(288, Math.max(180, mapPaneWidth - 16))}px`
+                            : "288px",
+                      }}
+                      className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 rounded-lg border border-border bg-background/95 p-2.5 text-left text-xs shadow-xl backdrop-blur-xl"
                     >
                       <div className="mb-2 border-b border-border/60 pb-2">
                         <p className="truncate font-semibold text-foreground">
@@ -2463,6 +2526,7 @@ export default function InsightsViewer({
                           type="button"
                           role="menuitem"
                           onClick={() => {
+                            setLayerSearch("");
                             setLayersDrawerOpen(true);
                             setOpacityOpenLayerId(topVisibleLayer.id);
                             setActiveLayerInfoOpen(false);
@@ -2779,12 +2843,12 @@ export default function InsightsViewer({
 
             {/* Map Layers Slide-in Drawer (left) */}
             <div
-              className={`absolute top-20 bottom-20 left-0 z-50 transition-transform duration-300 ${
+              className={`absolute top-20 bottom-20 left-0 z-50 max-w-full transition-transform duration-300 ${
                 layersDrawerOpen ? "translate-x-0" : "-translate-x-full"
               }`}
             >
               <div
-                className="relative h-full shadow-lg rounded-r-xl overflow-hidden bg-[hsl(var(--background-chat-area))] border-r border-[hsl(var(--sidebar-border))]"
+                className="relative h-full max-w-full shadow-lg rounded-r-xl overflow-hidden bg-[hsl(var(--background-chat-area))] border-r border-[hsl(var(--sidebar-border))]"
                 style={{ width: `${layersDrawerWidth}px` }}
               >
                 {/* Right-edge resize handle */}
@@ -2885,10 +2949,10 @@ export default function InsightsViewer({
                           return (
                             <li
                               key={layer.id}
-                              draggable={canReorder}
-                              onDragStart={() => setDragLayerIdx(sessionIdx)}
                               onDragOver={(e) => {
-                                if (canReorder) e.preventDefault();
+                                if (canReorder && dragLayerIdx !== null) {
+                                  e.preventDefault();
+                                }
                               }}
                               onDrop={() => {
                                 if (
@@ -2905,7 +2969,6 @@ export default function InsightsViewer({
                                 }
                                 setDragLayerIdx(null);
                               }}
-                              onDragEnd={() => setDragLayerIdx(null)}
                             >
                               <div className="relative group select-none transition-all hover:bg-foreground/5">
                                 <div className="px-3 py-3 flex flex-col gap-1.5">
@@ -2915,6 +2978,17 @@ export default function InsightsViewer({
                                       type="button"
                                       disabled={!canReorder}
                                       aria-disabled={!canReorder}
+                                      draggable={canReorder}
+                                      onDragStart={(e) => {
+                                        if (!canReorder) {
+                                          e.preventDefault();
+                                          return;
+                                        }
+                                        e.dataTransfer.effectAllowed = "move";
+                                        e.dataTransfer.setData("text/plain", layer.id);
+                                        setDragLayerIdx(sessionIdx);
+                                      }}
+                                      onDragEnd={() => setDragLayerIdx(null)}
                                       aria-label={`Reorder ${layer.name}`}
                                       title={
                                         canReorder
