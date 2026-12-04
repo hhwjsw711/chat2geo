@@ -23,6 +23,7 @@ import {
   RichMessageItem,
 } from "@/components/chat/chat-message-blocks";
 import {
+  ChatAnalysisSession,
   InlineChartBlock,
   ResultArtifact,
   RichChatMessage,
@@ -44,15 +45,23 @@ import {
 interface ChatResponseBoxProps {
   chatId: string;
   initialMessages: unknown[];
+  initialSession?: ChatAnalysisSession | null;
+  isExistingChatRoute?: boolean;
 }
-const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
+const ChatResponseBox = ({
+  chatId,
+  initialMessages,
+  initialSession = null,
+  isExistingChatRoute = false,
+}: ChatResponseBoxProps) => {
   const selectedRoiGeometryInChat = useROIStore(
     (state) => state.selectedGeometryInChat
   );
   const addRoiGeometry = useROIStore((state) => state.addRoiGeometry);
 
   const [isChatStarted, setIsChatStarted] = useState(
-    Array.isArray(initialMessages) && initialMessages.length > 0
+    (Array.isArray(initialMessages) && initialMessages.length > 0) ||
+      Boolean(initialSession && initialSession.messages.length > 0)
   );
   const [input, setInput] = useState("");
   const userName = useUserStore((state) => state.userName);
@@ -90,8 +99,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const startTour = useWorkspaceStore((s) => s.startTour);
   const integrations = useWorkspaceStore((s) => s.integrations);
 
-  // Rich Chat Analysis Store (Phase 1.5 + Phase 2 live hydration)
-  const richSession = useChatAnalysisStore((state) => state.sessions[chatId]);
+  // Rich Chat Analysis Store (SSR initialSession + client Zustand sync)
+  const storeSession = useChatAnalysisStore((state) => state.sessions[chatId]);
+  const richSession = storeSession ?? initialSession ?? undefined;
   const ensureSession = useChatAnalysisStore((state) => state.ensureSession);
   const replaceSession = useChatAnalysisStore((state) => state.replaceSession);
   const setSessionRoi = useChatAnalysisStore((state) => state.setSessionRoi);
@@ -129,6 +139,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [isLocalStreaming, setIsLocalStreaming] = useState(false);
   const [queryExpandedTimeline, setQueryExpandedTimeline] = useState(false);
+  const [isHydratingSession, setIsHydratingSession] = useState(
+    Boolean(isExistingChatRoute && !storeSession && !initialSession)
+  );
+  const appliedQueryKeyRef = useRef<string | null>(null);
 
   const streamTimersRef = useRef<number[]>([]);
   const elapsedIntervalRef = useRef<number | null>(null);
@@ -145,6 +159,29 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const [isAutoScrollEnabled, setIsAutoScrollEnabled] = useState(true);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isUserScrolling = useRef(false);
+
+  // Seed SSR initialSession into Zustand immediately so interactive actions mutate the live store
+  useEffect(() => {
+    if (initialSession && !storeSession) {
+      replaceSession(initialSession);
+      if (initialSession.messages.length > 0) {
+        setIsChatStarted(true);
+      }
+      setIsHydratingSession(false);
+    }
+  }, [initialSession, storeSession, replaceSession]);
+
+  // Reset per-chat ephemeral UI state when navigating between chat IDs
+  useEffect(() => {
+    setExpandedChart(null);
+    setQueryExpandedTimeline(false);
+    setInitialLayersDrawerOpen(false);
+    appliedQueryKeyRef.current = null;
+    const hasMessages =
+      (storeSession?.messages.length ?? 0) > 0 ||
+      (initialSession?.messages.length ?? 0) > 0;
+    setIsChatStarted(hasMessages);
+  }, [chatId, initialSession, storeSession?.messages.length]);
 
   // Sync rich session into Sidebar project tree + ROI store
   useEffect(() => {
@@ -171,13 +208,18 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     }
   }, [richSession, upsertProjectChat, addRoiGeometry]);
 
-  // Apply URL query parameters for deterministic views (?state=streaming|expanded, ?panel=map|layers|report, ?chart=expanded)
+  // Apply URL query parameters for deterministic views (?state=expanded, ?panel=map|layers|report, ?chart=expanded)
+  // Re-runs once richSession hydrates so deep links work on cold refresh
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const stateParam = params.get("state");
     const panelParam = params.get("panel");
     const chartParam = params.get("chart");
+    if (!stateParam && !panelParam && !chartParam) return;
+
+    const hydratedKey = `${chatId}:${richSession?.messages.length ?? 0}:${richSession?.reports.length ?? 0}`;
+    if (appliedQueryKeyRef.current === hydratedKey) return;
 
     if (stateParam === "expanded") {
       setQueryExpandedTimeline(true);
@@ -215,13 +257,25 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         toggleArtifactsSidebar();
       }
     }
+
+    if (richSession || (!chartParam && panelParam !== "report")) {
+      appliedQueryKeyRef.current = hydratedKey;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatId]);
+  }, [chatId, richSession?.messages.length, richSession?.reports.length]);
 
   // Hydrate persisted chat session from backend API when visiting a saved /chat/[id]
   useEffect(() => {
-    if (!chatId || richSession) return;
+    if (!chatId || storeSession || initialSession) {
+      setIsHydratingSession(false);
+      return;
+    }
+    if (!isExistingChatRoute) {
+      setIsHydratingSession(false);
+      return;
+    }
     let cancelled = false;
+    setIsHydratingSession(true);
     fetch(`/api/v1/chats/${encodeURIComponent(chatId)}/messages`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -244,11 +298,16 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       })
       .catch(() => {
         // New chat not yet persisted on server
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsHydratingSession(false);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [chatId, richSession, replaceSession]);
+  }, [chatId, storeSession, initialSession, isExistingChatRoute, replaceSession]);
 
   // Clean up timers & SSE abort controller on unmount
   useEffect(() => {
@@ -619,7 +678,11 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
   // Live GeoRetina 2.0 Streaming Agent Turn Runner (backed by POST /api/v2/chat SSE)
   const runInteractiveTurn = useCallback(
-    (promptText: string, attachments?: AttachedFileContext[]) => {
+    (
+      promptText: string,
+      attachments?: AttachedFileContext[],
+      truncateFromMessageId?: string
+    ) => {
       clearStreamTimers();
 
       const now = new Date();
@@ -647,11 +710,11 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         });
       }
 
-      const userMsgId = generateUUID();
-      const assistantMsgId = generateUUID();
+      let currentUserMsgId = generateUUID();
+      let currentAssistantMsgId = generateUUID();
 
       appendRichMessage(chatId, {
-        id: userMsgId,
+        id: currentUserMsgId,
         role: "user",
         timestamp,
         text: promptText,
@@ -665,14 +728,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       const startTs = Date.now();
       activeStreamMsgRef.current = {
         chatId,
-        messageId: assistantMsgId,
+        messageId: currentAssistantMsgId,
         startTs,
       };
       setIsLocalStreaming(true);
       setActiveStreamingChatId(chatId);
 
       appendRichMessage(chatId, {
-        id: assistantMsgId,
+        id: currentAssistantMsgId,
         role: "assistant",
         timestamp,
         text: "",
@@ -720,7 +783,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
       elapsedIntervalRef.current = window.setInterval(() => {
         const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
-        updateRichMessage(chatId, assistantMsgId, (m) => ({
+        updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
           ...m,
           narrative: m.narrative
             ? { ...m.narrative, elapsedSeconds: secs, workedLabel: `Working… ${secs}s` }
@@ -747,6 +810,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               useSavedMemory,
               agentMode,
               unitSystem,
+              truncateFromMessageId,
               attachments: attachments?.map((a) => ({
                 name: a.name,
                 kind: a.kind,
@@ -772,6 +836,8 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
           type SseEventPayload = {
             sessionTitle?: string;
+            userMessage?: RichChatMessage;
+            assistantMsgId?: string;
             plan?: NonNullable<RichChatMessage["narrative"]>["plan"];
             tools?: NonNullable<RichChatMessage["narrative"]>["tools"];
             commentary?: NonNullable<RichChatMessage["narrative"]>["commentary"];
@@ -797,7 +863,26 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                   title: data.sessionTitle,
                 });
               }
-              updateRichMessage(chatId, assistantMsgId, (m) => ({
+              if (data.userMessage?.id && data.userMessage.id !== currentUserMsgId) {
+                const serverUserId = data.userMessage.id;
+                updateRichMessage(chatId, currentUserMsgId, (m) => ({
+                  ...m,
+                  id: serverUserId,
+                }));
+                currentUserMsgId = serverUserId;
+              }
+              if (data.assistantMsgId && data.assistantMsgId !== currentAssistantMsgId) {
+                const serverAssistId = data.assistantMsgId;
+                updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
+                  ...m,
+                  id: serverAssistId,
+                }));
+                currentAssistantMsgId = serverAssistId;
+                if (activeStreamMsgRef.current) {
+                  activeStreamMsgRef.current.messageId = serverAssistId;
+                }
+              }
+              updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
                 ...m,
                 narrative: m.narrative
                   ? {
@@ -809,7 +894,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                   : undefined,
               }));
             } else if (eventName === "progress") {
-              updateRichMessage(chatId, assistantMsgId, (m) => ({
+              updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
                 ...m,
                 narrative: m.narrative
                   ? {
@@ -821,7 +906,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                   : undefined,
               }));
             } else if (eventName === "delta" && typeof data.text === "string") {
-              updateRichMessage(chatId, assistantMsgId, (m) => ({
+              updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
                 ...m,
                 introParagraph: `${m.introParagraph || ""}${data.text}`,
               }));
@@ -835,10 +920,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               addReportToSession(chatId, data.report);
             } else if (eventName === "complete" && data.message) {
               const serverMsg = data.message as RichChatMessage;
-              updateRichMessage(chatId, assistantMsgId, () => ({
+              updateRichMessage(chatId, currentAssistantMsgId, () => ({
                 ...serverMsg,
-                id: assistantMsgId,
               }));
+              currentAssistantMsgId = serverMsg.id;
               if (isReportRequest && data.report?.id) {
                 openReportInViewer(data.report.id);
               }
@@ -909,7 +994,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               ? err.message
               : "Analysis encountered an unexpected error.";
           const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
-          updateRichMessage(chatId, assistantMsgId, (m) => ({
+          updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
             ...m,
             narrative: m.narrative
               ? {
@@ -922,7 +1007,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               : undefined,
             introParagraph: `Analysis encountered an error: ${errMessage}`,
           }));
-          useToastMessageStore.getState().setToastMessage(errMessage);
+          useToastMessageStore.getState().setToastMessage(errMessage, "error");
         } finally {
           if (elapsedIntervalRef.current !== null) {
             window.clearInterval(elapsedIntervalRef.current);
@@ -960,15 +1045,12 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     ]
   );
 
-  // Handle sending a message
+  // Handle sending a message; returns false if blocked by client-side quota/area guard
   const handleSendMessage = useCallback(
-    (overrideText?: string, attachments?: AttachedFileContext[]) => {
+    (overrideText?: string, attachments?: AttachedFileContext[]): boolean => {
       const text = (overrideText ?? input).trim();
-      if (!text) return;
+      if (!text) return false;
 
-      if (!isChatStarted) {
-        setIsChatStarted(true);
-      }
       if (maxRequests > 0) {
         const userLimitReached = checkUserUsageInChat(
           maxRequests,
@@ -981,13 +1063,18 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           useToastMessageStore
             .getState()
             .setToastMessage(userLimitReached.reason, "error");
-          return;
+          return false;
         }
+      }
+
+      if (!isChatStarted) {
+        setIsChatStarted(true);
       }
 
       setIsAutoScrollEnabled(true);
       setInput("");
       runInteractiveTurn(text, attachments);
+      return true;
     },
     [
       input,
@@ -1007,7 +1094,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       if (!trimmed || isLocalStreaming) return;
       truncateMessagesFrom(chatId, messageId);
       setIsAutoScrollEnabled(true);
-      runInteractiveTurn(trimmed);
+      runInteractiveTurn(trimmed, undefined, messageId);
     },
     [chatId, isLocalStreaming, truncateMessagesFrom, runInteractiveTurn]
   );
@@ -1028,7 +1115,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       if (promptToRerun && userMsgId) {
         truncateMessagesFrom(chatId, userMsgId);
         setIsAutoScrollEnabled(true);
-        runInteractiveTurn(promptToRerun);
+        runInteractiveTurn(promptToRerun, undefined, userMsgId);
       }
     },
     [chatId, isLocalStreaming, richSession, truncateMessagesFrom, runInteractiveTurn]
@@ -1057,7 +1144,8 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
   const firstName =
     (userName || "Explorer").trim().split(/\s+/)[0] || "Explorer";
-  const isWelcomeState = !isChatStarted && !hasRichSessionMessages;
+  const isWelcomeState =
+    !isHydratingSession && !isChatStarted && !hasRichSessionMessages;
 
   const examplePrompts = [
     {
@@ -1255,7 +1343,12 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                 className="flex flex-col items-center justify-start h-full overflow-y-auto px-1 sm:px-2 md:px-4 lg:px-6"
                 style={{ scrollbarGutter: "stable both-edges" }}
               >
-                {isWelcomeState ? (
+                {isHydratingSession ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 py-32 text-muted-foreground">
+                    <div className="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
+                    <span className="text-xs">Loading conversation…</span>
+                  </div>
+                ) : isWelcomeState ? (
                   <div
                     className="flex flex-col items-center justify-start gap-3 w-full shrink-0 pt-28 md:pt-20 lg:pt-16"
                     style={{ paddingBottom: "180px" }}

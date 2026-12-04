@@ -122,6 +122,7 @@ export default function UsagePage() {
   const chatSharesUsed = usage?.chatSharesCount ?? 0;
   const chatSharesLimit = usage?.chatSharesLimit ?? 0;
   const chatSharesPct = calcPct(chatSharesUsed, chatSharesLimit);
+  const chatSharesAvailable = chatSharesLimit > 0;
 
   const apiRequests = usage?.apiRequestsCount ?? 0;
   const apiKeysCount = usage?.apiKeysCount ?? 0;
@@ -488,14 +489,30 @@ export default function UsagePage() {
                 </div>
 
                 {/* 6. Chat shares (restored from GeoRetina harvested DOM) */}
-                <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4">
+                <div
+                  className={`flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4 ${
+                    chatSharesAvailable ? "" : "opacity-60"
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
+                    <h3
+                      className={`min-w-0 truncate text-sm font-medium ${
+                        chatSharesAvailable
+                          ? "text-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
                       Chat shares
                     </h3>
-                    <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
-                      {chatSharesPct}%
-                    </span>
+                    {chatSharesAvailable ? (
+                      <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+                        {chatSharesPct}%
+                      </span>
+                    ) : (
+                      <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
+                        Not Available
+                      </div>
+                    )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
                     {chatSharesUsed} of {chatSharesLimit} shared reports
@@ -503,12 +520,18 @@ export default function UsagePage() {
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
+                        className={`${
+                          chatSharesAvailable
+                            ? "bg-foreground"
+                            : "bg-muted-foreground/40"
+                        } rounded-full h-full transition-all duration-300 ease-in-out`}
                         style={{ width: `${chatSharesPct}%` }}
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      {Math.max(0, chatSharesLimit - chatSharesUsed)} remaining
+                      {chatSharesAvailable
+                        ? `${Math.max(0, chatSharesLimit - chatSharesUsed)} remaining`
+                        : "Not available on your plan"}
                     </div>
                   </div>
                 </div>

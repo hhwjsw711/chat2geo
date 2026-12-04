@@ -45,7 +45,7 @@ export default async function SharedReportPage({
 
   return (
     <div className="min-h-screen flex flex-col bg-[hsl(var(--html-visual-background))]">
-      <header className="flex items-center justify-between border-b border-border bg-background/80 px-4 py-2.5 backdrop-blur-sm">
+      <header className="print:hidden flex items-center justify-between border-b border-border bg-background/80 px-4 py-2.5 backdrop-blur-sm">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-sm font-semibold text-foreground hover:opacity-80"

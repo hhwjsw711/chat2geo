@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import {
   ApiDocBookIcon,
   ApiKeyOutlineIcon,
@@ -10,6 +11,14 @@ import {
   TrashIcon,
 } from "@/components/icons/georetina-icons";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { formatShortDateUtc } from "@/lib/utils/date-format";
 
@@ -28,6 +37,8 @@ interface ApiKeyItem {
 }
 
 const SCOPE_OPTIONS = [
+  { id: "read", label: "read (Knowledge Base & general read)" },
+  { id: "analyses", label: "analyses (Legacy/MCP analyses)" },
   { id: "analyses:read", label: "analyses:read" },
   { id: "analyses:write", label: "analyses:write" },
   { id: "jobs:read", label: "jobs:read" },
@@ -41,8 +52,12 @@ const SCOPE_OPTIONS = [
   { id: "vectors:write", label: "vectors:write" },
   { id: "usage:read", label: "usage:read" },
   { id: "mcp", label: "mcp" },
-  { id: "write", label: "write" },
+  { id: "write", label: "write (Full global write — opt-in)" },
 ] as const;
+
+const DEFAULT_SCOPES: string[] = SCOPE_OPTIONS.map((s) => s.id).filter(
+  (id) => id !== "write"
+);
 
 const EXPIRATION_OPTIONS = [
   { value: "", label: "Never expires" },
@@ -66,12 +81,14 @@ export default function ApiKeysPage() {
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
-  const [selectedScopes, setSelectedScopes] = useState<string[]>(
-    SCOPE_OPTIONS.map((s) => s.id)
-  );
+  const [selectedScopes, setSelectedScopes] = useState<string[]>(DEFAULT_SCOPES);
   const [creating, setCreating] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [confirmRevokeKey, setConfirmRevokeKey] = useState<ApiKeyItem | null>(
+    null
+  );
+  const [revoking, setRevoking] = useState(false);
 
   const sidebarOffset = isSidebarCollapsed
     ? "var(--sidebar-collapsed-width)"
@@ -140,21 +157,43 @@ export default function ApiKeysPage() {
         setCopiedSecret(false);
         setNewKeyName("");
         setExpiresInDays("");
-        setSelectedScopes(SCOPE_OPTIONS.map((s) => s.id));
+        setSelectedScopes(DEFAULT_SCOPES);
         setCreatingOpen(false);
+        toast.success("API key created");
         await loadKeys();
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(data.error || "Failed to create API key");
       }
+    } catch {
+      toast.error("Network error while creating API key");
     } finally {
       setCreating(false);
     }
   };
 
-  const handleRevoke = async (id: string) => {
-    const res = await fetch(`/api/api-keys/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      await loadKeys();
+  const executeRevoke = async () => {
+    if (!confirmRevokeKey || revoking) return;
+    setRevoking(true);
+    try {
+      const res = await fetch(
+        `/api/api-keys/${encodeURIComponent(confirmRevokeKey.id)}`,
+        {
+          method: "DELETE",
+        }
+      );
+      if (res.ok) {
+        toast.success(`Revoked API key "${confirmRevokeKey.name}"`);
+        setConfirmRevokeKey(null);
+        await loadKeys();
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(data.error || "Failed to revoke API key");
+      }
+    } catch {
+      toast.error("Network error while revoking API key");
+    } finally {
+      setRevoking(false);
     }
   };
 
@@ -164,7 +203,7 @@ export default function ApiKeysPage() {
       setCopiedSecret(true);
       setTimeout(() => setCopiedSecret(false), 1800);
     } catch {
-      // ignore
+      toast.error("Failed to copy API key to clipboard");
     }
   };
 
@@ -488,7 +527,7 @@ export default function ApiKeysPage() {
                                   {!k.revokedAt && (
                                     <button
                                       type="button"
-                                      onClick={() => handleRevoke(k.id)}
+                                      onClick={() => setConfirmRevokeKey(k)}
                                       className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-destructive/30 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
                                     >
                                       <TrashIcon size={13} strokeWidth={1.6} />
@@ -559,6 +598,47 @@ export default function ApiKeysPage() {
           </div>
         </div>
       </div>
+
+      {/* Confirm Revoke API Key Dialog */}
+      <Dialog
+        open={Boolean(confirmRevokeKey)}
+        onOpenChange={(open) => {
+          if (!open && !revoking) setConfirmRevokeKey(null);
+        }}
+      >
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle>Revoke API key?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently revoke{" "}
+              <span className="font-medium text-foreground">
+                {confirmRevokeKey?.name}
+              </span>{" "}
+              (<span className="font-mono">{confirmRevokeKey?.keyPrefix}</span>
+              )? Any integrations or scripts using this key will immediately stop
+              authenticating.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              disabled={revoking}
+              onClick={() => setConfirmRevokeKey(null)}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={revoking}
+              onClick={() => void executeRevoke()}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+            >
+              {revoking ? "Revoking..." : "Revoke key"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Optional Trial Upgrade Gate Overlay (shown when ?plan=trial) */}
       {showTrialGate && (

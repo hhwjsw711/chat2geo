@@ -63,10 +63,12 @@ export default function ProjectsPage() {
     id: string;
     name: string;
   } | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
 
   useEffect(() => {
     if (!projectsHydrated) {
-      hydrateProjectsFromServer();
+      void hydrateProjectsFromServer();
     }
   }, [projectsHydrated, hydrateProjectsFromServer]);
 
@@ -97,15 +99,25 @@ export default function ProjectsPage() {
     );
   }, [sharedByMeProjects, shareFilter, searchQuery]);
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
-    addProject(newName.trim(), newDesc.trim(), newIcon);
-    toast.success(`Created project "${newName.trim()}"`);
-    setNewName("");
-    setNewDesc("");
-    setNewIcon("folder");
-    setCreateOpen(false);
+    const trimmed = newName.trim();
+    if (!trimmed || creating) return;
+    setCreating(true);
+    try {
+      const created = await addProject(trimmed, newDesc.trim(), newIcon);
+      if (created) {
+        toast.success(`Created project "${trimmed}"`);
+        setNewName("");
+        setNewDesc("");
+        setNewIcon("folder");
+        setCreateOpen(false);
+      } else {
+        toast.error("Failed to create project. Please try again.");
+      }
+    } finally {
+      setCreating(false);
+    }
   };
 
   const searchPlaceholder =
@@ -259,6 +271,38 @@ export default function ProjectsPage() {
             {/* Tab Panels */}
             {activeTab === "my-projects" && (
               <div role="tabpanel" className="mt-0 flex-1">
+                {!projectsHydrated ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {[0, 1, 2].map((idx) => (
+                      <div
+                        key={idx}
+                        className="h-48 animate-pulse rounded-lg border border-[hsl(var(--sidebar-border))] bg-muted/40"
+                      />
+                    ))}
+                  </div>
+                ) : filteredMyProjects.length === 0 ? (
+                  <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
+                    <h3 className="text-lg font-semibold text-foreground">
+                      {searchQuery.trim()
+                        ? "No matching projects"
+                        : "No projects yet"}
+                    </h3>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {searchQuery.trim()
+                        ? `No projects matched "${searchQuery.trim()}".`
+                        : "Create a project to group related chats, ROIs, and reports."}
+                    </p>
+                    {searchQuery.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+                      >
+                        Clear search
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {filteredMyProjects.map((project) => (
                     <div
@@ -307,19 +351,23 @@ export default function ProjectsPage() {
                                 Edit project
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                onClick={() => {
+                                onClick={async () => {
                                   const nextVis =
                                     project.visibility === "shared"
                                       ? "private"
                                       : "shared";
-                                  updateProject(project.id, {
+                                  const ok = await updateProject(project.id, {
                                     visibility: nextVis,
                                   });
-                                  toast.success(
-                                    nextVis === "shared"
-                                      ? `Marked "${project.name}" as shared`
-                                      : `Set "${project.name}" back to private`
-                                  );
+                                  if (ok) {
+                                    toast.success(
+                                      nextVis === "shared"
+                                        ? `Marked "${project.name}" as shared`
+                                        : `Set "${project.name}" back to private`
+                                    );
+                                  } else {
+                                    toast.error("Failed to update project visibility.");
+                                  }
                                 }}
                                 className="cursor-pointer gap-2"
                               >
@@ -399,6 +447,7 @@ export default function ProjectsPage() {
                     </div>
                   ))}
                 </div>
+                )}
               </div>
             )}
 
@@ -437,11 +486,15 @@ export default function ProjectsPage() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              updateProject(project.id, {
+                            onClick={async () => {
+                              const ok = await updateProject(project.id, {
                                 visibility: "private",
                               });
-                              toast.success(`Revoked share for "${project.name}"`);
+                              if (ok) {
+                                toast.success(`Revoked share for "${project.name}"`);
+                              } else {
+                                toast.error("Failed to revoke project share.");
+                              }
                             }}
                             className="cursor-pointer text-xs font-medium text-destructive hover:underline"
                           >
@@ -565,17 +618,18 @@ export default function ProjectsPage() {
             <DialogFooter className="gap-2">
               <button
                 type="button"
+                disabled={creating}
                 onClick={() => setCreateOpen(false)}
-                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-40"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={!newName.trim()}
+                disabled={!newName.trim() || creating}
                 className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
               >
-                Create project
+                {creating ? "Creating..." : "Create project"}
               </button>
             </DialogFooter>
           </form>
@@ -586,7 +640,7 @@ export default function ProjectsPage() {
       <Dialog
         open={Boolean(confirmDeleteProject)}
         onOpenChange={(open) => {
-          if (!open) setConfirmDeleteProject(null);
+          if (!open && !deletingProject) setConfirmDeleteProject(null);
         }}
       >
         <DialogContent className="max-w-md z-[12001] bg-background">
@@ -604,23 +658,33 @@ export default function ProjectsPage() {
           <DialogFooter className="gap-2">
             <button
               type="button"
+              disabled={deletingProject}
               onClick={() => setConfirmDeleteProject(null)}
-              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-40"
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (confirmDeleteProject) {
-                  deleteProject(confirmDeleteProject.id);
-                  toast.success(`Deleted "${confirmDeleteProject.name}"`);
-                  setConfirmDeleteProject(null);
+              disabled={deletingProject}
+              onClick={async () => {
+                if (!confirmDeleteProject || deletingProject) return;
+                setDeletingProject(true);
+                try {
+                  const ok = await deleteProject(confirmDeleteProject.id);
+                  if (ok) {
+                    toast.success(`Deleted "${confirmDeleteProject.name}"`);
+                    setConfirmDeleteProject(null);
+                  } else {
+                    toast.error("Failed to delete project.");
+                  }
+                } finally {
+                  setDeletingProject(false);
                 }
               }}
-              className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
+              className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-40"
             >
-              Delete project
+              {deletingProject ? "Deleting..." : "Delete project"}
             </button>
           </DialogFooter>
         </DialogContent>

@@ -22,12 +22,7 @@ function isProviderOAuthConfigured(provider: BackendIntegrationRecord["provider"
         (process.env.ARCGIS_CLIENT_SECRET || process.env.ESRI_CLIENT_SECRET)
     );
   }
-  if (provider === "google_drive") {
-    return Boolean(process.env.GOOGLE_DRIVE_CLIENT_ID && process.env.GOOGLE_DRIVE_CLIENT_SECRET);
-  }
-  if (provider === "onedrive") {
-    return Boolean(process.env.ONEDRIVE_CLIENT_ID && process.env.ONEDRIVE_CLIENT_SECRET);
-  }
+  // Google Drive and OneDrive OAuth handlers are not included in this self-hosted edition.
   return false;
 }
 
@@ -47,17 +42,21 @@ export async function GET(request: Request) {
 
   const items = listUserIntegrations(ctx.userId).map((item) => {
     const oauthReady = isProviderOAuthConfigured(item.provider);
-    if (item.provider === "arcgis_online" && hasArcgisCookie) {
+    if (item.provider === "arcgis_online") {
       return {
         ...item,
-        connected: true,
-        accountLabel: item.accountLabel || "ArcGIS Online OAuth",
+        connected: Boolean(item.connected && (hasArcgisCookie || oauthReady)),
+        accountLabel:
+          item.accountLabel || (hasArcgisCookie ? "ArcGIS Online OAuth" : undefined),
         oauthReady,
+        oauthConfigured: oauthReady,
       };
     }
     return {
       ...item,
-      oauthReady,
+      connected: false,
+      oauthReady: false,
+      oauthConfigured: false,
     };
   });
 
@@ -95,25 +94,35 @@ export async function POST(request: Request) {
   }
 
   const connected = Boolean(body.connected);
-  if (connected && !isProviderOAuthConfigured(provider)) {
+  if (connected) {
+    if (provider === "arcgis_online" && isProviderOAuthConfigured(provider)) {
+      return NextResponse.json(
+        {
+          error:
+            "Connections must be established through the ArcGIS Online OAuth flow (/api/auth/esri/authorize).",
+          code: "OAUTH_FLOW_REQUIRED",
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       {
-        error: `OAuth credentials for ${provider} are not configured on this server.`,
+        error: `OAuth connector for ${provider} is not configured on this server.`,
         code: "OAUTH_NOT_CONFIGURED",
       },
       { status: 501 }
     );
   }
 
-  if (!connected && provider === "arcgis_online") {
+  if (provider === "arcgis_online") {
     (await cookies()).delete("arcgis_access_token");
   }
 
   const updated = upsertUserIntegration(
     ctx.userId,
     provider,
-    connected,
-    body.accountLabel?.trim() || ctx.email
+    false,
+    undefined
   );
   await flushSupabaseSyncs();
 

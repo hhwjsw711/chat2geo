@@ -1097,32 +1097,10 @@ export function ResultArtifactCard({
                         : "Download GeoJSON"}
                     </span>
                   </DropdownMenuItem>
-                  {(
-                    [
-                      "Google Drive",
-                      "Microsoft OneDrive",
-                      "ArcGIS Online",
-                    ] as const
-                  ).map((dest) => (
-                    <DropdownMenuItem
-                      key={dest}
-                      onClick={() => {
-                        setExportTarget(dest);
-                        handleTriggerExport(dest);
-                      }}
-                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={vendorLogos[dest]}
-                        alt={dest}
-                        width={16}
-                        height={16}
-                        className="shrink-0 object-contain"
-                      />
-                      <span className="text-sm">{dest}</span>
-                    </DropdownMenuItem>
-                  ))}
+                  <div className="my-1 border-t border-border/60" />
+                  <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                    Direct cloud export requires enterprise connectors
+                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

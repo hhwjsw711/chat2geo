@@ -32,21 +32,26 @@ export default function ApiDocsViewer({
   const [copiedBaseUrl, setCopiedBaseUrl] = useState(false);
   const [activeId, setActiveId] = useState<string>(tocItems[0]?.id || "quick-start");
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
-  const [runtimeBaseUrl, setRuntimeBaseUrl] = useState(baseUrl);
+  const [runtimeOrigin, setRuntimeOrigin] = useState("");
   const articleRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location?.origin) {
-      setRuntimeBaseUrl(`${window.location.origin}/api/v1`);
+      setRuntimeOrigin(window.location.origin);
     }
   }, []);
 
+  const runtimeBaseUrl = runtimeOrigin
+    ? `${runtimeOrigin}/api/v1`
+    : baseUrl;
+
   const resolvedArticleHtml = useMemo(() => {
-    if (!runtimeBaseUrl || runtimeBaseUrl === baseUrl) return articleHtml;
+    const origin = runtimeOrigin || "";
+    const resolvedBase = origin ? `${origin}/api/v1` : baseUrl;
     return articleHtml
-      .replaceAll("https://app.georetina.ai/api/v1", runtimeBaseUrl)
-      .replaceAll("https://api.georetina.ai/api/v1", runtimeBaseUrl);
-  }, [articleHtml, baseUrl, runtimeBaseUrl]);
+      .replaceAll("{{BASE_URL}}", resolvedBase)
+      .replaceAll("{{ORIGIN}}", origin);
+  }, [articleHtml, baseUrl, runtimeOrigin]);
 
   const handleCopyBaseUrl = async () => {
     try {
@@ -59,7 +64,7 @@ export default function ApiDocsViewer({
     }
   };
 
-  // Delegate copy buttons inside the verbatim article HTML
+  // Delegate copy buttons inside the article HTML
   useEffect(() => {
     const el = articleRef.current;
     if (!el) return;
@@ -81,7 +86,7 @@ export default function ApiDocsViewer({
     return () => el.removeEventListener("click", handleClick);
   }, []);
 
-  // Scrollspy for right sticky TOC
+  // Scrollspy for right sticky TOC — re-bind whenever resolvedArticleHtml replaces inner DOM
   useEffect(() => {
     const el = articleRef.current;
     if (!el) return;
@@ -102,7 +107,7 @@ export default function ApiDocsViewer({
 
     headings.forEach((h) => observer.observe(h));
     return () => observer.disconnect();
-  }, []);
+  }, [resolvedArticleHtml]);
 
   return (
     <main

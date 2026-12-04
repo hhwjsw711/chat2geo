@@ -235,7 +235,7 @@ export default function ResetPasswordPage() {
 
       {/* Desktop layout */}
       <div className="container relative hidden h-screen flex-col items-center justify-center bg-[hsl(var(--background-chat-area))] md:grid lg:max-w-none lg:grid-cols-2 lg:px-0">
-        <div className="relative h-full w-full">
+        <div className="relative hidden h-full w-full lg:block">
           <AuthBrandingPanel />
         </div>
 

@@ -25,7 +25,7 @@ export async function GET(request: Request) {
         "/api/v1/chats",
         "/api/v1/chats/start",
         "/api/v1/chats/{chatId}/messages",
-        "/api/v1/chats/{chatId}/messages/{messageId}/feedback",
+        "/api/v1/chats/{chatId}/messages/feedback",
         "/api/v1/analyses",
         "/api/v1/analyses/catalog",
         "/api/v1/jobs/{id}",

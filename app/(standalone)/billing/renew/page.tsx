@@ -48,16 +48,30 @@ export default function BillingRenewPage() {
   const storeLicenseEnd = useUserStore((s) => s.licenseEndDate);
 
   const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
+  const [billingMeta, setBillingMeta] = useState<{
+    mode?: string;
+    canSelfManage?: boolean;
+    stripeConfigured?: boolean;
+    paddleConfigured?: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/v1/usage")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { usage?: BackendUsageSummary } | null) => {
-        if (data?.usage) setUsage(data.usage);
+    Promise.all([
+      fetch("/api/v1/usage")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/v1/billing")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+      .then(([usageData, billingData]) => {
+        if (usageData?.usage) setUsage(usageData.usage as BackendUsageSummary);
+        if (billingData?.billing) {
+          setBillingMeta(billingData.billing);
+        }
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -67,6 +81,16 @@ export default function BillingRenewPage() {
   const isEssentialsCurrent =
     !loading && currentPlan.toLowerCase() === "essentials";
   const isProCurrent = !loading && currentPlan.toLowerCase() === "pro";
+  const isEnterpriseCurrent =
+    !loading && currentPlan.toLowerCase() === "enterprise";
+
+  const billingFooterLabel = billingMeta?.stripeConfigured
+    ? "Secure checkout via Stripe"
+    : billingMeta?.paddleConfigured
+    ? "Secure checkout via Paddle"
+    : billingMeta?.canSelfManage
+    ? "Self-hosted admin billing enabled"
+    : "Plan changes managed by workspace administrator";
 
   const handleCheckout = async (planId: "Essentials" | "Pro", planLabel: string) => {
     setUpdatingPlan(planId);
@@ -82,13 +106,16 @@ export default function BillingRenewPage() {
       };
       if (res.ok && data.usage) {
         setUsage(data.usage);
-        toast.success(`Switched self-hosted workspace plan to ${planLabel}.`);
+        void useUserStore.getState().fetchAndSetUsage();
+        toast.success(`Switched workspace plan to ${planLabel}.`);
       } else {
         toast.error(
           data.error?.message ||
             `Unable to switch to ${planLabel}. Check payment gateway configuration.`
         );
       }
+    } catch {
+      toast.error("Network error while updating billing plan.");
     } finally {
       setUpdatingPlan(null);
     }
@@ -379,6 +406,13 @@ export default function BillingRenewPage() {
             {/* Tier 3: Enterprise */}
             <div className="group/card relative flex flex-col overflow-hidden rounded-2xl border p-7 transition-all duration-300 bg-white dark:bg-[hsl(240_3%_17%)] border-zinc-200/80 dark:border-white/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_8px_24px_-12px_rgba(0,0,0,0.5)] hover:-translate-y-0.5 hover:border-zinc-300 dark:hover:border-white/10 hover:shadow-md dark:hover:shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_14px_30px_-12px_rgba(0,0,0,0.6)]">
               <div className="relative flex flex-1 flex-col">
+                {isEnterpriseCurrent && (
+                  <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
+                    <div className="inline-flex items-center py-0.5 border h-6 rounded-full border-zinc-200/80 bg-white/60 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-600 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300">
+                      Current plan
+                    </div>
+                  </div>
+                )}
                 <h2 className="text-lg font-semibold leading-none tracking-tight text-zinc-900 dark:text-zinc-50">
                   Enterprise
                 </h2>
@@ -437,7 +471,7 @@ export default function BillingRenewPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-500/80 dark:text-zinc-500">
-            <span>Secure checkout via Paddle</span>
+            <span>{billingFooterLabel}</span>
             <span aria-hidden="true">·</span>
             <span>Prices in USD</span>
             <span aria-hidden="true">·</span>

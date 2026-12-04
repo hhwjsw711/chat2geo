@@ -46,12 +46,15 @@ function ChatHistoryContent() {
   );
 
   const queryProjectId = searchParams.get("project");
+  const appliedQueryProjectRef = React.useRef<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     queryProjectId || activeProjectId || projects[0]?.id || ""
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedChatIds, setSelectedChatIds] = useState<string[]>([]);
   const [mounted, setMounted] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   // Real Move & Delete dialogs
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
@@ -60,16 +63,34 @@ function ChatHistoryContent() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const loadProjects = React.useCallback(async () => {
+    setRetrying(true);
+    setLoadError(null);
+    try {
+      await hydrateProjectsFromServer();
+    } catch {
+      setLoadError("Unable to load chat history from the server.");
+    } finally {
+      setRetrying(false);
+    }
+  }, [hydrateProjectsFromServer]);
+
   useEffect(() => {
     setMounted(true);
     if (!projectsHydrated) {
-      hydrateProjectsFromServer();
+      void loadProjects();
     }
-  }, [projectsHydrated, hydrateProjectsFromServer]);
+  }, [projectsHydrated, loadProjects]);
 
   useEffect(() => {
-    if (queryProjectId && projects.some((p) => p.id === queryProjectId)) {
+    if (
+      queryProjectId &&
+      appliedQueryProjectRef.current !== queryProjectId &&
+      projects.some((p) => p.id === queryProjectId)
+    ) {
+      appliedQueryProjectRef.current = queryProjectId;
       setSelectedProjectId(queryProjectId);
+      setSelectedChatIds([]);
     } else if (!projects.some((p) => p.id === selectedProjectId) && projects[0]) {
       setSelectedProjectId(projects[0].id);
     }
@@ -86,6 +107,15 @@ function ChatHistoryContent() {
     const q = searchQuery.toLowerCase();
     return chats.filter((c) => c.title.toLowerCase().includes(q));
   }, [selectedProject, searchQuery]);
+
+  // Prune selections that are no longer visible after search or project switch
+  useEffect(() => {
+    const visibleIds = new Set(filteredChats.map((c) => c.id));
+    setSelectedChatIds((prev) => {
+      const next = prev.filter((id) => visibleIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [filteredChats]);
 
   const allVisibleSelected =
     filteredChats.length > 0 &&
@@ -251,7 +281,22 @@ function ChatHistoryContent() {
 
         {/* Chat list / Empty State */}
         <div className="flex-1 min-h-0 overflow-y-auto pb-20">
-          {!projectsHydrated ? (
+          {loadError ? (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-8 text-center">
+              <h3 className="text-lg font-semibold text-foreground">
+                Failed to load chat history
+              </h3>
+              <p className="mt-1.5 text-sm text-muted-foreground">{loadError}</p>
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => void loadProjects()}
+                className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {retrying ? "Retrying..." : "Retry"}
+              </button>
+            </div>
+          ) : !projectsHydrated ? (
             <div className="space-y-2 rounded-lg border border-[hsl(var(--sidebar-border))] p-4">
               {[0, 1, 2, 3].map((idx) => (
                 <div

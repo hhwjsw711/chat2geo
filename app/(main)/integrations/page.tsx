@@ -53,7 +53,27 @@ export default function IntegrationsPage() {
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
 
   useEffect(() => {
-    hydrateIntegrationsFromServer();
+    void hydrateIntegrationsFromServer();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const connectedProvider = params.get("connected");
+      const errorMsg = params.get("error");
+      if (connectedProvider === "arcgis_online") {
+        toast.success("Connected to ArcGIS Online via OAuth");
+        params.delete("connected");
+        const nextUrl = `${window.location.pathname}${
+          params.toString() ? `?${params.toString()}` : ""
+        }`;
+        window.history.replaceState({}, "", nextUrl);
+      } else if (errorMsg) {
+        toast.error(errorMsg);
+        params.delete("error");
+        const nextUrl = `${window.location.pathname}${
+          params.toString() ? `?${params.toString()}` : ""
+        }`;
+        window.history.replaceState({}, "", nextUrl);
+      }
+    }
   }, [hydrateIntegrationsFromServer]);
 
   const toggleConnect = async (provider: IntegrationProvider) => {
@@ -66,16 +86,16 @@ export default function IntegrationsPage() {
       return;
     }
 
-    if (!isConnected && !current?.oauthReady) {
-      const envHint =
-        provider.id === "arcgis_online"
-          ? "ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET"
-          : provider.id === "google_drive"
-          ? "GOOGLE_DRIVE_CLIENT_ID & GOOGLE_DRIVE_CLIENT_SECRET"
-          : "ONEDRIVE_CLIENT_ID & ONEDRIVE_CLIENT_SECRET";
-      toast.error(
-        `${provider.name} OAuth is not configured on this server. Set ${envHint} in environment variables to enable live connection.`
-      );
+    if (!isConnected) {
+      if (provider.id === "arcgis_online") {
+        toast.error(
+          "ArcGIS Online OAuth is not configured on this server. Set ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET in environment variables to enable live connection."
+        );
+      } else {
+        toast.error(
+          `${provider.name} OAuth connector is not available in this self-hosted edition. Export files locally (HTML / GeoJSON / GeoTIFF) instead.`
+        );
+      }
       return;
     }
 

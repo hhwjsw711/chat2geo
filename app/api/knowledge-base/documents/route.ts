@@ -22,6 +22,13 @@ const ALLOWED_EXTENSIONS = new Set([
   "geojson",
 ]);
 
+class DocumentParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DocumentParseError";
+  }
+}
+
 async function extractTextFromUploadedFile(
   file: File
 ): Promise<{ text: string; pages: number; typeLabel: string }> {
@@ -34,17 +41,22 @@ async function extractTextFromUploadedFile(
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const pdfParse = require("pdf-parse/lib/pdf-parse.js");
       const parsed = await pdfParse(buffer);
+      const text = String(parsed?.text || "").trim();
+      if (!text) {
+        throw new DocumentParseError(
+          `Could not extract readable text from PDF "${file.name}". Scanned/image-only PDFs are not supported without OCR.`
+        );
+      }
       return {
-        text: String(parsed?.text || "").trim() || `PDF Document: ${file.name}`,
+        text,
         pages: Math.max(1, Number(parsed?.numpages || 1)),
         typeLabel: "PDF",
       };
-    } catch {
-      return {
-        text: `Uploaded PDF document (${file.name}, ${buffer.length} bytes).`,
-        pages: 1,
-        typeLabel: "PDF",
-      };
+    } catch (err) {
+      if (err instanceof DocumentParseError) throw err;
+      throw new DocumentParseError(
+        `Failed to parse PDF "${file.name}". The file may be encrypted, corrupted, or malformed.`
+      );
     }
   }
 
@@ -53,24 +65,33 @@ async function extractTextFromUploadedFile(
       const mammoth = await import("mammoth");
       const extracted = await mammoth.extractRawText({ buffer });
       const text = (extracted.value || "").trim();
+      if (!text) {
+        throw new DocumentParseError(
+          `Could not extract readable text from DOCX "${file.name}".`
+        );
+      }
       return {
-        text: text || `DOCX Document: ${file.name}`,
+        text,
         pages: Math.max(1, Math.ceil(text.length / 2400)),
         typeLabel: "DOCX",
       };
-    } catch {
-      return {
-        text: `Uploaded DOCX document (${file.name}).`,
-        pages: 1,
-        typeLabel: "DOCX",
-      };
+    } catch (err) {
+      if (err instanceof DocumentParseError) throw err;
+      throw new DocumentParseError(
+        `Failed to parse DOCX "${file.name}". Ensure it is a valid Word (.docx) document.`
+      );
     }
   }
 
-  const text = buffer.toString("utf8").trim();
+  const text = buffer.toString("utf8").replace(/\u0000/g, "").trim();
+  if (!text) {
+    throw new DocumentParseError(
+      `Uploaded file "${file.name}" does not contain readable UTF-8 text.`
+    );
+  }
   const typeLabel = ext.toUpperCase();
   return {
-    text: text || `Document: ${file.name}`,
+    text,
     pages: Math.max(1, Math.ceil(text.length / 2400)),
     typeLabel,
   };
@@ -191,7 +212,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const extracted = await extractTextFromUploadedFile(file);
+    let extracted: { text: string; pages: number; typeLabel: string };
+    try {
+      extracted = await extractTextFromUploadedFile(file);
+    } catch (err) {
+      if (err instanceof DocumentParseError) {
+        return NextResponse.json({ error: err.message }, { status: 422 });
+      }
+      return NextResponse.json(
+        { error: `Failed to process "${file.name}".` },
+        { status: 422 }
+      );
+    }
     const created = createDocument(ctx.userId, {
       name: file.name.slice(0, 200),
       type: extracted.typeLabel,

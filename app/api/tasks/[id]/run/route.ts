@@ -145,17 +145,44 @@ export async function POST(
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Task execution failed";
+    const failedAt = new Date().toISOString();
+    const durationSeconds = Math.max(
+      1,
+      Math.round((Date.now() - startMs) / 1000)
+    );
     updateAnalysisJob(jobId, {
       status: "failed",
       progress: 100,
       errorMessage: msg,
-      completedAt: new Date().toISOString(),
+      completedAt: failedAt,
     });
     updateTask(ctx.userId, task.id, {
-      lastRunAt: new Date().toISOString(),
+      lastRunAt: failedAt,
       outcome: "failed",
+      durationSeconds,
       lastResultSummary: msg,
+      lastJobId: jobId,
+      status: task.kind === "run" ? "completed" : task.status,
     });
+    if (task.kind === "schedule") {
+      const failedRun = createTask(ctx.userId, {
+        title: task.title,
+        prompt: task.prompt,
+        analysisType: task.analysisType,
+        location: task.location,
+        kind: "run",
+        projectId: task.projectId,
+        durationSeconds,
+        status: "completed",
+        outcome: "failed",
+        lastResultSummary: msg,
+        lastJobId: jobId,
+      });
+      updateTask(ctx.userId, failedRun.id, {
+        lastRunAt: failedAt,
+        durationSeconds,
+      });
+    }
     await flushSupabaseSyncs();
     return NextResponse.json({ error: msg }, { status: 500 });
   }

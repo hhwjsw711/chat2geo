@@ -30,7 +30,7 @@ const TOUR_STEPS: TourStepDef[] = [
       "Switch between fast Core analysis and deep multi-step workflows, inspect active Session Assets, or adjust Metric/Imperial units and integrations below.",
   },
   {
-    selector: "#tour-open-insights-viewer",
+    selector: "#tour-open-insights-viewer, [data-tour='insights-panel']",
     title: "Inspect Live Maps, 3D Terrain & Reports",
     description:
       "Open the Insights Viewer to explore satellite overlays, tilt into interactive 3D terrain, draw ROIs, inspect attribute tables, measure distances, or share reports.",

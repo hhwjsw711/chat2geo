@@ -82,6 +82,16 @@ export default function KnowledgeBasePage() {
     tone: "success" | "error";
   } | null>(null);
   const [previewDoc, setPreviewDoc] = useState<KbDocument | null>(null);
+  const [previewFullText, setPreviewFullText] = useState<string | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<KbDocument | null>(null);
+  const [editDocName, setEditDocName] = useState("");
+  const [editDocGroupId, setEditDocGroupId] = useState<string>("");
+  const [savingDoc, setSavingDoc] = useState(false);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<KbGroup | null>(
+    null
+  );
+  const [deletingGroup, setDeletingGroup] = useState(false);
   const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[]>([]);
   const [deletingDocs, setDeletingDocs] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -205,17 +215,82 @@ export default function KnowledgeBasePage() {
     }
   };
 
-  const handleDeleteGroup = async (groupId: string) => {
-    const res = await fetch(
-      `/api/knowledge-base/groups/${encodeURIComponent(groupId)}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
-      if (selectedGroupId === groupId) setSelectedGroupId(null);
-      toast.success("Group deleted (documents moved to All Documents)");
-      await loadData();
-    } else {
-      toast.error("Failed to delete group");
+  const executeDeleteGroup = async () => {
+    if (!confirmDeleteGroup || deletingGroup) return;
+    setDeletingGroup(true);
+    try {
+      const res = await fetch(
+        `/api/knowledge-base/groups/${encodeURIComponent(confirmDeleteGroup.id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        if (selectedGroupId === confirmDeleteGroup.id) setSelectedGroupId(null);
+        toast.success("Group deleted (documents moved to All Documents)");
+        setConfirmDeleteGroup(null);
+        await loadData();
+      } else {
+        toast.error("Failed to delete group");
+      }
+    } finally {
+      setDeletingGroup(false);
+    }
+  };
+
+  const handleOpenPreview = async (doc: KbDocument) => {
+    setPreviewDoc(doc);
+    setPreviewFullText(null);
+    setLoadingPreview(true);
+    try {
+      const res = await fetch(
+        `/api/knowledge-base/documents/${encodeURIComponent(doc.id)}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          document?: { contentText?: string };
+        };
+        setPreviewFullText(data.document?.contentText ?? doc.preview);
+      } else {
+        setPreviewFullText(doc.preview);
+      }
+    } catch {
+      setPreviewFullText(doc.preview);
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
+  const handleOpenEditDoc = (doc: KbDocument) => {
+    setEditingDoc(doc);
+    setEditDocName(doc.name);
+    setEditDocGroupId(doc.groupId ?? "");
+  };
+
+  const handleSaveEditDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDoc || !editDocName.trim() || savingDoc) return;
+    setSavingDoc(true);
+    try {
+      const res = await fetch(
+        `/api/knowledge-base/documents/${encodeURIComponent(editingDoc.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: editDocName.trim(),
+            groupId: editDocGroupId || null,
+          }),
+        }
+      );
+      if (res.ok) {
+        toast.success("Document updated");
+        setEditingDoc(null);
+        await loadData();
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        toast.error(data.error || "Failed to update document");
+      }
+    } finally {
+      setSavingDoc(false);
     }
   };
 
@@ -448,7 +523,7 @@ export default function KnowledgeBasePage() {
                             Rename
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onClick={() => handleDeleteGroup(grp.id)}
+                            onClick={() => setConfirmDeleteGroup(grp)}
                             className="cursor-pointer gap-2 text-destructive focus:text-destructive"
                           >
                             <TrashIcon size={14} strokeWidth={1.3} />
@@ -639,7 +714,7 @@ export default function KnowledgeBasePage() {
                             <td className="px-4 py-3">
                               <button
                                 type="button"
-                                onClick={() => setPreviewDoc(doc)}
+                                onClick={() => void handleOpenPreview(doc)}
                                 className="cursor-pointer text-left hover:underline"
                               >
                                 <div className="font-medium text-foreground">
@@ -668,14 +743,26 @@ export default function KnowledgeBasePage() {
                               {formatShortDateUtc(doc.updatedAt || doc.createdAt)}
                             </td>
                             <td className="px-4 py-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteIds([doc.id])}
-                                aria-label={`Delete ${doc.name}`}
-                                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
-                              >
-                                <TrashIcon size={15} strokeWidth={1.6} />
-                              </button>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditDoc(doc)}
+                                  aria-label={`Edit ${doc.name}`}
+                                  title="Rename or move to group"
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                                >
+                                  <PencilEditIcon size={14} strokeWidth={1.6} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteIds([doc.id])}
+                                  aria-label={`Delete ${doc.name}`}
+                                  title="Delete document"
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                                >
+                                  <TrashIcon size={15} strokeWidth={1.6} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -716,14 +803,17 @@ export default function KnowledgeBasePage() {
         )}
       </div>
 
-      {/* Document Preview Dialog */}
+      {/* Document Full Preview Dialog */}
       <Dialog
         open={Boolean(previewDoc)}
         onOpenChange={(open) => {
-          if (!open) setPreviewDoc(null);
+          if (!open) {
+            setPreviewDoc(null);
+            setPreviewFullText(null);
+          }
         }}
       >
-        <DialogContent className="max-w-xl z-[12001] bg-background">
+        <DialogContent className="max-w-2xl z-[12001] bg-background">
           <DialogHeader>
             <DialogTitle className="truncate">{previewDoc?.name}</DialogTitle>
             <DialogDescription>
@@ -731,16 +821,139 @@ export default function KnowledgeBasePage() {
               {previewDoc?.chunkCount ?? 0} indexed RAG chunks
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-80 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
-            {previewDoc?.preview || "No text preview available for this document."}
+          <div className="max-h-96 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+            {loadingPreview
+              ? "Loading full document text..."
+              : previewFullText ||
+                previewDoc?.preview ||
+                "No text preview available for this document."}
           </div>
           <DialogFooter>
             <button
               type="button"
-              onClick={() => setPreviewDoc(null)}
+              onClick={() => {
+                setPreviewDoc(null);
+                setPreviewFullText(null);
+              }}
               className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
             >
               Close
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit / Move Document Dialog */}
+      <Dialog
+        open={Boolean(editingDoc)}
+        onOpenChange={(open) => {
+          if (!open && !savingDoc) setEditingDoc(null);
+        }}
+      >
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <form onSubmit={handleSaveEditDoc}>
+            <DialogHeader>
+              <DialogTitle>Edit document</DialogTitle>
+              <DialogDescription>
+                Rename this document or move it to another Knowledge Base group.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-kb-doc-name"
+                  className="text-sm font-medium"
+                >
+                  Document Name
+                </label>
+                <input
+                  id="edit-kb-doc-name"
+                  type="text"
+                  required
+                  maxLength={200}
+                  value={editDocName}
+                  onChange={(e) => setEditDocName(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-kb-doc-group"
+                  className="text-sm font-medium"
+                >
+                  Document Group
+                </label>
+                <select
+                  id="edit-kb-doc-group"
+                  value={editDocGroupId}
+                  onChange={(e) => setEditDocGroupId(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
+                >
+                  <option value="">All Documents (Ungrouped)</option>
+                  {groups.map((grp) => (
+                    <option key={grp.id} value={grp.id}>
+                      {grp.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <button
+                type="button"
+                disabled={savingDoc}
+                onClick={() => setEditingDoc(null)}
+                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!editDocName.trim() || savingDoc}
+                className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              >
+                {savingDoc ? "Saving..." : "Save changes"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Delete Group Dialog */}
+      <Dialog
+        open={Boolean(confirmDeleteGroup)}
+        onOpenChange={(open) => {
+          if (!open && !deletingGroup) setConfirmDeleteGroup(null);
+        }}
+      >
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle>Delete group?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{" "}
+              <span className="font-medium text-foreground">
+                {confirmDeleteGroup?.name}
+              </span>
+              ? Documents inside this group will be kept and moved to All
+              Documents.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              disabled={deletingGroup}
+              onClick={() => setConfirmDeleteGroup(null)}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deletingGroup}
+              onClick={executeDeleteGroup}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+            >
+              {deletingGroup ? "Deleting..." : "Delete group"}
             </button>
           </DialogFooter>
         </DialogContent>

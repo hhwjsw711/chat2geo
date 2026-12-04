@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
 } from "@/components/icons/georetina-icons";
 import type { BackendUsageSummary } from "@/lib/backend/types";
+import { useUserStore } from "@/stores/use-user-profile-store";
 
 const CREDIT_PACKS = [
   {
@@ -39,22 +40,40 @@ const CREDIT_PACKS = [
 
 export default function AnalysisCreditsPage() {
   const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
+  const [billingMeta, setBillingMeta] = useState<{
+    canSelfManage?: boolean;
+    stripeConfigured?: boolean;
+    paddleConfigured?: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [purchasingPack, setPurchasingPack] = useState<number | null>(null);
 
   useEffect(() => {
-    fetch("/api/v1/usage")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { usage?: BackendUsageSummary } | null) => {
-        if (data?.usage) setUsage(data.usage);
+    Promise.all([
+      fetch("/api/v1/usage")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/v1/billing")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+      .then(([usageData, billingData]) => {
+        if (usageData?.usage) setUsage(usageData.usage as BackendUsageSummary);
+        if (billingData?.billing) setBillingMeta(billingData.billing);
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
   const used = usage?.analysisCreditsUsed ?? 0;
   const limit = usage?.analysisCreditsLimit ?? 0;
   const remaining = Math.max(0, limit - used);
+  const billingFooterLabel = billingMeta?.stripeConfigured
+    ? "Secure checkout via Stripe"
+    : billingMeta?.paddleConfigured
+    ? "Secure checkout via Paddle"
+    : billingMeta?.canSelfManage
+    ? "Self-hosted admin billing enabled"
+    : "Credit top-ups managed by workspace administrator";
 
   const handlePurchase = async (credits: number, price: string) => {
     setPurchasingPack(credits);
@@ -70,15 +89,16 @@ export default function AnalysisCreditsPage() {
       };
       if (res.ok && data.usage) {
         setUsage(data.usage);
-        toast.success(
-          `Added +${credits} analysis credits to your self-hosted workspace.`
-        );
+        void useUserStore.getState().fetchAndSetUsage();
+        toast.success(`Added +${credits} analysis credits to your workspace.`);
       } else {
         toast.error(
           data.error?.message ||
             `Could not add ${credits} credits (${price}). Check billing configuration.`
         );
       }
+    } catch {
+      toast.error("Network error while adding analysis credits.");
     } finally {
       setPurchasingPack(null);
     }
@@ -185,10 +205,12 @@ export default function AnalysisCreditsPage() {
           ))}
         </div>
 
-        <div className="flex items-center justify-center gap-3 text-xs text-zinc-500">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-zinc-500">
           <Link href="/billing/renew" className="underline hover:text-zinc-900 dark:hover:text-zinc-100">
             Compare monthly plans
           </Link>
+          <span>·</span>
+          <span>{billingFooterLabel}</span>
           <span>·</span>
           <span>Prices in USD</span>
         </div>

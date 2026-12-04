@@ -57,7 +57,10 @@ export interface AttachedFileContext {
 interface ChatInputV2Props {
   value: string;
   onChange: (value: string) => void;
-  onSubmit: (value: string, attachments?: AttachedFileContext[]) => void;
+  onSubmit: (
+    value: string,
+    attachments?: AttachedFileContext[]
+  ) => boolean | void;
   onStop?: () => void;
   isLoading?: boolean;
   compactFooter?: boolean;
@@ -354,8 +357,8 @@ export default function ChatInputV2({
     const trimmed = value.trim();
     if (!trimmed || isLoading) return;
     const currentAttachments = attachments.length > 0 ? [...attachments] : undefined;
-    onSubmit(trimmed, currentAttachments);
-    if (attachments.length > 0) {
+    const submitted = onSubmit(trimmed, currentAttachments);
+    if (submitted !== false && attachments.length > 0) {
       setAttachments([]);
     }
   };
@@ -433,8 +436,42 @@ export default function ChatInputV2({
           const geom = extractGeometryFromGeoJson(parsed);
           if (geom) {
             const roiName = file.name.replace(/\.(geo)?json$/i, "");
+            let roiId = `roi-upload-${id}`;
+            try {
+              const res = await fetch("/api/v1/roi-geometries", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  name: roiName,
+                  geometry: geom,
+                  source: "uploaded",
+                }),
+              });
+              if (res.ok) {
+                const payload = (await res.json()) as {
+                  roi_geometry?: { id?: string };
+                };
+                if (payload.roi_geometry?.id) {
+                  roiId = payload.roi_geometry.id;
+                }
+              } else if (res.status === 402) {
+                const errPayload = (await res.json().catch(() => ({}))) as {
+                  error?: { message?: string };
+                };
+                useToastMessageStore
+                  .getState()
+                  .setToastMessage(
+                    errPayload.error?.message ||
+                      "Uploaded ROI exceeds your plan's maximum area limit.",
+                    "error"
+                  );
+                continue;
+              }
+            } catch {
+              // Keep local ROI if offline
+            }
             addRoiGeometry({
-              id: `roi-upload-${id}`,
+              id: roiId,
               name: roiName,
               geometry: geom,
               source: "attached",
@@ -1068,7 +1105,15 @@ export default function ChatInputV2({
                                     <button
                                       type="button"
                                       aria-label={`Remove ${g.name}`}
-                                      onClick={() => removeRoiGeometry(g.id)}
+                                      onClick={() => {
+                                        removeRoiGeometry(g.id);
+                                        if (g.id && !g.id.startsWith("roi-upload-")) {
+                                          void fetch(
+                                            `/api/v1/roi-geometries/${encodeURIComponent(g.id)}`,
+                                            { method: "DELETE" }
+                                          ).catch(() => {});
+                                        }
+                                      }}
                                       className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:text-destructive"
                                     >
                                       <TrashIcon size={14} strokeWidth={1.4} />

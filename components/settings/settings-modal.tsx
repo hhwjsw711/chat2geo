@@ -469,10 +469,28 @@ export default function SettingsModal() {
   };
 
   const handleResetAllMemories = async () => {
-    await fetch("/api/v1/memories", { method: "DELETE" });
-    setSavedMemories([]);
+    try {
+      const res = await fetch("/api/v1/memories", { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setMemoryResetStatus(data.error || "Failed to clear saved memory.");
+        return;
+      }
+      setSavedMemories([]);
+      setConfirmResetMemory(false);
+      setMemoryResetStatus("Saved memory has been cleared.");
+    } catch {
+      setMemoryResetStatus("Network error while clearing saved memory.");
+    }
+  };
+
+  const handleCloseModal = () => {
+    setMfaQrSvg(null);
+    setMfaSecret(null);
+    setMfaCode("");
+    setMfaMessage("");
     setConfirmResetMemory(false);
-    setMemoryResetStatus("Saved memory has been cleared.");
+    closeSettings();
   };
 
   const licenseStats = mounted
@@ -492,7 +510,7 @@ export default function SettingsModal() {
     <Dialog
       open={isSettingsOpen}
       onOpenChange={(open) => {
-        if (!open) closeSettings();
+        if (!open) handleCloseModal();
       }}
     >
       <DialogContent className="z-[12001] flex h-[70vh] max-w-4xl flex-col overflow-hidden border-0 bg-[hsl(var(--background-chat-area))] p-0 shadow-2xl sm:rounded-lg">
@@ -542,6 +560,23 @@ export default function SettingsModal() {
 
             <form
               action={async () => {
+                handleCloseModal();
+                try {
+                  if (typeof window !== "undefined") {
+                    for (const key of Object.keys(window.localStorage)) {
+                      if (
+                        key.startsWith("georetina") ||
+                        key.startsWith("chat2geo") ||
+                        key.includes("workspace") ||
+                        key.includes("studio")
+                      ) {
+                        window.localStorage.removeItem(key);
+                      }
+                    }
+                  }
+                } catch {
+                  // ignore storage errors
+                }
                 try {
                   await logout();
                 } catch {

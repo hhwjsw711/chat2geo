@@ -10,7 +10,7 @@ export default function StandaloneReportClient({
   report: GeoRetinaReport;
 }) {
   return (
-    <div className="h-[calc(100vh-49px)]">
+    <div className="h-[calc(100vh-49px)] print:h-auto">
       <ReportViewer
         report={report}
         isMaximized={true}

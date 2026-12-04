@@ -607,6 +607,11 @@ export default function MainSidebar() {
                                             <DropdownMenuContent
                                               align="start"
                                               side="right"
+                                              onCloseAutoFocus={(e) => {
+                                                if (renamingChatId) {
+                                                  e.preventDefault();
+                                                }
+                                              }}
                                               className="z-[13000] min-w-[168px]"
                                             >
                                               <DropdownMenuItem

@@ -46,6 +46,14 @@ export default function ReportViewer({
   const [visibilityLoaded, setVisibilityLoaded] = useState(false);
 
   useEffect(() => {
+    setShareOpen(false);
+    setShareLinkCopied(false);
+    setIsPublic(false);
+    setShareToken(null);
+    setVisibilityLoaded(false);
+  }, [report.id]);
+
+  useEffect(() => {
     if (!shareOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setShareOpen(false);
@@ -116,7 +124,9 @@ export default function ReportViewer({
   }`;
   const shareUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}${sharePath}`
+      ? standalone
+        ? window.location.href
+        : `${window.location.origin}${sharePath}`
       : sharePath;
 
   const handleCopyShareLink = () => {
@@ -129,18 +139,81 @@ export default function ReportViewer({
   };
 
   const handleDownloadHtml = () => {
-    const chartHtml = report.chart
-      ? `<div class="card">
+    let chartHtml = "";
+    if (report.chart) {
+      if (
+        report.chart.chartType === "line" &&
+        report.chart.series &&
+        report.chart.series.length > 0
+      ) {
+        const allPts = report.chart.series.flatMap((s) => s.points);
+        const ys = allPts.map((p) => p.y).filter((n) => Number.isFinite(n));
+        const minY = report.chart.minValue ?? (ys.length ? Math.min(...ys) : 0);
+        const maxY = Math.max(report.chart.maxValue ?? (ys.length ? Math.max(...ys) : 1), minY + 0.001);
+        const W = 740;
+        const H = 220;
+        const padL = 48;
+        const padR = 20;
+        const padT = 18;
+        const padB = 34;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const primaryPts = report.chart.series[0].points;
+        const xFor = (i: number, len: number) =>
+          padL + (len <= 1 ? plotW / 2 : (i / (len - 1)) * plotW);
+        const yFor = (val: number) =>
+          padT + plotH - ((val - minY) / (maxY - minY)) * plotH;
+
+        const polylines = report.chart.series
+          .map((s) => {
+            const coords = s.points
+              .map((p, i) => `${xFor(i, s.points.length).toFixed(1)},${yFor(p.y).toFixed(1)}`)
+              .join(" ");
+            const circles = s.points
+              .map(
+                (p, i) =>
+                  `<circle cx="${xFor(i, s.points.length).toFixed(1)}" cy="${yFor(p.y).toFixed(1)}" r="3.5" fill="${safeColor(s.color)}" />`
+              )
+              .join("");
+            return `<polyline fill="none" stroke="${safeColor(s.color)}" stroke-width="2.2" points="${coords}" />${circles}`;
+          })
+          .join("");
+        const xLabels = primaryPts
+          .map((p, i) =>
+            i === 0 || i === primaryPts.length - 1 || i % Math.max(1, Math.floor(primaryPts.length / 6)) === 0
+              ? `<text x="${xFor(i, primaryPts.length).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#a1a1aa" font-size="11">${escapeHtml(p.x)}</text>`
+              : ""
+          )
+          .join("");
+        const legendHtml = report.chart.series
+          .map(
+            (s) =>
+              `<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#d4d4d8;margin-right:14px"><span style="width:10px;height:10px;border-radius:999px;background:${safeColor(s.color)};display:inline-block"></span>${escapeHtml(s.label)}</span>`
+          )
+          .join("");
+        chartHtml = `<div class="card">
+          <h2>${escapeHtml(report.chart.title)}</h2>
+          <div style="margin-bottom:8px">${legendHtml}</div>
+          <svg viewBox="0 0 ${W} ${H}" width="100%" style="height:auto;display:block">
+            <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#26332a" />
+            <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" fill="#a1a1aa" font-size="11">${maxY.toFixed(2)}</text>
+            <text x="${padL - 8}" y="${padT + plotH}" text-anchor="end" fill="#a1a1aa" font-size="11">${minY.toFixed(2)}</text>
+            ${polylines}
+            ${xLabels}
+          </svg>
+        </div>`;
+      } else if (report.chart.bars.length > 0) {
+        chartHtml = `<div class="card">
           <h2>${escapeHtml(report.chart.title)}</h2>
           <div class="bars">
             ${report.chart.bars
               .map((item) => {
                 const maxVal = Math.max(
                   report.chart?.maxValue || 100,
-                  ...report.chart!.bars.map((x) => x.value),
+                  ...report.chart!.bars.map((x) => Math.abs(x.value)),
                   1
                 );
-                const pct = Math.min(100, Math.max(2, (item.value / maxVal) * 100));
+                const pct = Math.min(100, Math.max(2, (Math.abs(item.value) / maxVal) * 100));
                 return `<div class="bar-row">
                   <div class="bar-label">${escapeHtml(item.label)}</div>
                   <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${safeColor(item.color)}"></div></div>
@@ -149,8 +222,9 @@ export default function ReportViewer({
               })
               .join("")}
           </div>
-        </div>`
-      : "";
+        </div>`;
+      }
+    }
 
     const tableHtml = report.table
       ? `<div class="card">

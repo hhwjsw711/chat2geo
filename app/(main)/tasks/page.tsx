@@ -50,14 +50,16 @@ interface TaskItem {
 
 const ANALYSIS_OPTIONS = [
   { id: "lulc_dynamic_world", label: "Land Use / Land Cover" },
-  { id: "land_cover_change", label: "Land Cover Change" },
+  { id: "lulc_change", label: "Land Cover Change" },
   { id: "urban_heat_island", label: "Urban Heat Island" },
   { id: "air_pollution", label: "Atmospheric Air Quality" },
   { id: "climate_risk", label: "Climate & Precipitation Risk" },
   { id: "weather_forecast", label: "Weather Forecast" },
   { id: "forest_loss", label: "Forest Loss" },
-  { id: "flood_risk_remote_sensing", label: "Remote Sensing Flood Risk" },
+  { id: "remote_sensing_flood", label: "Remote Sensing Flood Risk" },
+  { id: "physics_flood_exposure", label: "Physics Flood Exposure" },
   { id: "vegetation_monitoring", label: "Vegetation Monitoring" },
+  { id: "restoration_trajectory", label: "Restoration Trajectory" },
   { id: "wildfire_susceptibility", label: "Wildfire Susceptibility" },
   { id: "physical_risk_screening", label: "Physical Risk Screening" },
   { id: "roi_spatial_profile", label: "ROI Spatial Footprint" },
@@ -220,6 +222,7 @@ export default function TasksPage() {
       } else {
         const data = await res.json().catch(() => ({}));
         toast.error(data.error || "Task run failed");
+        await loadTasks();
       }
     } finally {
       setRunningTaskId(null);
@@ -552,14 +555,14 @@ export default function TasksPage() {
                   Scheduled tasks are not available on your plan
                 </h2>
                 <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                  Upgrade to Pro to automate recurring geospatial monitoring on
-                  custom cron schedules.
+                  Upgrade to Essentials or Pro to automate recurring geospatial
+                  monitoring on custom cron schedules.
                 </p>
                 <Link
                   href="/billing/renew"
                   className="btn-gradient mt-6 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
                 >
-                  <span>Upgrade to Pro</span>
+                  <span>Upgrade plan</span>
                   <ChevronRightIcon size={14} strokeWidth={1.5} />
                 </Link>
               </div>
