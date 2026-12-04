@@ -38,6 +38,7 @@ import {
 import { ProjectIcon } from "@/components/projects/project-icon";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useButtonsStore } from "@/stores/use-buttons-store";
+import { useUserStore } from "@/stores/use-user-profile-store";
 import { AnalysisMapLayer } from "@/stores/use-chat-analysis-store";
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
@@ -179,6 +180,9 @@ export default function ChatInputV2({
     (s) => s.hydrateIntegrationsFromServer
   );
 
+  const userRole = useUserStore((s) => s.userRole);
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
+
   const isArtifactsSidebarOpen = useButtonsStore((s) => s.isArtifactsSidebarOpen);
   const toggleArtifactsSidebar = useButtonsStore((s) => s.toggleArtifactsSidebar);
   const roiGeometries = useROIStore((s) => s.roiGeometries);
@@ -192,6 +196,22 @@ export default function ChatInputV2({
       hydrateIntegrationsFromServer();
     }
   }, [integrationsHydrated, hydrateIntegrationsFromServer]);
+
+  useEffect(() => {
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (typeof data?.usage?.plan === "string") {
+          setCurrentPlan(data.usage.plan);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const isTrialPlan =
+    currentPlan !== null
+      ? currentPlan.toLowerCase() === "trial"
+      : userRole.toUpperCase() === "TRIAL";
 
   useEffect(() => {
     if (!libraryOpen) return;
@@ -843,7 +863,11 @@ export default function ChatInputV2({
                       id="tour-chat-add-resources"
                       type="button"
                       aria-label="Add resources"
-                      className="cursor-pointer disabled:cursor-not-allowed group relative inline-flex items-center gap-1.5 rounded-full border border-foreground/10 px-2 py-0.5 text-sm font-medium transition-all duration-300 bg-transparent hover:bg-foreground/5 hover:border-primary/20 text-foreground/70 hover:text-foreground"
+                      className={`cursor-pointer disabled:cursor-not-allowed group relative inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm font-medium transition-all duration-300 ${
+                        addOpen
+                          ? "bg-foreground/10 border-foreground/10 text-foreground"
+                          : "border-foreground/10 bg-transparent hover:bg-foreground/5 hover:border-primary/20 text-foreground/70 hover:text-foreground"
+                      }`}
                     >
                       <PlusIcon
                         size={20}
@@ -857,6 +881,7 @@ export default function ChatInputV2({
                     id="tour-chat-add-resources-menu"
                     side="top"
                     align="start"
+                    alignOffset={-48}
                     sideOffset={8}
                     className="z-[13000] w-80 p-0 shadow-md border border-[hsl(var(--chat-input-border))] rounded-lg overflow-hidden bg-popover"
                   >
@@ -870,7 +895,7 @@ export default function ChatInputV2({
                           onClick={() => setAddOpen(false)}
                           className="inline-flex cursor-pointer items-center justify-center h-5 w-5 p-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         >
-                          <CloseIcon size={14} />
+                          <CloseIcon size={14} strokeWidth={1.5} />
                         </button>
                       </div>
                       <div className="shrink-0 h-px mx-3 w-auto bg-[hsl(var(--chat-input-border))]" />
@@ -878,7 +903,7 @@ export default function ChatInputV2({
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="cursor-pointer rounded-sm text-sm font-medium transition-colors flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
                         >
                           <span className="flex items-start gap-2 antialiased">
                             <UploadCloudIcon
@@ -888,7 +913,7 @@ export default function ChatInputV2({
                             />
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">Upload files</span>
-                              <span className="text-sm text-muted-foreground font-normal">
+                              <span className="text-sm text-muted-foreground">
                                 From your device
                               </span>
                             </div>
@@ -898,7 +923,7 @@ export default function ChatInputV2({
                         <button
                           type="button"
                           onClick={handleSelectRoi}
-                          className="cursor-pointer rounded-sm text-sm font-medium transition-colors flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
                         >
                           <span className="flex items-start gap-2 antialiased">
                             <SelectRoiIcon
@@ -910,7 +935,7 @@ export default function ChatInputV2({
                               <span className="text-sm font-medium">
                                 Select ROI on map
                               </span>
-                              <span className="text-sm text-muted-foreground font-normal">
+                              <span className="text-sm text-muted-foreground">
                                 Select Region of Interest on Map
                               </span>
                             </div>
@@ -923,7 +948,7 @@ export default function ChatInputV2({
                             setAddOpen(false);
                             setLibraryOpen(true);
                           }}
-                          className="cursor-pointer rounded-sm text-sm font-medium transition-colors flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
                         >
                           <span className="flex items-start gap-2 antialiased">
                             <AssetLibraryIcon
@@ -933,7 +958,7 @@ export default function ChatInputV2({
                             />
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">Asset library</span>
-                              <span className="text-sm text-muted-foreground font-normal">
+                              <span className="text-sm text-muted-foreground">
                                 From your chats and projects
                               </span>
                             </div>
@@ -969,6 +994,7 @@ export default function ChatInputV2({
                   <DropdownMenuContent
                     side="top"
                     align="start"
+                    alignOffset={-48}
                     sideOffset={8}
                     className="z-[13000] w-80 p-1.5 rounded-xl border border-foreground/10 bg-popover text-popover-foreground shadow-lg"
                   >
@@ -983,10 +1009,18 @@ export default function ChatInputV2({
                       onClick={() => setAgentMode("core")}
                       className="relative flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 focus:bg-foreground/5"
                     >
-                      <AgentModeCube size={12.1} className="mt-0.5" />
+                      <AgentModeCube
+                        size={12.1}
+                        muted={agentMode !== "core"}
+                        className="mt-0.5"
+                      />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm leading-none text-foreground font-semibold">
+                          <span
+                            className={`text-sm leading-none text-foreground ${
+                              agentMode === "core" ? "font-semibold" : "font-medium"
+                            }`}
+                          >
                             Core
                           </span>
                           {agentMode === "core" && (
@@ -1004,16 +1038,33 @@ export default function ChatInputV2({
                     </DropdownMenuItem>
 
                     <DropdownMenuItem
-                      onClick={() => setAgentMode("super")}
-                      className="relative flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 focus:bg-foreground/5"
+                      disabled={isTrialPlan}
+                      onClick={() => {
+                        if (!isTrialPlan) setAgentMode("super");
+                      }}
+                      className={`relative flex items-start gap-3 rounded-lg px-3 py-2.5 focus:bg-foreground/5 ${
+                        isTrialPlan
+                          ? "cursor-not-allowed opacity-50"
+                          : "cursor-pointer"
+                      }`}
                     >
-                      <AgentModeCube size={12.1} className="mt-0.5" />
+                      <AgentModeCube
+                        size={12.1}
+                        muted={isTrialPlan || agentMode !== "super"}
+                        className="mt-0.5"
+                      />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm leading-none text-foreground font-semibold">
+                          <span
+                            className={`text-sm leading-none text-foreground ${
+                              !isTrialPlan && agentMode === "super"
+                                ? "font-semibold"
+                                : "font-medium"
+                            }`}
+                          >
                             Super
                           </span>
-                          {agentMode === "super" && (
+                          {!isTrialPlan && agentMode === "super" && (
                             <CheckIcon
                               size={14}
                               strokeWidth={2.5}
@@ -1022,7 +1073,9 @@ export default function ChatInputV2({
                           )}
                         </div>
                         <span className="text-xs leading-snug text-muted-foreground">
-                          Deeper multi-source synthesis, executive reports, and rich follow-up artifacts.
+                          {isTrialPlan
+                            ? "Subscribe to use deeper outputs and follow-up-ready artifacts."
+                            : "Deeper multi-source synthesis, executive reports, and rich follow-up artifacts."}
                         </span>
                       </div>
                     </DropdownMenuItem>
@@ -1283,7 +1336,7 @@ export default function ChatInputV2({
                 <DropdownMenuContent
                   side="bottom"
                   align="start"
-                  className="z-[13000] w-72 p-1"
+                  className="z-[13000] w-72 rounded-md p-1"
                 >
                   {projects.map((p) => {
                     const selected = p.id === activeProject?.id;
@@ -1336,7 +1389,7 @@ export default function ChatInputV2({
               <DropdownMenuContent
                 side="bottom"
                 align="start"
-                className="z-[13000] w-64 p-1"
+                className="z-[13000] w-64 rounded-md p-1"
               >
                 <div className="flex items-center justify-between w-full gap-3 px-2 py-1.5 text-sm">
                   <span className="text-sm">Unit system</span>
@@ -1351,7 +1404,7 @@ export default function ChatInputV2({
                       aria-checked={unitSystem === "metric"}
                       data-state={unitSystem === "metric" ? "on" : "off"}
                       onClick={() => setUnitSystem("metric")}
-                      className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/15 data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
+                      className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/[0.12] data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
                     >
                       Metric
                     </button>
@@ -1361,7 +1414,7 @@ export default function ChatInputV2({
                       aria-checked={unitSystem === "imperial"}
                       data-state={unitSystem === "imperial" ? "on" : "off"}
                       onClick={() => setUnitSystem("imperial")}
-                      className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/15 data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
+                      className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/[0.12] data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
                     >
                       Imperial
                     </button>
@@ -1386,7 +1439,7 @@ export default function ChatInputV2({
               <DropdownMenuContent
                 side="bottom"
                 align="start"
-                className="z-[13000] w-64 p-1"
+                className="z-[13000] w-64 rounded-md p-1"
               >
                 {(
                   [
@@ -1425,7 +1478,7 @@ export default function ChatInputV2({
                       />
                       <span className="flex-1 truncate text-sm">{vendor.name}</span>
                       <span
-                        className={`ml-auto inline-flex items-center gap-1 text-xs ${
+                        className={`ml-auto flex h-7 w-20 shrink-0 items-center justify-center gap-1 text-xs ${
                           isConnected
                             ? "text-emerald-600 dark:text-emerald-400 font-medium"
                             : "text-muted-foreground"
