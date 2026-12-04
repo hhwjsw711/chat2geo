@@ -521,7 +521,11 @@ export default function TasksPage() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search tasks..."
+                    placeholder={
+                      activeTab === "schedules"
+                        ? "Search schedules..."
+                        : "Search tasks..."
+                    }
                     className="flex h-10 w-full border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10 rounded-lg"
                   />
                 </div>
@@ -529,7 +533,11 @@ export default function TasksPage() {
                 <button
                   type="button"
                   onClick={loadTasks}
-                  aria-label="Refresh tasks"
+                  aria-label={
+                    activeTab === "schedules"
+                      ? "Refresh schedules"
+                      : "Refresh tasks"
+                  }
                   title="Refresh"
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 w-10 rounded-lg shrink-0"
                 >

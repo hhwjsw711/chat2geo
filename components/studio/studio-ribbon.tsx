@@ -372,6 +372,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         ref={fileInputRef}
         type="file"
         multiple
+        aria-label="Add data files"
         accept=".geojson,.json,.csv,.zip,.tif,.tiff,.asc,.kml,.gpx"
         className="hidden"
         onChange={handleFileSelected}

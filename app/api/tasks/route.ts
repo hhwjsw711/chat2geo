@@ -16,7 +16,11 @@ export async function GET(request: Request) {
   if (rateLimited) return rateLimited;
 
   const tasks = listTasks(ctx.userId);
-  return NextResponse.json({ tasks });
+  return NextResponse.json({
+    tasks,
+    generatedAt: new Date().toISOString(),
+    limit: 150,
+  });
 }
 
 export async function POST(request: Request) {

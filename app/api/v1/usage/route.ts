@@ -2,6 +2,7 @@ import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { getUsageSummary, isUsingEphemeralTmpStore } from "@/lib/backend/store";
 import { resolveStorageRuntimeMode } from "@/lib/backend/supabase-sync";
+import { buildRefUsagePayload } from "@/lib/backend/usage-payload";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -22,5 +23,6 @@ export async function GET(request: Request) {
     licenseEnd: ctx.licenseEnd,
     storageMode,
   });
-  return apiV1Json({ usage }, { rateKey: ctx.userId });
+  const refPayload = buildRefUsagePayload(usage, ctx);
+  return apiV1Json({ usage, ...refPayload }, { rateKey: ctx.userId });
 }

@@ -60,7 +60,83 @@ export async function GET(request: Request) {
     };
   });
 
-  return NextResponse.json({ integrations: items });
+  const PROVIDER_META: Record<
+    BackendIntegrationRecord["provider"],
+    {
+      id: string;
+      name: string;
+      shortName: string;
+      description: string;
+      category: "gis" | "storage";
+      icon: string;
+      capabilities: string[];
+    }
+  > = {
+    arcgis_online: {
+      id: "arcgis",
+      name: "ArcGIS Online",
+      shortName: "ArcGIS",
+      description:
+        "Import ArcGIS layers and export GeoRetina AI layers to ArcGIS Online.",
+      category: "gis",
+      icon: "/vendors-logos/arcgis-online.svg",
+      capabilities: ["vector:import", "vector:export", "raster:export"],
+    },
+    google_drive: {
+      id: "google-drive",
+      name: "Google Drive",
+      shortName: "Drive",
+      description:
+        "Import selected geospatial files and export layers, drafted reports or analysis files to Drive.",
+      category: "storage",
+      icon: "/vendors-logos/google-drive.svg",
+      capabilities: [
+        "vector:import",
+        "vector:export",
+        "raster:export",
+        "report:export",
+        "file:export",
+      ],
+    },
+    onedrive: {
+      id: "microsoft-onedrive",
+      name: "Microsoft OneDrive",
+      shortName: "OneDrive",
+      description:
+        "Import geospatial files and export layers, reports or analysis files to OneDrive and SharePoint.",
+      category: "storage",
+      icon: "/vendors-logos/microsoft-onedrive.svg",
+      capabilities: [
+        "vector:import",
+        "vector:export",
+        "raster:export",
+        "report:export",
+        "file:export",
+      ],
+    },
+  };
+
+  const providers = (
+    ["arcgis_online", "google_drive", "onedrive"] as const
+  ).map((key) => {
+    const meta = PROVIDER_META[key];
+    const match = items.find((item) => item.provider === key);
+    return {
+      ...meta,
+      connections:
+        match?.connected
+          ? [
+              {
+                id: `${meta.id}-default`,
+                label: match.accountLabel || meta.name,
+                connectedAt: match.connectedAt || match.updatedAt,
+              },
+            ]
+          : [],
+    };
+  });
+
+  return NextResponse.json({ integrations: items, providers });
 }
 
 export async function POST(request: Request) {

@@ -25,6 +25,14 @@ export async function GET(request: Request) {
 
   const enriched = projects.map((p) => ({
     ...p,
+    organization_id: null,
+    owner_user_id: p.userId,
+    icon_emoji: p.icon ?? null,
+    status: "active",
+    is_default: p.isSystemDefault,
+    created_at: p.createdAt,
+    updated_at: p.updatedAt,
+    archived_at: null,
     chats: chats
       .filter((c) => c.projectId === p.id)
       .map((c) => ({

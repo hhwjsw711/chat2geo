@@ -9,6 +9,7 @@ import {
 import { resolveStorageRuntimeMode } from "@/lib/backend/supabase-sync";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
+import { buildRefUsagePayload } from "@/lib/backend/usage-payload";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -49,11 +50,16 @@ export async function GET(request: Request) {
           summary.knowledgeBaseDocsCount,
           usage?.knowledge_base_docs_count ?? 0
         );
-
-        return NextResponse.json({
+        const mergedSummary = {
           ...summary,
           messagesUsed: mergedMessages,
           knowledgeBaseDocsCount: mergedDocs,
+        };
+        const refPayload = buildRefUsagePayload(mergedSummary, ctx);
+
+        return NextResponse.json({
+          ...mergedSummary,
+          ...refPayload,
           requests_count: mergedMessages,
           knowledge_base_docs_count: mergedDocs,
           maxRequests: summary.messagesLimit,
@@ -66,8 +72,10 @@ export async function GET(request: Request) {
     }
   }
 
+  const refPayload = buildRefUsagePayload(summary, ctx);
   return NextResponse.json({
     ...summary,
+    ...refPayload,
     requests_count: summary.messagesUsed,
     knowledge_base_docs_count: summary.knowledgeBaseDocsCount,
     maxRequests: summary.messagesLimit,
