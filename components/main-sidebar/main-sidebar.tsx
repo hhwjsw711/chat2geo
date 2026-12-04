@@ -386,7 +386,7 @@ export default function MainSidebar() {
           {!isSidebarCollapsed && (
             <ScrollArea className="mt-6 min-h-0 flex-1">
               <div className="pb-4 pr-3">
-                <div className="mb-3 last:mb-0">
+                <div className="group/proj-hdr mb-3 last:mb-0">
                   <div
                     aria-hidden="false"
                     className="flex items-center justify-between gap-2 pl-2 pr-3 pt-1 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
@@ -396,6 +396,15 @@ export default function MainSidebar() {
                         Projects
                       </span>
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => router.push("/projects?new=1")}
+                      aria-label="New project"
+                      title="New project"
+                      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-[hsl(var(--hover))] hover:text-foreground group-hover/proj-hdr:opacity-100 focus-visible:opacity-100"
+                    >
+                      +
+                    </button>
                   </div>
 
                   <div className="flex flex-col gap-0.5">

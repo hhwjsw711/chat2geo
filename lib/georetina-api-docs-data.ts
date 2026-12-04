@@ -55,16 +55,28 @@ function methodBadge(method: "GET" | "POST" | "PATCH" | "DELETE"): string {
 }
 
 export const API_DOCS_ARTICLE_HTML = `
-<div class="space-y-8 text-sm leading-6 text-foreground">
+<div class="text-sm leading-6 text-foreground">
+  <p class="my-4 text-[0.95rem] leading-7 text-foreground/85">
+    Use this reference to connect a server-side integration to GeoRetina AI API v1 with a personal API key. API keys authenticate requests as the GeoRetina AI user who created the key, and are intended for backend jobs, automations, notebooks that stay private, and other trusted server-side workflows.
+  </p>
+  <p class="my-4 text-[0.95rem] leading-7 text-foreground/85">
+    Production requests should target <code class="rounded border border-border/60 bg-muted/70 px-1.5 py-0.5 font-mono text-[0.825em] text-foreground">{{BASE_URL}}</code>.
+  </p>
+  <div class="my-5 rounded-r-md border-l-4 px-4 py-3 text-[0.925rem] leading-7 border-l-amber-400 bg-amber-50/60 text-amber-950 dark:border-l-amber-500 dark:bg-amber-950/30 dark:text-amber-100">
+    Important: Treat API keys like passwords. Do not put them in browser code, mobile apps, public repositories, shared notebooks, logs, URLs, screenshots, or support tickets. Store keys in a server-side secret manager or environment variable.
+  </div>
+
+  <div class="space-y-8">
   <section class="space-y-3">
-    <h2 id="quick-start" class="scroll-mt-20 border-b border-border pb-2 text-xl font-bold tracking-tight">Quick Start</h2>
-    <p class="text-muted-foreground">
-      Create an API key on the <strong>API Keys</strong> page and pass it in the
-      <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Authorization: Bearer gr_live_...</code>
-      header (or <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">x-api-key</code>).
-      Every endpoint listed on this page is live on your deployment at
-      <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{{BASE_URL}}</code>.
-    </p>
+    <h2 id="quick-start" class="scroll-mt-24 border-b border-border/60 pb-3 pt-12 text-[1.4rem] font-semibold tracking-tight text-foreground">Quick Start</h2>
+    <ol class="my-4 list-decimal space-y-1.5 pl-6 text-[0.95rem] text-foreground/85 marker:text-muted-foreground">
+      <li class="leading-7">Open <strong>API Keys</strong> in GeoRetina AI.</li>
+      <li class="leading-7">Select <strong>Create API Key</strong>.</li>
+      <li class="leading-7">Give the key a recognizable name, optionally add an expiration date, and create it.</li>
+      <li class="leading-7">Copy the key immediately. GeoRetina AI shows the raw key only once.</li>
+      <li class="leading-7">Send the key as a Bearer token in the <code class="rounded border border-border/60 bg-muted/70 px-1.5 py-0.5 font-mono text-[0.825em] text-foreground">Authorization</code> header.</li>
+    </ol>
+    <p class="my-4 text-[0.95rem] leading-7 text-foreground/85">Bearer token format:</p>
     ${codeBlock(`# 1. Verify API key & active scopes
 curl -s "{{BASE_URL}}/auth/whoami" \\
   -H "Authorization: Bearer $GEORETINA_API_KEY"
@@ -386,5 +398,6 @@ curl -s -X POST "{{ORIGIN}}/api/mcp" \\
     }
   }'`)}
   </section>
+  </div>
 </div>
 `;

@@ -227,7 +227,6 @@ export default function ApiKeysPage() {
               </h1>
               <p className="text-sm text-muted-foreground">
                 Manage your API keys and monitor usage for GeoRetina AI API v1
-                &amp; MCP Connector
               </p>
             </div>
             <Link
@@ -329,8 +328,7 @@ export default function ApiKeysPage() {
                           </span>
                         </h2>
                         <p className="mt-0.5 text-sm text-muted-foreground">
-                          Authenticate external requests to /api/v1/* and
-                          /api/mcp using Authorization: Bearer grai_live_...
+                          Manage your GeoRetina AI API keys for external integrations
                         </p>
                       </div>
                       {apiKeys.length > 0 && (

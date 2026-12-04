@@ -80,7 +80,7 @@ const BASEMAP_ITEMS: Array<{
 ];
 
 const RIBBON_CMD_BASE =
-  "rounded-sm text-foreground outline-none transition-colors duration-100 hover:bg-hover active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent aria-disabled:[&_svg.studio-icon]:opacity-40 aria-disabled:[&_svg.studio-icon]:grayscale aria-pressed:bg-foreground/10 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-foreground/10 aria-pressed:hover:bg-foreground/[0.12]";
+  "rounded-sm text-foreground outline-none transition-colors duration-100 hover:bg-hover active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent [&[aria-disabled='true']_svg.studio-icon]:opacity-40 [&[aria-disabled='true']_svg.studio-icon]:grayscale aria-pressed:bg-foreground/10 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-foreground/10 aria-pressed:hover:bg-foreground/[0.12]";
 
 const RIBBON_LARGE_BTN = `${RIBBON_CMD_BASE} flex h-[70px] min-w-[52px] cursor-pointer flex-col items-center px-1.5 pt-1.5 pb-1`;
 const RIBBON_SMALL_BTN = `${RIBBON_CMD_BASE} flex h-[22px] cursor-pointer items-center gap-1.5 px-1.5`;
@@ -578,10 +578,11 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   <button
                     type="button"
                     data-ribbon-command=""
-                    aria-disabled={!mapReady}
+                    aria-disabled={!mapReady || layers.length === 0}
                     aria-pressed={mapTool === "identify"}
                     onClick={() =>
                       mapReady &&
+                      layers.length > 0 &&
                       setMapTool(mapTool === "identify" ? "explore" : "identify")
                     }
                     className={RIBBON_LARGE_BTN}

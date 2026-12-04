@@ -877,7 +877,7 @@ export default function ChatInputV2({
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">Upload files</span>
                               <span className="text-sm text-muted-foreground font-normal">
-                                GeoJSON, CSV, TXT, or GIS files
+                                From your device
                               </span>
                             </div>
                           </span>
@@ -922,7 +922,7 @@ export default function ChatInputV2({
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">Asset library</span>
                               <span className="text-sm text-muted-foreground font-normal">
-                                Attach ROIs, layers &amp; KB documents
+                                From your chats and projects
                               </span>
                             </div>
                           </span>

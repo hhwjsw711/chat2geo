@@ -18,39 +18,6 @@ function calcPct(used: number, limit: number): number {
   return Math.min(100, Math.round((used / limit) * 100));
 }
 
-function getStorageBadge(mode?: BackendUsageSummary["storageMode"]): {
-  label: string;
-  backendText: string;
-  tone: "emerald" | "amber";
-} {
-  switch (mode) {
-    case "supabase":
-      return {
-        label: "Live Backend · Supabase",
-        backendText: "Supabase PostgreSQL",
-        tone: "emerald",
-      };
-    case "supabase-partial":
-      return {
-        label: "Live Backend · Supabase (v2 migration pending)",
-        backendText: "Supabase + Local Cache",
-        tone: "amber",
-      };
-    case "ephemeral-tmp":
-      return {
-        label: "Ephemeral Serverless Cache",
-        backendText: "Ephemeral Tmp Store",
-        tone: "amber",
-      };
-    default:
-      return {
-        label: "Live Backend · Self-Hosted Local",
-        backendText: "Local JSON Store",
-        tone: "emerald",
-      };
-  }
-}
-
 export default function UsagePage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const storeLicenseStart = useUserStore((s) => s.licenseStartDate);
@@ -127,7 +94,6 @@ export default function UsagePage() {
   const apiRequests = usage?.apiRequestsCount ?? 0;
   const apiKeysCount = usage?.apiKeysCount ?? 0;
   const maxAreaSqKm = usage?.maxAreaSqKm ?? 0;
-  const storageBadge = getStorageBadge(usage?.storageMode);
 
   return (
     <main className="min-w-0 grow">
@@ -141,25 +107,9 @@ export default function UsagePage() {
         }}
       >
         <div className="container mx-auto flex min-h-full max-w-6xl flex-col px-6 pt-10 pb-12">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h1 className="text-2xl text-foreground font-bold">
-              Usage &amp; Plan Details
-            </h1>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                storageBadge.tone === "amber"
-                  ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-              }`}
-            >
-              <span
-                className={`size-1.5 rounded-full ${
-                  storageBadge.tone === "amber" ? "bg-amber-500" : "bg-emerald-500"
-                }`}
-              />
-              {isLoading ? "Syncing telemetry..." : storageBadge.label}
-            </span>
-          </div>
+          <h1 className="text-2xl text-foreground font-bold mb-2">
+            Usage &amp; Plan Details
+          </h1>
           <p className="text-muted-foreground text-sm mb-4">
             Monitor your usage and plan limits across all features
           </p>
@@ -577,7 +527,13 @@ export default function UsagePage() {
                     Storage backend
                   </span>
                   <span className="text-sm font-semibold text-foreground">
-                    {storageBadge.backendText}
+                    {usage?.storageMode === "supabase"
+                      ? "Supabase PostgreSQL"
+                      : usage?.storageMode === "supabase-partial"
+                      ? "Supabase + Local Cache"
+                      : usage?.storageMode === "ephemeral-tmp"
+                      ? "Ephemeral Tmp Store"
+                      : "Local JSON Store"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))]">

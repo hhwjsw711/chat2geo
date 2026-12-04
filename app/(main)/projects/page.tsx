@@ -10,7 +10,6 @@ import {
   MoreVerticalIcon,
   NewChatIcon,
   PencilEditIcon,
-  PlusIcon,
   SearchIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
@@ -69,6 +68,15 @@ export default function ProjectsPage() {
   useEffect(() => {
     if (!projectsHydrated) {
       void hydrateProjectsFromServer();
+    }
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("new") === "1") {
+        setCreateOpen(true);
+        params.delete("new");
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+        window.history.replaceState({}, "", nextUrl);
+      }
     }
   }, [projectsHydrated, hydrateProjectsFromServer]);
 
@@ -142,22 +150,10 @@ export default function ProjectsPage() {
         }}
       >
         <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-6 pt-10 pb-12">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="mb-2 text-2xl font-bold">Projects</h1>
-              <p className="text-sm text-muted-foreground">
-                Manage your projects and the shares you&apos;ve sent or received.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="btn-gradient inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
-            >
-              <PlusIcon size={14} strokeWidth={1.8} />
-              New project
-            </button>
-          </div>
+          <h1 className="mb-2 text-2xl font-bold">Projects</h1>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Manage your projects and the shares you&apos;ve sent or received.
+          </p>
           <div
             data-orientation="horizontal"
             role="none"

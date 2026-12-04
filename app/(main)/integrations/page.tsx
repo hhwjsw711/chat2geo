@@ -170,7 +170,6 @@ export default function IntegrationsPage() {
           {PROVIDERS.map((provider) => {
             const state = integrations[provider.id];
             const isConnected = Boolean(state?.connected);
-            const oauthReady = Boolean(state?.oauthReady);
             const isBusy = busyProvider === provider.id;
             return (
               <div
@@ -224,7 +223,7 @@ export default function IntegrationsPage() {
                           className="text-muted-foreground mr-2"
                         />
                         <span className="text-muted-foreground">
-                          {oauthReady ? "Not connected" : "OAuth credentials required"}
+                          Not connected
                         </span>
                       </>
                     )}
@@ -238,18 +237,14 @@ export default function IntegrationsPage() {
                       className={
                         isConnected
                           ? "cursor-pointer rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-foreground transition-all hover:bg-hover disabled:opacity-50"
-                          : oauthReady
-                          ? "btn-gradient cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium text-background transition-all disabled:opacity-50"
-                          : "cursor-pointer rounded-full border border-border bg-muted/60 px-4 py-1.5 text-sm font-medium text-muted-foreground transition-all hover:bg-muted disabled:opacity-50"
+                          : "btn-gradient cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium text-background transition-all disabled:opacity-50"
                       }
                     >
                       {isBusy
                         ? "Updating..."
                         : isConnected
                         ? "Disconnect"
-                        : oauthReady
-                        ? "Connect with OAuth"
-                        : "Requires OAuth Setup"}
+                        : "Connect"}
                     </button>
                   </div>
                 </div>

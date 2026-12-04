@@ -306,24 +306,10 @@ export default function TasksPage() {
         }}
       >
         <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-6 pt-10 pb-12">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="mb-2 text-2xl font-bold">Tasks</h1>
-              <p className="text-sm text-muted-foreground">
-                Track your analysis tasks and the schedules that run them.
-              </p>
-            </div>
-            {!showTrialGate && (
-              <button
-                type="button"
-                onClick={() => setCreateOpen((v) => !v)}
-                className="btn-gradient inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
-              >
-                <PlusIcon size={14} strokeWidth={1.8} />
-                New Schedule
-              </button>
-            )}
-          </div>
+          <h1 className="mb-2 text-2xl font-bold">Tasks</h1>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Track your analysis tasks and the schedules that run them.
+          </p>
           <div
             data-orientation="horizontal"
             role="none"
@@ -516,6 +502,17 @@ export default function TasksPage() {
                   </DropdownMenu>
                 )}
 
+                {activeTab === "schedules" && !showTrialGate && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen((v) => !v)}
+                    className="btn-gradient inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
+                  >
+                    <PlusIcon size={14} strokeWidth={1.8} />
+                    New Schedule
+                  </button>
+                )}
+
                 <div className="relative min-w-0 flex-1 max-w-xs">
                   <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
                     <SearchIcon size={16} strokeWidth={1.5} />
@@ -525,7 +522,7 @@ export default function TasksPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search tasks..."
-                    className="flex w-full border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm h-9 rounded-lg pl-9"
+                    className="flex h-10 w-full border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10 rounded-lg"
                   />
                 </div>
 
@@ -534,11 +531,11 @@ export default function TasksPage() {
                   onClick={loadTasks}
                   aria-label="Refresh tasks"
                   title="Refresh"
-                  className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-input bg-input-background hover:bg-hover h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 w-10 rounded-lg shrink-0"
                 >
                   <RefreshIcon
                     size={16}
-                    strokeWidth={1.5}
+                    strokeWidth={1.2}
                     className={isRefreshing ? "animate-spin" : ""}
                   />
                 </button>
@@ -567,22 +564,13 @@ export default function TasksPage() {
                 </Link>
               </div>
             ) : visibleItems.length === 0 ? (
-              <div className="mt-0 flex min-h-0 flex-1 flex-col">
-                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/40 px-6 py-16 text-center">
-                  <p className="text-sm font-medium text-foreground">
-                    {activeTab === "active"
-                      ? "No active tasks"
-                      : activeTab === "completed"
-                      ? "No completed tasks yet"
-                      : "No schedules yet"}
-                  </p>
-                  <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                    {activeTab === "active"
-                      ? "Tasks that are queued or currently running will show up here."
-                      : activeTab === "completed"
-                      ? "Run any analysis in chat or execute a schedule to see completed runs here."
-                      : "Create a recurring schedule to automatically monitor land cover, urban heat, or air quality."}
-                  </p>
+              <div className="mt-0 min-h-0 flex-1">
+                <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+                  {activeTab === "active"
+                    ? "No active tasks. Anything you start will show up here."
+                    : activeTab === "completed"
+                    ? "No completed tasks yet. Run any analysis in chat or execute a schedule to see completed runs here."
+                    : "No schedules yet. Click New Schedule above to automate recurring geospatial monitoring."}
                 </div>
               </div>
             ) : activeTab === "completed" ? (

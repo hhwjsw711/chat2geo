@@ -54,7 +54,6 @@ export default function BillingRenewPage() {
     stripeConfigured?: boolean;
     paddleConfigured?: boolean;
   } | null>(null);
-  const [loading, setLoading] = useState(true);
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
 
   useEffect(() => {
@@ -65,24 +64,20 @@ export default function BillingRenewPage() {
       fetch("/api/v1/billing")
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
-    ])
-      .then(([usageData, billingData]) => {
-        if (usageData?.usage) setUsage(usageData.usage as BackendUsageSummary);
-        if (billingData?.billing) {
-          setBillingMeta(billingData.billing);
-        }
-      })
-      .finally(() => setLoading(false));
+    ]).then(([usageData, billingData]) => {
+      if (usageData?.usage) setUsage(usageData.usage as BackendUsageSummary);
+      if (billingData?.billing) {
+        setBillingMeta(billingData.billing);
+      }
+    });
   }, []);
 
   const userEmail = storeEmail || "Signed-in account";
-  const currentPlan = usage?.plan ?? (loading ? "Loading..." : "Essentials");
+  const currentPlan = usage?.plan ?? "Essentials";
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
-  const isEssentialsCurrent =
-    !loading && currentPlan.toLowerCase() === "essentials";
-  const isProCurrent = !loading && currentPlan.toLowerCase() === "pro";
-  const isEnterpriseCurrent =
-    !loading && currentPlan.toLowerCase() === "enterprise";
+  const isEssentialsCurrent = currentPlan.toLowerCase() === "essentials";
+  const isProCurrent = currentPlan.toLowerCase() === "pro";
+  const isEnterpriseCurrent = currentPlan.toLowerCase() === "enterprise";
 
   const billingFooterLabel = billingMeta?.stripeConfigured
     ? "Secure checkout via Stripe"

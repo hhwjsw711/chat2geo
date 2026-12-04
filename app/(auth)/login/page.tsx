@@ -158,7 +158,7 @@ export default function Login() {
       <AuthBrandingPanel />
 
       <div className="relative flex w-full items-center pb-20 md:min-h-screen lg:px-8 lg:pt-8 lg:pb-20">
-        <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center space-y-6">
+        <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center gap-6">
           <div className="flex justify-center lg:hidden">
             <Image
               alt="GeoRetina AI logo"

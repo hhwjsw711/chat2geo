@@ -557,7 +557,7 @@ export default function KnowledgeBasePage() {
           <div className="mb-4">
             <form
               onSubmit={handleRagSearch}
-              className="flex flex-wrap items-center gap-3"
+              className="flex flex-wrap items-center"
             >
               <div className="relative w-full max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
@@ -567,17 +567,19 @@ export default function KnowledgeBasePage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search documents or test RAG retrieval..."
-                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10"
+                  placeholder="Search documents..."
+                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10 pr-24"
                 />
+                {searchQuery.trim() && (
+                  <button
+                    type="submit"
+                    disabled={searchingRag}
+                    className="absolute inset-y-1.5 right-1.5 inline-flex cursor-pointer items-center rounded border border-border bg-muted px-2 text-xs font-medium text-foreground hover:bg-hover disabled:opacity-50"
+                  >
+                    {searchingRag ? "Searching..." : "RAG Search"}
+                  </button>
+                )}
               </div>
-              <button
-                type="submit"
-                disabled={searchingRag || !searchQuery.trim()}
-                className="inline-flex h-10 cursor-pointer items-center rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-              >
-                {searchingRag ? "Searching..." : "RAG Search"}
-              </button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -589,7 +591,7 @@ export default function KnowledgeBasePage() {
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-gradient flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
+                className="btn-gradient ml-4 flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
               >
                 <PlusIcon size={14} strokeWidth={1.5} />
                 {uploading ? "Indexing..." : "Add Document"}
@@ -644,7 +646,7 @@ export default function KnowledgeBasePage() {
           <div className="flex-1 min-h-0">
             <div className="relative overflow-hidden h-full max-h-full pb-2 rounded-lg border border-border">
               <div className="h-full w-full overflow-auto rounded-[inherit]">
-                <table className="w-full caption-bottom text-sm mb-3 min-w-[48rem]">
+                <table className="w-full caption-bottom text-sm mb-3 min-w-[42rem]">
                   <thead className="[&_tr]:border-b sticky top-0 bg-muted z-10">
                     <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-10">
@@ -661,7 +663,9 @@ export default function KnowledgeBasePage() {
                         />
                       </th>
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
-                        Name
+                        <div className="flex items-center gap-4">
+                          <span>Name</span>
+                        </div>
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
                         Type
@@ -678,9 +682,6 @@ export default function KnowledgeBasePage() {
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
                         Updated
                       </th>
-                      <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Actions
-                      </th>
                     </tr>
                   </thead>
                   <tbody className="[&_tr:last-child]:border-0">
@@ -688,10 +689,9 @@ export default function KnowledgeBasePage() {
                       <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                         <td
                           className="p-4 align-middle text-center text-muted-foreground"
-                          colSpan={8}
+                          colSpan={7}
                         >
-                          No documents found. Upload a PDF, DOCX, Markdown, TXT,
-                          or CSV file to index it for RAG.
+                          No documents found.
                         </td>
                       </tr>
                     ) : (
@@ -700,7 +700,7 @@ export default function KnowledgeBasePage() {
                         return (
                           <tr
                             key={doc.id}
-                            className={`border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)] ${
+                            className={`group border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)] ${
                               checked ? "bg-foreground/[0.04]" : ""
                             }`}
                           >
@@ -740,28 +740,30 @@ export default function KnowledgeBasePage() {
                               {formatShortDateUtc(doc.createdAt)}
                             </td>
                             <td className="px-4 py-3 text-center text-muted-foreground tabular-nums">
-                              {formatShortDateUtc(doc.updatedAt || doc.createdAt)}
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditDoc(doc)}
-                                  aria-label={`Edit ${doc.name}`}
-                                  title="Rename or move to group"
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-                                >
-                                  <PencilEditIcon size={14} strokeWidth={1.6} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteIds([doc.id])}
-                                  aria-label={`Delete ${doc.name}`}
-                                  title="Delete document"
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
-                                >
-                                  <TrashIcon size={15} strokeWidth={1.6} />
-                                </button>
+                              <div className="inline-flex items-center justify-center gap-2">
+                                <span>
+                                  {formatShortDateUtc(doc.updatedAt || doc.createdAt)}
+                                </span>
+                                <span className="inline-flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditDoc(doc)}
+                                    aria-label={`Edit ${doc.name}`}
+                                    title="Rename or move to group"
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                                  >
+                                    <PencilEditIcon size={13} strokeWidth={1.6} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteIds([doc.id])}
+                                    aria-label={`Delete ${doc.name}`}
+                                    title="Delete document"
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                                  >
+                                    <TrashIcon size={14} strokeWidth={1.6} />
+                                  </button>
+                                </span>
                               </div>
                             </td>
                           </tr>
