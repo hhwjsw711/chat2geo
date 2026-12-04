@@ -17,7 +17,7 @@ const geistMono = localFont({
 
 // Define metadata for the root layout
 export const metadata = {
-  title: "Chat2Geo",
+  title: "GeoRetina",
   description: "AI-powered geospatial analytics",
 };
 

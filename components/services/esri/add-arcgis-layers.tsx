@@ -2,13 +2,8 @@
 
 import { useEffect } from "react";
 import { fetchAgolLayersList } from "@/lib/fetchers/services/esri/fetch-layers-list";
-import { useAgolLayersStore } from "@/features/maps/stores/use-agol-layers-store";
 
 export default function AddArcGisLayerClient() {
-  const setAvailableAgolLayers = useAgolLayersStore(
-    (state) => state.setAvailableAgolLayers
-  );
-
   useEffect(() => {
     const broadcastChannel = new BroadcastChannel("esriChannel");
 
@@ -36,7 +31,7 @@ export default function AddArcGisLayerClient() {
     return () => {
       broadcastChannel.close();
     };
-  }, [setAvailableAgolLayers]);
+  }, []);
 
   return (
     <div className="flex items-center justify-center h-screen">

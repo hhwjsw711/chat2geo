@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { useGeeOutputStore } from "./use-gee-ouput-store";
 import useROIStore from "./use-roi-store";
 import maplibregl from "maplibre-gl";
 import { checkLayerName } from "../utils/general-checks";
@@ -79,7 +78,6 @@ const useMapLayersStore = create<MapLayersState>((set, get) => ({
     }),
 
   removeMapLayer: (name: string) => {
-    const removeGeeLayer = useGeeOutputStore.getState().removeGeeLayer;
     const { mapCurrent, mapLayers, removeLayerSignal } = get();
     const map = mapCurrent;
 
@@ -123,13 +121,10 @@ const useMapLayersStore = create<MapLayersState>((set, get) => ({
 
     if (isRoiLayer) {
       useROIStore.getState().removeRoiGeometry(name);
-    } else {
-      removeGeeLayer(name);
-      if (removeLayerSignal === name) {
-        setTimeout(() => {
-          set({ removeLayerSignal: name });
-        }, 1000);
-      }
+    } else if (removeLayerSignal === name) {
+      setTimeout(() => {
+        set({ removeLayerSignal: name });
+      }, 1000);
     }
   },
 
