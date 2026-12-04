@@ -592,16 +592,16 @@ export function HorizontalShareChart({
   // ---------------------------------------------------------------------------
   // 3. Default Horizontal Bar Chart
   // ---------------------------------------------------------------------------
-  const svgWidth = expanded ? 1020 : 660;
-  const rowHeight = expanded ? 56 : 36;
-  const barHeight = expanded ? 32 : 21;
-  const topPad = expanded ? 28 : 16;
-  const leftPad = expanded ? 164 : 112;
-  const rightPad = expanded ? 180 : 120;
+  const svgWidth = expanded ? 1078 : 676;
+  const rowHeight = expanded ? 62 : 38;
+  const barHeight = expanded ? 36 : 22;
+  const topPad = expanded ? 26 : 16;
+  const leftPad = expanded ? 183 : 118;
+  const rightPad = expanded ? 162 : 112;
   const plotWidth = svgWidth - leftPad - rightPad;
   const chartAreaHeight = chart.bars.length * rowHeight;
-  const axisY = topPad + chartAreaHeight + 6;
-  const svgHeight = axisY + (expanded ? 86 : 62);
+  const axisY = topPad + chartAreaHeight + (expanded ? 10 : 6);
+  const svgHeight = axisY + (expanded ? 86 : 69);
   const allBarVals = chart.bars.map((b) => b.value);
   const domainMin = Math.min(0, chart.minValue ?? 0, ...allBarVals);
   const domainMax = Math.max(0, chart.maxValue, ...allBarVals);
@@ -706,18 +706,31 @@ export function HorizontalShareChart({
               onMouseLeave={() => setHoveredLabel(null)}
               className="cursor-default"
             >
+              {/* Subtle hover band */}
+              {isHovered && !bar.highlighted && (
+                <rect
+                  x={expanded ? 22 : 12}
+                  y={rowY + 2}
+                  width={svgWidth - (expanded ? 44 : 24)}
+                  height={rowHeight - 4}
+                  rx={expanded ? 10 : 8}
+                  fill="currentColor"
+                  fillOpacity={0.04}
+                />
+              )}
+
               {/* Highlighted answer row frame */}
               {bar.highlighted && (
                 <rect
-                  x={12}
+                  x={expanded ? 22 : 12}
                   y={rowY + 2}
-                  width={svgWidth - 24}
+                  width={svgWidth - (expanded ? 44 : 24)}
                   height={rowHeight - 4}
-                  rx={8}
+                  rx={expanded ? 10 : 8}
                   fill="#397D49"
-                  fillOpacity={0.05}
+                  fillOpacity={isHovered ? 0.09 : 0.05}
                   stroke="#397D49"
-                  strokeOpacity={0.45}
+                  strokeOpacity={isHovered ? 0.65 : 0.45}
                   strokeWidth={1}
                 />
               )}
@@ -725,12 +738,12 @@ export function HorizontalShareChart({
               {/* Category Label */}
               <text
                 x={leftPad - 14}
-                y={rowY + rowHeight / 2 + (expanded ? 5 : 4)}
+                y={rowY + rowHeight / 2 + (expanded ? 5.5 : 4)}
                 textAnchor="end"
                 fill="currentColor"
-                fillOpacity={bar.highlighted ? 0.96 : 0.88}
+                fillOpacity={bar.highlighted || isHovered ? 0.96 : 0.88}
                 fontSize={expanded ? 16 : 12.5}
-                fontWeight={bar.highlighted ? 600 : 400}
+                fontWeight={bar.highlighted || isHovered ? 600 : 400}
               >
                 {bar.label}
               </text>
@@ -741,20 +754,20 @@ export function HorizontalShareChart({
                 y={barY}
                 width={barW}
                 height={barHeight}
-                rx={4}
+                rx={expanded ? 5 : 4}
                 fill={bar.color}
-                fillOpacity={isHovered ? 0.88 : 1}
+                fillOpacity={isHovered ? 0.9 : 1}
               />
 
               {/* Value Label */}
               <text
                 x={labelX}
-                y={rowY + rowHeight / 2 + (expanded ? 5 : 4)}
+                y={rowY + rowHeight / 2 + (expanded ? 5.5 : 4)}
                 textAnchor="start"
                 fill="currentColor"
-                fillOpacity={bar.highlighted ? 0.96 : 0.88}
+                fillOpacity={bar.highlighted || isHovered ? 0.96 : 0.88}
                 fontSize={expanded ? 16 : 12.5}
-                fontWeight={bar.highlighted ? 600 : 400}
+                fontWeight={bar.highlighted || isHovered ? 600 : 400}
               >
                 {bar.displayValue}
               </text>
@@ -765,7 +778,7 @@ export function HorizontalShareChart({
         {/* X-Axis Title */}
         <text
           x={leftPad + plotWidth / 2}
-          y={axisY + (expanded ? 48 : 38)}
+          y={axisY + (expanded ? 48 : 39)}
           textAnchor="middle"
           fill="currentColor"
           fillOpacity={0.72}
@@ -777,7 +790,7 @@ export function HorizontalShareChart({
         {/* Footnote */}
         {chart.footnote && (
           <text
-            x={14}
+            x={expanded ? 22 : 14}
             y={svgHeight - 6}
             textAnchor="start"
             fill="currentColor"
@@ -807,8 +820,10 @@ export function InlineVisualChartCard({
         className="mx-auto w-full max-w-[44rem] py-1"
       >
         <div className="relative overflow-hidden rounded-xl border border-border/70 bg-[hsl(var(--background-sidebar))]/70 p-2 sm:p-3">
-          <div className="relative w-full" style={{ minHeight: "268px" }}>
-            <HorizontalShareChart chart={chart} />
+          <div className="relative">
+            <div className="relative w-full">
+              <HorizontalShareChart chart={chart} />
+            </div>
           </div>
           <button
             type="button"
@@ -835,8 +850,10 @@ export function InlineVisualChartCard({
             </svg>
           </button>
         </div>
-        <figcaption className="mt-2 px-1 text-xs text-muted-foreground">
-          {chart.title}
+        <figcaption className="mt-2 px-1">
+          <h3 className="text-[13px] font-medium text-foreground/80">
+            {chart.title}
+          </h3>
         </figcaption>
       </figure>
     </div>
@@ -863,30 +880,32 @@ export function ChartExpandModal({
   if (!chart) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[12000] bg-black/80 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-[12000] bg-black/80"
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <div
         role="dialog"
         aria-modal="true"
         data-testid="expanded-html-visual-dialog"
         onClick={(e) => e.stopPropagation()}
-        className="relative z-[12001] grid w-full max-w-6xl gap-4 border border-border/70 bg-background/95 p-4 sm:p-6 shadow-lg rounded-lg"
+        className="fixed left-1/2 top-1/2 z-[12001] grid w-full max-w-6xl -translate-x-1/2 -translate-y-1/2 gap-4 border border-border/70 bg-background/95 p-4 sm:p-6 shadow-lg sm:rounded-lg"
       >
         <div className="flex flex-col space-y-1.5 text-center sm:text-left pr-8">
           <h2 className="text-lg font-semibold leading-none tracking-tight text-foreground">
             {chart.title}
           </h2>
         </div>
-        <div className="h-[78vh] w-full overflow-hidden rounded-2xl border border-border/70 bg-muted/10 p-4 sm:p-6 dark:bg-[hsl(var(--background-sidebar))]">
+        <div className="h-[80vh] w-full overflow-hidden rounded-2xl border border-border/70 bg-muted/10 p-3 dark:bg-[hsl(var(--background-sidebar))]">
           <HorizontalShareChart chart={chart} expanded />
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none text-foreground"
+          className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-foreground"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -908,7 +927,7 @@ export function ChartExpandModal({
           <span className="sr-only">Close</span>
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -963,10 +982,10 @@ export function ResultArtifactCard({
   };
 
   return (
-    <div className="w-full flex flex-col justify-start px-5 sm:px-10">
+    <div className="w-full flex flex-col justify-start px-10">
       <div className="w-full flex flex-wrap justify-start gap-3 items-start">
         <div className="cq-container w-full min-w-0 sm:max-w-2xl">
-          <div className="relative flex w-full max-w-full items-center gap-3 px-4 py-4 text-sm sm:max-w-2xl rounded-lg border border-[hsl(240_5%_85%)] bg-gradient-to-b from-white/5 to-black/5 dark:to-transparent dark:border-border dark:bg-[hsl(var(--background-chat-card))] transition-colors hover:bg-[hsl(240_5%_96%)] dark:hover:bg-[hsl(240_2%_20%)]">
+          <div className="relative flex w-full max-w-full items-center gap-3 px-4 py-[18px] text-sm sm:max-w-2xl rounded-lg border border-[hsl(240_5%_85%)] bg-gradient-to-b from-white/5 to-black/5 dark:to-transparent dark:border-border dark:bg-[hsl(var(--background-chat-card))] transition-colors hover:bg-[hsl(240_5%_96%)] dark:hover:bg-[hsl(240_2%_20%)]">
             <button
               type="button"
               onClick={() => onOpen(artifact)}
@@ -1427,12 +1446,18 @@ export function RichMessageItem({
                                     data-streamdown="list-item"
                                   >
                                     {item.bold && (
-                                      <span
-                                        className="font-semibold"
-                                        data-streamdown="strong"
-                                      >
-                                        {item.bold}
-                                      </span>
+                                      <>
+                                        <span
+                                          className="font-semibold"
+                                          data-streamdown="strong"
+                                        >
+                                          {item.bold}
+                                        </span>
+                                        {!item.bold.endsWith(" ") &&
+                                        !item.text.startsWith(" ")
+                                          ? " "
+                                          : null}
+                                      </>
                                     )}
                                     {renderInlineBold(item.text)}
                                   </li>
@@ -1448,12 +1473,10 @@ export function RichMessageItem({
 
               {/* Inline Chart Card */}
               {message.chart && (
-                <div className="my-2 px-3 sm:px-5">
-                  <InlineVisualChartCard
-                    chart={message.chart}
-                    onExpand={onExpandChart}
-                  />
-                </div>
+                <InlineVisualChartCard
+                  chart={message.chart}
+                  onExpand={onExpandChart}
+                />
               )}
 
               {/* Closing Paragraph + Attributions + HR */}
@@ -1470,7 +1493,7 @@ export function RichMessageItem({
                           message.attributions.length > 0 && (
                             <>
                               <hr
-                                className="my-5 border-border"
+                                className="my-6 border-border"
                                 data-streamdown="horizontal-rule"
                               />
                               <p>
@@ -1496,7 +1519,7 @@ export function RichMessageItem({
                                 ))}
                               </ul>
                               <hr
-                                className="my-5 border-border"
+                                className="my-6 border-border"
                                 data-streamdown="horizontal-rule"
                               />
                             </>

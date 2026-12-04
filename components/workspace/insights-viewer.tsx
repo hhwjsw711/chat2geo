@@ -383,6 +383,8 @@ export default function InsightsViewer({
   }, [initialLayersDrawerOpen]);
 
   const [layerSearch, setLayerSearch] = useState("");
+  const [layersDrawerWidth, setLayersDrawerWidth] = useState<number>(288);
+  const [activeLayerInfoOpen, setActiveLayerInfoOpen] = useState(false);
   const [expandedLegendIds, setExpandedLegendIds] = useState<
     Record<string, boolean>
   >({});
@@ -392,6 +394,28 @@ export default function InsightsViewer({
   const [dragLayerIdx, setDragLayerIdx] = useState<number | null>(null);
   const [mapLegendOpen, setMapLegendOpen] = useState(false);
   const [basemapPickerOpen, setBasemapPickerOpen] = useState(false);
+
+  const handleStartResizeLayersDrawer = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = layersDrawerWidth;
+      const onMouseMove = (moveEvt: MouseEvent) => {
+        const nextWidth = Math.max(
+          240,
+          Math.min(460, startWidth + (moveEvt.clientX - startX))
+        );
+        setLayersDrawerWidth(nextWidth);
+      };
+      const onMouseUp = () => {
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", onMouseUp);
+      };
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onMouseUp);
+    },
+    [layersDrawerWidth]
+  );
   const [attrTableOpen, setAttrTableOpen] = useState(false);
   const [attrLayerId, setAttrLayerId] = useState<string>("");
   const [attrSearch, setAttrSearch] = useState("");
@@ -2342,20 +2366,127 @@ export default function InsightsViewer({
             {!isROIDrawingActive &&
               measureMode === "off" &&
               topVisibleLayer && (
-                <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[68%]">
-                  <button
-                    type="button"
-                    onClick={() => setLayersDrawerOpen((v) => !v)}
-                    className="pointer-events-auto flex items-center gap-2 rounded-full border border-border/60 bg-background/85 px-3 py-1 text-xs font-medium text-foreground shadow-md backdrop-blur-md hover:bg-background cursor-pointer"
-                  >
-                    <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    <span className="truncate">{topVisibleLayer.name}</span>
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[5000] max-w-[80%]">
+                  <div className="border border-border/70 bg-background/80 font-semibold text-foreground shadow-lg shadow-black/5 backdrop-blur-md text-center text-sm w-full h-full p-2 rounded-lg text-nowrap flex items-center gap-2 relative overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setLayersDrawerOpen((v) => !v)}
+                      title={topVisibleLayer.name}
+                      className="flex-1 min-w-0 overflow-hidden text-left cursor-pointer"
+                    >
+                      <div className="truncate transition-opacity duration-300">
+                        {topVisibleLayer.name}
+                      </div>
+                    </button>
                     {visibleLayersCount > 1 && (
-                      <span className="shrink-0 rounded-full bg-foreground/10 px-1.5 py-0.2 text-[10px] tabular-nums">
+                      <span className="shrink-0 rounded-full bg-foreground/10 px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
                         +{visibleLayersCount - 1}
                       </span>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      aria-label="Active layer details and actions"
+                      aria-haspopup="menu"
+                      aria-expanded={activeLayerInfoOpen}
+                      onClick={() => setActiveLayerInfoOpen((v) => !v)}
+                      className="inline-flex items-center justify-center whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none cursor-pointer p-1 h-auto text-muted-foreground hover:text-foreground hover:bg-accent shrink-0"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        color="currentColor"
+                      >
+                        <circle
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.5"
+                        />
+                        <path
+                          d="M12 16V12"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="1.5"
+                        />
+                        <path
+                          d="M12 8H12.01"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+
+                  {activeLayerInfoOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Active layer actions"
+                      className="mt-1.5 w-72 rounded-lg border border-border bg-background/95 p-2.5 text-left text-xs shadow-xl backdrop-blur-xl"
+                    >
+                      <div className="mb-2 border-b border-border/60 pb-2">
+                        <p className="truncate font-semibold text-foreground">
+                          {topVisibleLayer.name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {topVisibleLayer.kind === "vector"
+                            ? "Vector layer"
+                            : "Raster / Land Cover layer"}{" "}
+                          · {Math.round(topVisibleLayer.opacity * 100)}% opacity
+                          {topVisibleLayer.createdAt
+                            ? ` · ${topVisibleLayer.createdAt}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            handleZoomToLayer(topVisibleLayer);
+                            setActiveLayerInfoOpen(false);
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
+                        >
+                          <span>Zoom to layer extent</span>
+                          <SearchIcon size={13} className="text-muted-foreground" />
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setLayersDrawerOpen(true);
+                            setOpacityOpenLayerId(topVisibleLayer.id);
+                            setActiveLayerInfoOpen(false);
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
+                        >
+                          <span>Style &amp; opacity</span>
+                          <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            handleExportLayer(topVisibleLayer);
+                            setActiveLayerInfoOpen(false);
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
+                        >
+                          <span>Export GeoJSON / CSV</span>
+                          <Download className="h-3.5 w-3.5 text-muted-foreground" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2648,17 +2779,28 @@ export default function InsightsViewer({
 
             {/* Map Layers Slide-in Drawer (left) */}
             <div
-              className={`absolute top-16 bottom-16 left-0 z-50 transition-transform duration-300 ${
+              className={`absolute top-20 bottom-20 left-0 z-50 transition-transform duration-300 ${
                 layersDrawerOpen ? "translate-x-0" : "-translate-x-full"
               }`}
             >
               <div
                 className="relative h-full shadow-lg rounded-r-xl overflow-hidden bg-[hsl(var(--background-chat-area))] border-r border-[hsl(var(--sidebar-border))]"
-                style={{ width: "296px" }}
+                style={{ width: `${layersDrawerWidth}px` }}
               >
+                {/* Right-edge resize handle */}
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize Map Layers drawer"
+                  onMouseDown={handleStartResizeLayersDrawer}
+                  className="absolute top-0 right-0 z-30 h-full w-2 cursor-ew-resize group rounded-r-xl"
+                >
+                  <div className="absolute inset-y-0 right-0 w-1 bg-blue-400 dark:bg-blue-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
+
                 <div className="flex flex-col w-full h-full">
                   <div
-                    className="flex items-center justify-between gap-2 p-3 relative"
+                    className="flex items-center justify-end gap-2 p-3 relative"
                     style={{
                       backgroundColor: "hsl(var(--background-sidebar))",
                     }}
@@ -2727,7 +2869,7 @@ export default function InsightsViewer({
                       </div>
                     ) : (
                       <ul aria-label="Map layers, top layer first">
-                        {filteredLayers.map((layer, idx) => {
+                        {filteredLayers.map((layer) => {
                           const legendExpanded = Boolean(
                             expandedLegendIds[layer.id]
                           );
@@ -2772,34 +2914,72 @@ export default function InsightsViewer({
                                     <button
                                       type="button"
                                       disabled={!canReorder}
+                                      aria-disabled={!canReorder}
                                       aria-label={`Reorder ${layer.name}`}
                                       title={
                                         canReorder
                                           ? "Drag to reorder layer"
                                           : "Add another layer to reorder"
                                       }
-                                      className={`flex shrink-0 items-center rounded-sm text-muted-foreground ${
+                                      className={`flex shrink-0 items-center rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${
                                         canReorder
                                           ? "cursor-grab opacity-75 hover:opacity-100"
-                                          : "cursor-not-allowed opacity-35"
+                                          : "cursor-not-allowed opacity-40"
                                       }`}
+                                      style={{ touchAction: "none" }}
                                     >
                                       <svg
                                         xmlns="http://www.w3.org/2000/svg"
-                                        width="18"
-                                        height="18"
+                                        width="20"
+                                        height="20"
                                         viewBox="0 0 24 24"
                                         fill="none"
                                         color="currentColor"
                                         strokeWidth="2.5"
                                         stroke="currentColor"
                                       >
-                                        <circle cx="9" cy="6" r="1" fill="currentColor" />
-                                        <circle cx="15" cy="6" r="1" fill="currentColor" />
-                                        <circle cx="9" cy="12" r="1" fill="currentColor" />
-                                        <circle cx="15" cy="12" r="1" fill="currentColor" />
-                                        <circle cx="9" cy="18" r="1" fill="currentColor" />
-                                        <circle cx="15" cy="18" r="1" fill="currentColor" />
+                                        <path
+                                          d="M16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2.5"
+                                        />
+                                        <path
+                                          d="M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2.5"
+                                        />
+                                        <path
+                                          d="M16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2.5"
+                                        />
+                                        <path
+                                          d="M16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2.5"
+                                        />
+                                        <path
+                                          d="M10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2.5"
+                                        />
+                                        <path
+                                          d="M10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2.5"
+                                        />
                                       </svg>
                                     </button>
 
@@ -2831,11 +3011,21 @@ export default function InsightsViewer({
                                           height="16"
                                           viewBox="0 0 24 24"
                                           fill="none"
-                                          stroke="currentColor"
+                                          color="currentColor"
+                                          className="text-current"
                                           strokeWidth="2"
+                                          stroke="currentColor"
                                         >
-                                          <path d="M21.544 11.045C21.848 11.4713 22 11.6845 22 12C22 12.3155 21.848 12.5287 21.544 12.955C20.1779 14.8706 16.6892 19 12 19C7.31078 19 3.8221 14.8706 2.45604 12.955C2.15201 12.5287 2 12.3155 2 12C2 11.6845 2.15201 11.4713 2.45604 11.045C3.8221 9.12944 7.31078 5 12 5C16.6892 5 20.1779 9.12944 21.544 11.045Z" />
-                                          <circle cx="12" cy="12" r="3" />
+                                          <path
+                                            d="M21.544 11.045C21.848 11.4713 22 11.6845 22 12C22 12.3155 21.848 12.5287 21.544 12.955C20.1779 14.8706 16.6892 19 12 19C7.31078 19 3.8221 14.8706 2.45604 12.955C2.15201 12.5287 2 12.3155 2 12C2 11.6845 2.15201 11.4713 2.45604 11.045C3.8221 9.12944 7.31078 5 12 5C16.6892 5 20.1779 9.12944 21.544 11.045Z"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                          />
+                                          <path
+                                            d="M15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12Z"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                          />
                                         </svg>
                                       ) : (
                                         <svg
@@ -2858,95 +3048,117 @@ export default function InsightsViewer({
                                     </button>
 
                                     <div className="flex-1 min-w-0">
-                                      <span className="text-sm font-medium text-foreground block truncate">
-                                        {layer.name}
-                                      </span>
-                                      <p className="truncate text-xs text-muted-foreground">
-                                        {layer.createdAt}
-                                      </p>
+                                      <div className="flex items-start gap-4">
+                                        <div className="flex-1 min-w-0">
+                                          <span className="text-sm font-medium text-foreground block overflow-x-auto whitespace-nowrap custom-scrollbar pb-1">
+                                            {layer.name}
+                                          </span>
+                                          <p className="truncate text-xs text-muted-foreground">
+                                            {layer.createdAt}
+                                          </p>
+                                        </div>
+                                      </div>
                                     </div>
                                   </div>
 
-                                  {/* Row 2: Action buttons (Zoom, Opacity, Reorder Up/Down, Export, Delete, Legend) */}
-                                  <div className="flex items-center gap-1 ml-10 relative">
+                                  {/* Row 2: Exact 4 GeoRetina action buttons (Zoom, Style/Opacity Palette, Delete, Legend) */}
+                                  <div className="flex items-center gap-2 ml-11 transition-opacity relative">
                                     <button
                                       type="button"
                                       title="Zoom to layer"
                                       aria-label={`Zoom to ${layer.name}`}
                                       onClick={() => handleZoomToLayer(layer)}
-                                      className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground"
+                                      className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-foreground/80"
                                     >
-                                      <SearchIcon size={15} />
+                                      <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        width="16"
+                                        height="16"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        color="currentColor"
+                                        className="text-current"
+                                        strokeWidth="2"
+                                        stroke="currentColor"
+                                      >
+                                        <path
+                                          d="M18.5016 19.1217L21 21.6217M20 15.1217C20 12.0842 17.5376 9.62173 14.5 9.62173C11.4624 9.62173 9 12.0842 9 15.1217C9 18.1593 11.4624 20.6217 14.5 20.6217C17.5376 20.6217 20 18.1593 20 15.1217Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2"
+                                        />
+                                        <path
+                                          d="M14.5 13.1217V17.1217M16.5 15.1217H12.5"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2"
+                                        />
+                                        <path
+                                          d="M10 3.62173H14M3 10.6217V14.6217M6.5 21.6217C4.567 21.6217 3 20.0547 3 18.1217M17.5 3.62173C19.433 3.62173 21 5.18873 21 7.12173M3 7.12173C3 5.18873 4.567 3.62173 6.5 3.62173"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2"
+                                        />
+                                      </svg>
                                     </button>
 
                                     <button
                                       type="button"
-                                      title="Layer opacity"
+                                      title="Style, opacity & export"
                                       aria-label={`Style ${layer.name}`}
+                                      aria-expanded={opacityOpen}
                                       onClick={() =>
                                         setOpacityOpenLayerId(
                                           opacityOpen ? null : layer.id
                                         )
                                       }
-                                      className={`inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm ${
+                                      className={`inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 ${
                                         opacityOpen
                                           ? "bg-foreground/10 text-foreground"
-                                          : "text-muted-foreground hover:text-foreground"
+                                          : "text-muted-foreground hover:text-foreground/80"
                                       }`}
                                     >
-                                      <span className="text-[11px] font-semibold tabular-nums">
-                                        {Math.round(layer.opacity * 100)}%
-                                      </span>
-                                    </button>
-
-                                    {canReorder && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          title="Move layer up"
-                                          disabled={sessionIdx === 0}
-                                          onClick={() =>
-                                            chatId &&
-                                            reorderLayerInSession(
-                                              chatId,
-                                              sessionIdx,
-                                              sessionIdx - 1
-                                            )
-                                          }
-                                          className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-6 rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-30"
-                                        >
-                                          <ArrowUp className="h-3.5 w-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          title="Move layer down"
-                                          disabled={
-                                            sessionIdx ===
-                                            sessionLayers.length - 1
-                                          }
-                                          onClick={() =>
-                                            chatId &&
-                                            reorderLayerInSession(
-                                              chatId,
-                                              sessionIdx,
-                                              sessionIdx + 1
-                                            )
-                                          }
-                                          className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-6 rounded-sm text-muted-foreground hover:text-foreground disabled:opacity-30"
-                                        >
-                                          <ArrowDown className="h-3.5 w-3.5" />
-                                        </button>
-                                      </>
-                                    )}
-
-                                    <button
-                                      type="button"
-                                      title="Export layer (GeoJSON / CSV)"
-                                      aria-label={`Export ${layer.name}`}
-                                      onClick={() => handleExportLayer(layer)}
-                                      className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground"
-                                    >
-                                      <Download className="h-3.5 w-3.5" />
+                                      <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        width="16"
+                                        height="16"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        color="currentColor"
+                                        className="text-current"
+                                        strokeWidth="2"
+                                        stroke="currentColor"
+                                      >
+                                        <path
+                                          d="M22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C12.8417 22 14 22.1163 14 21C14 20.391 13.6832 19.9212 13.3686 19.4544C12.9082 18.7715 12.4523 18.0953 13 17C13.6667 15.6667 14.7778 15.6667 16.4815 15.6667C17.3334 15.6667 18.3334 15.6667 19.5 15.5C21.601 15.1999 22 13.9084 22 12Z"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                        />
+                                        <circle
+                                          cx="9.5"
+                                          cy="8.5"
+                                          r="1.5"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                        />
+                                        <circle
+                                          cx="16.5"
+                                          cy="9.5"
+                                          r="1.5"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                        />
+                                        <path
+                                          d="M7.125 15H7M7.25 15C7.25 15.1381 7.13807 15.25 7 15.25C6.86193 15.25 6.75 15.1381 6.75 15C6.75 14.8619 6.86193 14.75 7 14.75C7.13807 14.75 7.25 14.8619 7.25 15Z"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          strokeWidth="2"
+                                        />
+                                      </svg>
                                     </button>
 
                                     <button
@@ -2958,9 +3170,44 @@ export default function InsightsViewer({
                                           removeSessionLayer(chatId, layer.id);
                                         }
                                       }}
-                                      className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-red-600"
+                                      className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-red-600"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        width="16"
+                                        height="16"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        color="currentColor"
+                                        className="text-current"
+                                        strokeWidth="2"
+                                        stroke="currentColor"
+                                      >
+                                        <path
+                                          d="M19.5 5.5L18.8803 15.5251C18.7219 18.0864 18.6428 19.3671 18.0008 20.2879C17.6833 20.7431 17.2747 21.1273 16.8007 21.416C15.8421 22 14.559 22 11.9927 22C9.42312 22 8.1383 22 7.17905 21.4149C6.7048 21.1257 6.296 20.7408 5.97868 20.2848C5.33688 19.3626 5.25945 18.0801 5.10461 15.5152L4.5 5.5"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeWidth="2"
+                                        />
+                                        <path
+                                          d="M3 5.5H21M16.0557 5.5L15.3731 4.09173C14.9196 3.15626 14.6928 2.68852 14.3017 2.39681C14.215 2.3321 14.1231 2.27454 14.027 2.2247C13.5939 2 13.0741 2 12.0345 2C10.9688 2 10.436 2 9.99568 2.23412C9.8981 2.28601 9.80498 2.3459 9.71729 2.41317C9.32164 2.7167 9.10063 3.20155 8.65861 4.17126L8.05292 5.5"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeWidth="2"
+                                        />
+                                        <path
+                                          d="M9.5 16.5L9.5 10.5"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeWidth="2"
+                                        />
+                                        <path
+                                          d="M14.5 16.5L14.5 10.5"
+                                          stroke="currentColor"
+                                          strokeLinecap="round"
+                                          strokeWidth="2"
+                                        />
+                                      </svg>
                                     </button>
 
                                     {layer.legend.length > 0 && (
@@ -2968,30 +3215,34 @@ export default function InsightsViewer({
                                         type="button"
                                         aria-label={`Toggle legend for ${layer.name}`}
                                         title={`Toggle legend for ${layer.name}`}
+                                        aria-expanded={legendExpanded}
                                         onClick={() =>
                                           setExpandedLegendIds((prev) => ({
                                             ...prev,
                                             [layer.id]: !prev[layer.id],
                                           }))
                                         }
-                                        className="inline-flex cursor-pointer items-center justify-center hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm text-muted-foreground hover:text-foreground"
+                                        className="justify-center whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none hover:bg-[hsl(var(--hover))] cursor-pointer flex items-center gap-1 h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-foreground/80"
                                       >
                                         <svg
                                           xmlns="http://www.w3.org/2000/svg"
-                                          width="15"
-                                          height="15"
+                                          width="16"
+                                          height="16"
                                           viewBox="0 0 24 24"
                                           fill="none"
+                                          color="currentColor"
                                           stroke="currentColor"
                                           strokeWidth="2"
-                                          className={`transition-transform duration-200 ${
+                                          className={`text-current transition-transform duration-200 ${
                                             legendExpanded ? "rotate-180" : ""
                                           }`}
                                         >
                                           <path
                                             d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"
+                                            stroke="currentColor"
                                             strokeLinecap="round"
                                             strokeLinejoin="round"
+                                            strokeWidth="2"
                                           />
                                         </svg>
                                       </button>
@@ -2999,34 +3250,109 @@ export default function InsightsViewer({
                                   </div>
 
                                   {opacityOpen && (
-                                    <div className="ml-10 mt-1 rounded-md border border-border/70 bg-background/80 p-2">
-                                      <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                                        <span>Opacity</span>
-                                        <span className="tabular-nums font-medium text-foreground">
-                                          {Math.round(layer.opacity * 100)}%
-                                        </span>
+                                    <div className="ml-11 mt-1 space-y-2 rounded-md border border-border/70 bg-background/85 p-2.5 shadow-sm">
+                                      <div>
+                                        <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
+                                          <span>Opacity</span>
+                                          <span className="tabular-nums font-medium text-foreground">
+                                            {Math.round(layer.opacity * 100)}%
+                                          </span>
+                                        </div>
+                                        <input
+                                          type="range"
+                                          min={0}
+                                          max={100}
+                                          aria-label={`Opacity for ${layer.name}`}
+                                          value={Math.round(layer.opacity * 100)}
+                                          onChange={(e) => {
+                                            if (chatId) {
+                                              setSessionLayerOpacity(
+                                                chatId,
+                                                layer.id,
+                                                Number(e.target.value) / 100
+                                              );
+                                            }
+                                          }}
+                                          className="w-full accent-foreground h-1.5 cursor-pointer"
+                                        />
+                                        <div className="mt-1.5 flex items-center gap-1">
+                                          {[25, 50, 85, 100].map((pct) => (
+                                            <button
+                                              key={pct}
+                                              type="button"
+                                              onClick={() =>
+                                                chatId &&
+                                                setSessionLayerOpacity(
+                                                  chatId,
+                                                  layer.id,
+                                                  pct / 100
+                                                )
+                                              }
+                                              className={`flex-1 cursor-pointer rounded px-1 py-0.5 text-[10px] font-medium tabular-nums transition-colors ${
+                                                Math.round(layer.opacity * 100) === pct
+                                                  ? "bg-foreground text-background"
+                                                  : "bg-muted/70 text-muted-foreground hover:text-foreground"
+                                              }`}
+                                            >
+                                              {pct}%
+                                            </button>
+                                          ))}
+                                        </div>
                                       </div>
-                                      <input
-                                        type="range"
-                                        min={0}
-                                        max={100}
-                                        value={Math.round(layer.opacity * 100)}
-                                        onChange={(e) => {
-                                          if (chatId) {
-                                            setSessionLayerOpacity(
-                                              chatId,
-                                              layer.id,
-                                              Number(e.target.value) / 100
-                                            );
-                                          }
-                                        }}
-                                        className="w-full accent-foreground h-1.5 cursor-pointer"
-                                      />
+                                      <div className="flex items-center justify-between gap-1 border-t border-border/60 pt-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleExportLayer(layer)}
+                                          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                                        >
+                                          <Download className="h-3 w-3" />
+                                          Export
+                                        </button>
+                                        {canReorder && (
+                                          <div className="flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              title="Move layer up"
+                                              disabled={sessionIdx === 0}
+                                              onClick={() =>
+                                                chatId &&
+                                                reorderLayerInSession(
+                                                  chatId,
+                                                  sessionIdx,
+                                                  sessionIdx - 1
+                                                )
+                                              }
+                                              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-border/70 text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:opacity-30"
+                                            >
+                                              <ArrowUp className="h-3 w-3" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              title="Move layer down"
+                                              disabled={
+                                                sessionIdx ===
+                                                sessionLayers.length - 1
+                                              }
+                                              onClick={() =>
+                                                chatId &&
+                                                reorderLayerInSession(
+                                                  chatId,
+                                                  sessionIdx,
+                                                  sessionIdx + 1
+                                                )
+                                              }
+                                              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-border/70 text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground disabled:opacity-30"
+                                            >
+                                              <ArrowDown className="h-3 w-3" />
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   )}
 
                                   {legendExpanded && layer.legend.length > 0 && (
-                                    <div className="ml-10 mt-1.5 space-y-1 rounded-md border border-border/60 bg-background/60 p-2">
+                                    <div className="ml-11 mt-1.5 space-y-1 rounded-md border border-border/60 bg-background/60 p-2">
                                       {layer.legend.map((entry) => (
                                         <div
                                           key={entry.label}
@@ -3054,15 +3380,13 @@ export default function InsightsViewer({
                                   )}
                                 </div>
 
-                                {idx < filteredLayers.length - 1 && (
-                                  <div
-                                    className="absolute bottom-0 left-0 right-0 h-px"
-                                    style={{
-                                      background:
-                                        "linear-gradient(to right, transparent, hsl(var(--sidebar-border)), transparent)",
-                                    }}
-                                  />
-                                )}
+                                <div
+                                  className="absolute bottom-0 left-0 right-0 h-px"
+                                  style={{
+                                    background:
+                                      "linear-gradient(to right, transparent, hsl(var(--sidebar-border)), transparent)",
+                                  }}
+                                />
                               </div>
                             </li>
                           );
@@ -3191,8 +3515,58 @@ export default function InsightsViewer({
                   aria-label="Map legend"
                   aria-expanded={mapLegendOpen}
                   onClick={() => setMapLegendOpen((prev) => !prev)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-background/85 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background dark:bg-background/70 dark:ring-white/5"
                 >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    color="currentColor"
+                    strokeWidth="2"
+                    stroke="currentColor"
+                  >
+                    <path
+                      d="M8 5.5L20 5.5"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M8 12.5L20 12.5"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M8 19.5L20 19.5"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M4.375 5.5H4.25M4.5 5.5C4.5 5.63807 4.38807 5.75 4.25 5.75C4.11193 5.75 4 5.63807 4 5.5C4 5.36193 4.11193 5.25 4.25 5.25C4.38807 5.25 4.5 5.36193 4.5 5.5Z"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M4.375 12.5H4.25M4.5 12.5C4.5 12.6381 4.38807 12.75 4.25 12.75C4.11193 12.75 4 12.6381 4 12.5C4 12.3619 4.11193 12.25 4.25 12.25C4.38807 12.25 4.5 12.3619 4.5 12.5Z"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M4.375 19.5H4.25M4.5 19.5C4.5 19.6381 4.38807 19.75 4.25 19.75C4.11193 19.75 4 19.6381 4 19.5C4 19.3619 4.11193 19.25 4.25 19.25C4.38807 19.25 4.5 19.3619 4.5 19.5Z"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                    />
+                  </svg>
                   Legend
                 </button>
               </div>

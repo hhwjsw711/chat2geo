@@ -1449,22 +1449,24 @@ const ChatResponseBox = ({
                   </div>
                 ) : (
                   <div
-                    className="flex flex-col items-center justify-start gap-2 w-full shrink-0 pt-6"
-                    style={{ paddingBottom: "200px" }}
+                    className="flex flex-col items-center justify-start gap-3 w-full shrink-0 pt-28 md:pt-20 lg:pt-16"
+                    style={{ paddingBottom: "218px" }}
                   >
-                    {richMessages.map((msg) => (
-                      <RichMessageItem
-                        key={msg.id}
-                        message={msg}
-                        onExpandChart={(chart) => setExpandedChart(chart)}
-                        onOpenArtifact={handleOpenArtifact}
-                        onExportArtifact={handleExportArtifact}
-                        onFeedback={handleFeedback}
-                        onEditMessage={handleEditMessage}
-                        onRegenerate={handleRegenerate}
-                      />
-                    ))}
-                    <div ref={messagesEndRef} />
+                    <div className="w-full max-w-[25rem] md:max-w-[31.25rem] lg:max-w-[43.75rem] mx-auto">
+                      {richMessages.map((msg) => (
+                        <RichMessageItem
+                          key={msg.id}
+                          message={msg}
+                          onExpandChart={(chart) => setExpandedChart(chart)}
+                          onOpenArtifact={handleOpenArtifact}
+                          onExportArtifact={handleExportArtifact}
+                          onFeedback={handleFeedback}
+                          onEditMessage={handleEditMessage}
+                          onRegenerate={handleRegenerate}
+                        />
+                      ))}
+                      <div ref={messagesEndRef} />
+                    </div>
                   </div>
                 )}
               </div>
