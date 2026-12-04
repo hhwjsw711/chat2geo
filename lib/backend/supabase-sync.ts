@@ -141,8 +141,10 @@ export async function probeSupabaseSchema(): Promise<{
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-  const headers = { apikey: anonKey, Authorization: `Bearer ${anonKey}` };
+  const probeKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  const headers = { apikey: probeKey, Authorization: `Bearer ${probeKey}` };
 
   const checkTable = async (table: string): Promise<boolean> => {
     try {
@@ -151,7 +153,18 @@ export async function probeSupabaseSchema(): Promise<{
         signal: AbortSignal.timeout(3000),
         cache: "no-store",
       });
-      return res.ok;
+      if (res.ok) return true;
+      // On hardened schemas where `anon` table grants are revoked, PostgREST
+      // resolves the table in the schema cache and PostgreSQL returns 42501
+      // (insufficient_privilege) rather than 404 PGRST205 (table missing) or
+      // invalid-API-key 401. Treat 42501 as proof the table exists.
+      if (res.status === 401 || res.status === 403) {
+        const body = (await res.json().catch(() => null)) as {
+          code?: string;
+        } | null;
+        return body?.code === "42501";
+      }
+      return false;
     } catch {
       return false;
     }

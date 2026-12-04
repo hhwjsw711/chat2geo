@@ -125,8 +125,15 @@ RETURNS "trigger"
 LANGUAGE "plpgsql"
 SET "search_path" TO ''
 AS $$
+DECLARE
+    jwt_role text;
 BEGIN
-    IF current_setting('request.jwt.claim.role', true) = 'authenticated' THEN
+    jwt_role := COALESCE(
+        NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+        NULLIF(current_setting('request.jwt.claim.role', true), '')
+    );
+    IF (jwt_role IS NOT NULL AND jwt_role <> 'service_role')
+       OR current_user IN ('authenticated', 'anon') THEN
         IF NEW.id IS DISTINCT FROM OLD.id
            OR NEW.email IS DISTINCT FROM OLD.email
            OR NEW.role IS DISTINCT FROM OLD.role
@@ -151,11 +158,27 @@ SECURITY DEFINER
 SET "search_path" TO ''
 AS $$
 DECLARE
+    jwt_role text;
     caller_role text;
+    mutates_billing boolean;
 BEGIN
-    IF current_setting('request.jwt.claim.role', true) = 'authenticated' THEN
-        IF NEW.plan_override IS DISTINCT FROM OLD.plan_override
-           OR NEW.bonus_analysis_credits IS DISTINCT FROM OLD.bonus_analysis_credits THEN
+    jwt_role := COALESCE(
+        NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+        NULLIF(current_setting('request.jwt.claim.role', true), '')
+    );
+    IF (jwt_role IS NOT NULL AND jwt_role <> 'service_role')
+       OR session_user IN ('authenticated', 'anon') THEN
+        IF TG_OP = 'INSERT' THEN
+            mutates_billing :=
+                NEW.plan_override IS NOT NULL
+                OR COALESCE(NEW.bonus_analysis_credits, 0) <> 0;
+        ELSE
+            mutates_billing :=
+                NEW.plan_override IS DISTINCT FROM OLD.plan_override
+                OR NEW.bonus_analysis_credits IS DISTINCT FROM OLD.bonus_analysis_credits;
+        END IF;
+
+        IF mutates_billing THEN
             SELECT ur.role::text INTO caller_role
             FROM public.user_roles ur
             WHERE ur.id = auth.uid();
@@ -878,7 +901,7 @@ CREATE OR REPLACE TRIGGER "trg_protect_user_roles_privileged_columns"
     FOR EACH ROW EXECUTE FUNCTION "public"."protect_user_roles_privileged_columns"();
 
 CREATE OR REPLACE TRIGGER "trg_protect_user_usage_billing_columns"
-    BEFORE UPDATE ON "public"."user_usage"
+    BEFORE INSERT OR UPDATE ON "public"."user_usage"
     FOR EACH ROW EXECUTE FUNCTION "public"."protect_user_usage_billing_columns"();
 
 DROP TRIGGER IF EXISTS "on_auth_user_created" ON "auth"."users";
@@ -1138,6 +1161,11 @@ GRANT SELECT ON TABLE "public"."user_roles" TO "authenticated";
 GRANT UPDATE ("name", "organization") ON TABLE "public"."user_roles" TO "authenticated";
 GRANT ALL ON TABLE "public"."user_roles" TO "service_role";
 
+
+-- Explicitly revoke Supabase template default grants to PUBLIC/anon for future objects
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON SEQUENCES FROM PUBLIC, "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON FUNCTIONS FROM PUBLIC, "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON TABLES FROM PUBLIC, "anon";
 
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "postgres", "authenticated", "service_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUNCTIONS TO "postgres", "authenticated", "service_role";

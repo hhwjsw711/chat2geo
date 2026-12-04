@@ -17,8 +17,15 @@ RETURNS "trigger"
 LANGUAGE "plpgsql"
 SET "search_path" TO ''
 AS $$
+DECLARE
+    jwt_role text;
 BEGIN
-    IF current_setting('request.jwt.claim.role', true) = 'authenticated' THEN
+    jwt_role := COALESCE(
+        NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+        NULLIF(current_setting('request.jwt.claim.role', true), '')
+    );
+    IF (jwt_role IS NOT NULL AND jwt_role <> 'service_role')
+       OR current_user IN ('authenticated', 'anon') THEN
         IF NEW.id IS DISTINCT FROM OLD.id
            OR NEW.email IS DISTINCT FROM OLD.email
            OR NEW.role IS DISTINCT FROM OLD.role
@@ -39,6 +46,7 @@ CREATE TRIGGER "trg_protect_user_roles_privileged_columns"
     FOR EACH ROW
     EXECUTE FUNCTION "public"."protect_user_roles_privileged_columns"();
 
+DROP POLICY IF EXISTS "USER_ROLES_SELF_UPDATE_PROFILE" ON "public"."user_roles";
 CREATE POLICY "USER_ROLES_SELF_UPDATE_PROFILE"
     ON "public"."user_roles"
     FOR UPDATE
@@ -73,11 +81,27 @@ SECURITY DEFINER
 SET "search_path" TO ''
 AS $$
 DECLARE
+    jwt_role text;
     caller_role text;
+    mutates_billing boolean;
 BEGIN
-    IF current_setting('request.jwt.claim.role', true) = 'authenticated' THEN
-        IF NEW.plan_override IS DISTINCT FROM OLD.plan_override
-           OR NEW.bonus_analysis_credits IS DISTINCT FROM OLD.bonus_analysis_credits THEN
+    jwt_role := COALESCE(
+        NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+        NULLIF(current_setting('request.jwt.claim.role', true), '')
+    );
+    IF (jwt_role IS NOT NULL AND jwt_role <> 'service_role')
+       OR session_user IN ('authenticated', 'anon') THEN
+        IF TG_OP = 'INSERT' THEN
+            mutates_billing :=
+                NEW.plan_override IS NOT NULL
+                OR COALESCE(NEW.bonus_analysis_credits, 0) <> 0;
+        ELSE
+            mutates_billing :=
+                NEW.plan_override IS DISTINCT FROM OLD.plan_override
+                OR NEW.bonus_analysis_credits IS DISTINCT FROM OLD.bonus_analysis_credits;
+        END IF;
+
+        IF mutates_billing THEN
             SELECT ur.role::text INTO caller_role
             FROM public.user_roles ur
             WHERE ur.id = auth.uid();
@@ -94,7 +118,7 @@ $$;
 
 DROP TRIGGER IF EXISTS "trg_protect_user_usage_billing_columns" ON "public"."user_usage";
 CREATE TRIGGER "trg_protect_user_usage_billing_columns"
-    BEFORE UPDATE ON "public"."user_usage"
+    BEFORE INSERT OR UPDATE ON "public"."user_usage"
     FOR EACH ROW
     EXECUTE FUNCTION "public"."protect_user_usage_billing_columns"();
 
@@ -158,4 +182,10 @@ END $$;
 -- 5. Allow duplicate filenames per user (identity is external_id / unique file_path)
 ALTER TABLE "public"."document_files"
     DROP CONSTRAINT IF EXISTS "document_files_owner_name_key";
+
+-- 6. Revoke Supabase template default anon grants on future objects created in public
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON SEQUENCES FROM PUBLIC, "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON FUNCTIONS FROM PUBLIC, "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL ON TABLES FROM PUBLIC, "anon";
+
 
