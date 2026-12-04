@@ -2160,7 +2160,11 @@ export function searchKnowledgeBaseLocal(
  * Hybrid Vector + BM25 Knowledge Base RAG search.
  * - When SiliconFlow BGE / OpenAI / Gemini embedding key is configured, embeds
  *   the query and fuses dense cosine similarity (from local chunk vectors and
- *   Supabase `public.embeddings`) with BM25 lexical reranking (0.68 vector + 0.32 BM25).
+ *   Supabase pgvector `public.embeddings`) with BM25 lexical scores via
+ *   calibrated Noisy-OR fusion (`p_v + p_l - p_v * p_l`, where `p_l = 0.72 * lexicalScore`).
+ *   This is strictly monotonic in both signals without penalizing unembedded,
+ *   tail (`index >= 80`), or outside-top-K chunks, while ensuring dual-matched
+ *   and strong pure-semantic hits outrank lexical-only hits.
  * - Automatically falls back to pure Okapi BM25 + CJK n-gram search when no
  *   embedding provider key is configured or provider is unreachable.
  */
@@ -2190,7 +2194,6 @@ export async function searchKnowledgeBaseHybrid(
   const liveDocNameById = new Map<string, string>(
     docs.map((d) => [d.id, d.name])
   );
-  const embeddedDocIds = new Set<string>();
 
   type FusedCandidate = {
     documentId: string;
@@ -2221,9 +2224,6 @@ export async function searchKnowledgeBaseHybrid(
   let hasVectorScores = false;
   for (const doc of docs) {
     for (const chunk of doc.chunks) {
-      if (chunk.embeddingModel === activeModel) {
-        embeddedDocIds.add(doc.id);
-      }
       if (
         chunk.embeddingModel !== activeModel ||
         !Array.isArray(chunk.embedding) ||
@@ -2258,12 +2258,11 @@ export async function searchKnowledgeBaseHybrid(
       const remoteMatches = await searchEmbeddingsInSupabase(
         userId,
         queryVec,
-        Math.max(limit * 3, 15),
+        Math.max(limit * 5, 30),
         activeModel,
         liveDocNameById
       );
       for (const m of remoteMatches) {
-        embeddedDocIds.add(m.documentId);
         if (m.similarity <= 0.05) continue;
         hasVectorScores = true;
         const resolvedName = liveDocNameById.get(m.documentId) ?? m.documentName;
@@ -2292,28 +2291,21 @@ export async function searchKnowledgeBaseHybrid(
     return lexicalHits.slice(0, limit);
   }
 
+  const LEXICAL_CAP = 0.72;
   return Array.from(candidates.values())
     .map((c) => {
-      const hasCompatibleVector =
-        c.vectorScore > 0 || embeddedDocIds.has(c.documentId);
-      if (!hasCompatibleVector) {
-        return {
-          documentId: c.documentId,
-          documentName: c.documentName,
-          page: c.page,
-          score: Number(c.lexicalScore.toFixed(3)),
-          snippet: c.snippet,
-          mode: "bm25-lexical" as const,
-        };
-      }
+      const pVec = Math.min(0.999, Math.max(0, c.vectorScore));
+      const pLex = Math.min(LEXICAL_CAP, Math.max(0, c.lexicalScore * LEXICAL_CAP));
+      const fused = Math.min(0.999, pVec + pLex - pVec * pLex);
       return {
         documentId: c.documentId,
         documentName: c.documentName,
         page: c.page,
-        score: Number((c.vectorScore * 0.68 + c.lexicalScore * 0.32).toFixed(3)),
+        score: Number(fused.toFixed(3)),
         snippet: c.snippet,
-        mode: "hybrid-vector" as const,
-        provider: activeModel,
+        ...(pVec > 0
+          ? { mode: "hybrid-vector" as const, provider: activeModel }
+          : { mode: "bm25-lexical" as const }),
       };
     })
     .sort((a, b) => b.score - a.score)

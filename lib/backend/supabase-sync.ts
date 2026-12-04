@@ -58,12 +58,14 @@ function enqueueDocSync(docId: string, fn: () => Promise<void>): Promise<void> {
   }
   const queues = globalSyncState.__chat2geoDocSyncQueues;
   const prev = queues.get(docId) ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(fn);
-  const cleanup = next.finally(() => {
-    if (queues.get(docId) === cleanup) {
-      queues.delete(docId);
-    }
-  });
+  const next = prev.then(fn);
+  const cleanup = next
+    .catch(() => undefined)
+    .finally(() => {
+      if (queues.get(docId) === cleanup) {
+        queues.delete(docId);
+      }
+    });
   queues.set(docId, cleanup);
   return next;
 }
