@@ -40,19 +40,6 @@ interface ROIGeometry {
   source: "drawn" | "arcgis" | "attached" | "generated";
 }
 
-interface Feature {
-  UID: string;
-  maplibreFeatureId?: string;
-  geometry: "Point" | "Polygon";
-  drawnFeatureName: string;
-  lat?: number;
-  lon?: number;
-  coordinates?: number[][][];
-  query?: any;
-  rasterLayerName: string;
-  [key: string]: any;
-}
-
 interface MapLayer {
   id: string;
   name: string;
