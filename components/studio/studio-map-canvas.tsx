@@ -1,8 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { useStudioStore } from "@/stores/use-studio-store";
+import {
+  fetchViewportAttribution,
+  formatAttributionHtml,
+  getBasemapTileUrlTemplate,
+  updateMapAttributionElement,
+} from "@/lib/geospatial/basemap-attribution";
 import type { StudioMapActions } from "./studio-ribbon";
 
 interface StudioMapCanvasProps {
@@ -28,6 +34,7 @@ export default function StudioMapCanvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const syncedLayerIdsRef = useRef<string[]>([]);
+  const [googleBasemapActive, setGoogleBasemapActive] = useState(false);
 
   const basemap = useStudioStore((s) => s.basemap);
   const basemapVisible = useStudioStore((s) => s.basemapVisible);
@@ -57,22 +64,29 @@ export default function StudioMapCanvas({
         sources: {
           "studio-satellite": {
             type: "raster",
-            tiles: [
-              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-            ],
+            tiles: [getBasemapTileUrlTemplate("satellite")],
             tileSize: 256,
+            maxzoom: 20,
           },
           "studio-streets": {
             type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tiles: [getBasemapTileUrlTemplate("roadmap")],
             tileSize: 256,
+            maxzoom: 20,
           },
-          "studio-hybrid-labels": {
+          "studio-hybrid": {
+            type: "raster",
+            tiles: [getBasemapTileUrlTemplate("hybrid")],
+            tileSize: 256,
+            maxzoom: 20,
+          },
+          "studio-hybrid-labels-fallback": {
             type: "raster",
             tiles: [
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
+            maxzoom: 17,
           },
         },
         layers: [
@@ -89,9 +103,15 @@ export default function StudioMapCanvas({
             layout: { visibility: "none" },
           },
           {
+            id: "studio-hybrid-layer",
+            type: "raster",
+            source: "studio-hybrid",
+            layout: { visibility: "none" },
+          },
+          {
             id: "studio-hybrid-labels-layer",
             type: "raster",
-            source: "studio-hybrid-labels",
+            source: "studio-hybrid-labels-fallback",
             layout: { visibility: "none" },
           },
         ],
@@ -270,7 +290,7 @@ export default function StudioMapCanvas({
         map.setLayoutProperty(
           "studio-satellite-layer",
           "visibility",
-          basemapVisible && basemap !== "roadmap" ? "visible" : "none"
+          basemapVisible && basemap === "satellite" ? "visible" : "none"
         );
       }
       if (map.getLayer("studio-streets-layer")) {
@@ -280,17 +300,54 @@ export default function StudioMapCanvas({
           basemapVisible && basemap === "roadmap" ? "visible" : "none"
         );
       }
+      if (map.getLayer("studio-hybrid-layer")) {
+        map.setLayoutProperty(
+          "studio-hybrid-layer",
+          "visibility",
+          basemapVisible && basemap === "hybrid" ? "visible" : "none"
+        );
+      }
       if (map.getLayer("studio-hybrid-labels-layer")) {
         map.setLayoutProperty(
           "studio-hybrid-labels-layer",
           "visibility",
-          basemapVisible && basemap === "hybrid" ? "visible" : "none"
+          basemapVisible && basemap === "hybrid" && !googleBasemapActive
+            ? "visible"
+            : "none"
         );
       }
     } catch {
       // style hydrating
     }
-  }, [basemap, basemapVisible, mapReady]);
+  }, [basemap, basemapVisible, mapReady, googleBasemapActive]);
+
+  // Sync live viewport attribution (Google Maps copyright or fallback)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let controller: AbortController | null = null;
+
+    const refreshAttribution = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        controller?.abort();
+        controller = new AbortController();
+        const resp = await fetchViewportAttribution(map, basemap, controller.signal);
+        if (!resp) return;
+        setGoogleBasemapActive(resp.provider === "google");
+        updateMapAttributionElement(containerRef.current, formatAttributionHtml(resp));
+      }, 250);
+    };
+
+    refreshAttribution();
+    map.on("moveend", refreshAttribution);
+    return () => {
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+      map.off("moveend", refreshAttribution);
+    };
+  }, [basemap, mapReady]);
 
   // Sync cursor style for Identify tool
   useEffect(() => {

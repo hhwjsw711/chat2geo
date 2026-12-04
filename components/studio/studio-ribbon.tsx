@@ -60,21 +60,19 @@ const BASEMAP_ITEMS: Array<{
     id: "satellite",
     label: "Satellite",
     description: "Aerial imagery",
-    previewUrl:
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/24/18",
+    previewUrl: "/api/services/google-maps/basemaps/satellite?z=6&x=18&y=24",
   },
   {
     id: "roadmap",
     label: "Streets",
     description: "Roads and place labels",
-    previewUrl: "https://tile.openstreetmap.org/6/18/24.png",
+    previewUrl: "/api/services/google-maps/basemaps/roadmap?z=6&x=18&y=24",
   },
   {
     id: "hybrid",
     label: "Hybrid",
     description: "Satellite with labels",
-    previewUrl:
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/24/18",
+    previewUrl: "/api/services/google-maps/basemaps/hybrid?z=6&x=18&y=24",
   },
 ];
 

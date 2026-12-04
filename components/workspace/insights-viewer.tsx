@@ -6,7 +6,9 @@ import * as turf from "@turf/turf";
 import {
   ArrowDown,
   ArrowUp,
+  Building2,
   Download,
+  Globe,
   Layers,
   Ruler,
   Square,
@@ -37,6 +39,7 @@ import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
 import { useStudioStore } from "@/stores/use-studio-store";
 import StudioWorkbench from "@/components/studio/studio-workbench";
 import ReportViewer from "@/components/workspace/report-viewer";
+import GooglePhotorealistic3D from "@/components/workspace/google-photorealistic-3d";
 import {
   AnalysisMapLayer,
   CENTRAL_PARK_LAYER,
@@ -44,6 +47,12 @@ import {
 } from "@/stores/use-chat-analysis-store";
 import { convertAnalysisLayerToStudioLayer } from "@/lib/studio-geoprocessing";
 import { geocodeWithBrowserTianditu } from "@/lib/geospatial/browser-tianditu";
+import {
+  fetchViewportAttribution,
+  formatAttributionHtml,
+  getBasemapTileUrlTemplate,
+  updateMapAttributionElement,
+} from "@/lib/geospatial/basemap-attribution";
 
 interface InsightsViewerProps {
   onClose: () => void;
@@ -198,21 +207,19 @@ const BASEMAP_CARDS: Array<{
     id: "satellite",
     label: "Satellite",
     title: "Aerial imagery",
-    previewUrl:
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/24/18",
+    previewUrl: "/api/services/google-maps/basemaps/satellite?z=6&x=18&y=24",
   },
   {
     id: "roadmap",
     label: "Streets",
     title: "Roads and place labels",
-    previewUrl: "https://tile.openstreetmap.org/6/18/24.png",
+    previewUrl: "/api/services/google-maps/basemaps/roadmap?z=6&x=18&y=24",
   },
   {
     id: "hybrid",
     label: "Hybrid",
     title: "Satellite with labels",
-    previewUrl:
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/24/18",
+    previewUrl: "/api/services/google-maps/basemaps/hybrid?z=6&x=18&y=24",
   },
 ];
 
@@ -396,8 +403,22 @@ export default function InsightsViewer({
   const [isMaximized, setIsMaximized] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
-  // 3D Terrain Exaggeration State
+  // 3D Terrain, Global 3D Buildings & optional Google Photorealistic 3D state
   const [terrainExaggeration, setTerrainExaggeration] = useState<number>(1.5);
+  const [show3DBuildings, setShow3DBuildings] = useState<boolean>(true);
+  const [googleBasemapActive, setGoogleBasemapActive] = useState<boolean>(false);
+  const [photorealistic3dAvailable, setPhotorealistic3dAvailable] =
+    useState<boolean>(false);
+  const [threeDEngineMode, setThreeDEngineMode] = useState<
+    "buildings" | "photorealistic"
+  >("buildings");
+  const [photo3DCamera, setPhoto3DCamera] = useState<{
+    lat: number;
+    lng: number;
+    zoom: number;
+    tilt: number;
+    heading: number;
+  }>({ lat: 42, lng: -92, zoom: 15, tilt: 60, heading: -17.6 });
   const is3DModeRef = useRef(insightsTab === "3d");
   is3DModeRef.current = insightsTab === "3d";
 
@@ -483,18 +504,30 @@ export default function InsightsViewer({
       attributionControl: false,
       style: {
         version: 8,
+        light: {
+          anchor: "viewport",
+          color: "#ffffff",
+          intensity: 0.45,
+          position: [1.15, 210, 30],
+        },
         sources: {
-          "esri-satellite": {
+          "google-satellite": {
             type: "raster",
-            tiles: [
-              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-            ],
+            tiles: [getBasemapTileUrlTemplate("satellite")],
             tileSize: 256,
+            maxzoom: 20,
           },
-          "osm-streets": {
+          "google-streets": {
             type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tiles: [getBasemapTileUrlTemplate("roadmap")],
             tileSize: 256,
+            maxzoom: 20,
+          },
+          "google-hybrid": {
+            type: "raster",
+            tiles: [getBasemapTileUrlTemplate("hybrid")],
+            tileSize: 256,
+            maxzoom: 20,
           },
           "esri-labels": {
             type: "raster",
@@ -502,6 +535,7 @@ export default function InsightsViewer({
               "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             ],
             tileSize: 256,
+            maxzoom: 17,
           },
           "georetina-dem": {
             type: "raster-dem",
@@ -517,13 +551,19 @@ export default function InsightsViewer({
           {
             id: "satellite-layer",
             type: "raster",
-            source: "esri-satellite",
+            source: "google-satellite",
             layout: { visibility: "visible" },
           },
           {
             id: "streets-layer",
             type: "raster",
-            source: "osm-streets",
+            source: "google-streets",
+            layout: { visibility: "none" },
+          },
+          {
+            id: "hybrid-layer",
+            type: "raster",
+            source: "google-hybrid",
             layout: { visibility: "none" },
           },
           {
@@ -701,7 +741,7 @@ export default function InsightsViewer({
     }
   }, [unitSystem, mapReady]);
 
-  // Sync basemap visibility
+  // Sync basemap visibility (native Google satellite/roadmap/hybrid + fallback labels)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
@@ -710,7 +750,7 @@ export default function InsightsViewer({
         map.setLayoutProperty(
           "satellite-layer",
           "visibility",
-          basemapOption === "roadmap" ? "none" : "visible"
+          basemapOption === "satellite" ? "visible" : "none"
         );
       }
       if (map.getLayer("streets-layer")) {
@@ -720,47 +760,175 @@ export default function InsightsViewer({
           basemapOption === "roadmap" ? "visible" : "none"
         );
       }
+      if (map.getLayer("hybrid-layer")) {
+        map.setLayoutProperty(
+          "hybrid-layer",
+          "visibility",
+          basemapOption === "hybrid" ? "visible" : "none"
+        );
+      }
       if (map.getLayer("hybrid-labels-layer")) {
         map.setLayoutProperty(
           "hybrid-labels-layer",
           "visibility",
-          basemapOption === "hybrid" ? "visible" : "none"
+          basemapOption === "hybrid" && !googleBasemapActive ? "visible" : "none"
         );
       }
     } catch {
       // style hydrating
     }
+  }, [basemapOption, mapReady, googleBasemapActive]);
+
+  // Sync live viewport attribution (Google Maps copyright or fallback) + detect 3D capability
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let controller: AbortController | null = null;
+
+    const refreshAttribution = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        controller?.abort();
+        controller = new AbortController();
+        const resp = await fetchViewportAttribution(
+          map,
+          basemapOption,
+          controller.signal
+        );
+        if (!resp) return;
+        setGoogleBasemapActive(resp.provider === "google");
+        setPhotorealistic3dAvailable(Boolean(resp.photorealistic3dEnabled));
+        updateMapAttributionElement(
+          mapContainerRef.current,
+          formatAttributionHtml(resp)
+        );
+      }, 250);
+    };
+
+    refreshAttribution();
+    map.on("moveend", refreshAttribution);
+    return () => {
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+      map.off("moveend", refreshAttribution);
+    };
   }, [basemapOption, mapReady]);
 
-  // Real 3D Terrain + Camera Pitch toggle (replaces fake 13% spinner)
+  // Real 3D Terrain + Global 3D Buildings (OpenFreeMap fill-extrusion) + Camera Pitch toggle
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
     try {
       if (insightsTab === "3d") {
+        // Lazily register OpenFreeMap global vector source + 3D buildings layer on first 3D activation
+        if (!map.getSource("openfreemap-buildings")) {
+          map.addSource("openfreemap-buildings", {
+            type: "vector",
+            url: "https://tiles.openfreemap.org/planet",
+          });
+        }
+        if (!map.getLayer("3d-buildings-extrusion")) {
+          const beforeId = map.getLayer("georetina-saved-rois-fill")
+            ? "georetina-saved-rois-fill"
+            : undefined;
+          map.addLayer(
+            {
+              id: "3d-buildings-extrusion",
+              source: "openfreemap-buildings",
+              "source-layer": "building",
+              type: "fill-extrusion",
+              minzoom: 13,
+              filter: ["!=", ["get", "hide_3d"], true],
+              layout: {
+                visibility: show3DBuildings ? "visible" : "none",
+              },
+              paint: {
+                "fill-extrusion-color": [
+                  "interpolate",
+                  ["linear"],
+                  ["coalesce", ["get", "render_height"], 10],
+                  0,
+                  "#d6dce5",
+                  40,
+                  "#b7c4d6",
+                  120,
+                  "#8da4c4",
+                  260,
+                  "#6788b5",
+                ],
+                "fill-extrusion-height": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  13,
+                  0,
+                  14.5,
+                  ["coalesce", ["get", "render_height"], 12],
+                ],
+                "fill-extrusion-base": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  13,
+                  0,
+                  14.5,
+                  ["coalesce", ["get", "render_min_height"], 0],
+                ],
+                "fill-extrusion-opacity": 0.86,
+              },
+            },
+            beforeId
+          );
+        } else {
+          map.setLayoutProperty(
+            "3d-buildings-extrusion",
+            "visibility",
+            show3DBuildings ? "visible" : "none"
+          );
+        }
+
         if (map.getSource("georetina-dem")) {
           map.setTerrain({
             source: "georetina-dem",
             exaggeration: terrainExaggeration,
           });
         }
-        map.easeTo({
-          pitch: 60,
-          bearing: -17.6,
-          duration: 700,
+
+        const c = map.getCenter();
+        setPhoto3DCamera({
+          lat: c.lat,
+          lng: c.lng,
+          zoom: map.getZoom(),
+          tilt: 60,
+          heading: -17.6,
         });
+
+        if (map.getPitch() < 20) {
+          map.easeTo({
+            pitch: 60,
+            bearing: -17.6,
+            duration: 700,
+          });
+        }
       } else if (insightsTab === "map") {
+        if (map.getLayer("3d-buildings-extrusion")) {
+          map.setLayoutProperty("3d-buildings-extrusion", "visibility", "none");
+        }
         map.setTerrain(null);
-        map.easeTo({
-          pitch: 0,
-          bearing: 0,
-          duration: 500,
-        });
+        setThreeDEngineMode("buildings");
+        if (map.getPitch() > 0 || Math.abs(map.getBearing()) > 0.1) {
+          map.easeTo({
+            pitch: 0,
+            bearing: 0,
+            duration: 500,
+          });
+        }
       }
     } catch {
-      // terrain transition safe guard
+      // terrain / 3d buildings transition safe guard
     }
-  }, [insightsTab, terrainExaggeration, mapReady]);
+  }, [insightsTab, terrainExaggeration, show3DBuildings, mapReady]);
 
   // Structural key excludes opacity & visibility so slider drag / eye toggle updates in-place without tearing down raster tiles
   const is3DMode = insightsTab === "3d";
@@ -2191,39 +2359,128 @@ export default function InsightsViewer({
                 </div>
               )}
 
-            {/* Real 3D Terrain Controls Chip (replaces fake 13% spinner) */}
+            {/* Optional Google Photorealistic 3D Earth Overlay (when NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is configured) */}
+            {insightsTab === "3d" &&
+              threeDEngineMode === "photorealistic" &&
+              photorealistic3dAvailable && (
+                <div className="absolute inset-0 z-10">
+                  <GooglePhotorealistic3D
+                    center={{ lat: photo3DCamera.lat, lng: photo3DCamera.lng }}
+                    zoom={photo3DCamera.zoom}
+                    tilt={photo3DCamera.tilt}
+                    heading={photo3DCamera.heading}
+                    mode={basemapOption === "satellite" ? "satellite" : "hybrid"}
+                    onCameraChange={(cam) => {
+                      setPhoto3DCamera(cam);
+                      mapInstanceRef.current?.jumpTo({
+                        center: [cam.lng, cam.lat],
+                        zoom: cam.zoom,
+                        pitch: cam.tilt,
+                        bearing: cam.heading,
+                      });
+                    }}
+                  />
+                </div>
+              )}
+
+            {/* Real 3D Terrain & Global 3D Buildings Controls Chip */}
             {insightsTab === "3d" && (
-              <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5 rounded-full border border-border/60 bg-background/85 px-2.5 py-1 text-xs shadow-md backdrop-blur-md">
-                <Mountain className="h-3.5 w-3.5 text-emerald-500" />
-                <span className="text-muted-foreground font-medium">3D Terrain</span>
-                {([1, 1.5, 2.5] as const).map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    onClick={() => setTerrainExaggeration(ex)}
-                    className={`cursor-pointer rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
-                      terrainExaggeration === ex
-                        ? "bg-foreground text-background"
-                        : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                    }`}
-                  >
-                    {ex}×
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  title="Reset 3D view angle"
-                  onClick={() =>
-                    mapInstanceRef.current?.easeTo({
-                      pitch: 60,
-                      bearing: -17.6,
-                      duration: 500,
-                    })
-                  }
-                  className="ml-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </button>
+              <div className="absolute top-2.5 right-2.5 z-20 flex flex-wrap items-center gap-1.5 rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-xs shadow-md backdrop-blur-md">
+                {photorealistic3dAvailable && (
+                  <>
+                    <div className="flex items-center rounded-full bg-foreground/5 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setThreeDEngineMode("buildings")}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          threeDEngineMode === "buildings"
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Building2 className="h-3 w-3" />
+                        <span>3D City</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const map = mapInstanceRef.current;
+                          if (map) {
+                            const c = map.getCenter();
+                            setPhoto3DCamera({
+                              lat: c.lat,
+                              lng: c.lng,
+                              zoom: map.getZoom(),
+                              tilt: Math.max(45, map.getPitch()),
+                              heading: map.getBearing(),
+                            });
+                          }
+                          setThreeDEngineMode("photorealistic");
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          threeDEngineMode === "photorealistic"
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Globe className="h-3 w-3" />
+                        <span>Google 3D</span>
+                      </button>
+                    </div>
+                    <span className="h-3.5 w-px bg-border/80" />
+                  </>
+                )}
+
+                {threeDEngineMode === "buildings" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShow3DBuildings((v) => !v)}
+                      title="Toggle 3D buildings (visible at city zoom)"
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        show3DBuildings
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                      }`}
+                    >
+                      <Building2 className="h-3 w-3" />
+                      <span>Buildings</span>
+                    </button>
+                    <span className="h-3.5 w-px bg-border/80" />
+                    <Mountain className="h-3.5 w-3.5 text-emerald-500" />
+                    <span className="text-muted-foreground font-medium">
+                      Terrain
+                    </span>
+                    {([1, 1.5, 2.5] as const).map((ex) => (
+                      <button
+                        key={ex}
+                        type="button"
+                        onClick={() => setTerrainExaggeration(ex)}
+                        className={`cursor-pointer rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
+                          terrainExaggeration === ex
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                        }`}
+                      >
+                        {ex}×
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      title="Reset 3D view angle"
+                      onClick={() =>
+                        mapInstanceRef.current?.easeTo({
+                          pitch: 60,
+                          bearing: -17.6,
+                          duration: 500,
+                        })
+                      }
+                      className="ml-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
