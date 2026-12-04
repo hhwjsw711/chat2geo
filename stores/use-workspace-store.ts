@@ -489,7 +489,15 @@ export const useWorkspaceStore = create<WorkspaceState>()(
   insightsTab: "map",
   setInsightsTab: (tab) => set({ insightsTab: tab }),
   isStudioLayout: false,
-  setIsStudioLayout: (enabled) => set({ isStudioLayout: enabled }),
+  setIsStudioLayout: (enabled) =>
+    set((state) => ({
+      isStudioLayout: enabled,
+      insightsPanelPercent: enabled
+        ? Math.max(47, state.insightsPanelPercent)
+        : state.insightsPanelPercent === 47
+          ? 45
+          : state.insightsPanelPercent,
+    })),
   basemapOption: "satellite",
   setBasemapOption: (basemap) => set({ basemapOption: basemap }),
   insightsPanelPercent: 45,

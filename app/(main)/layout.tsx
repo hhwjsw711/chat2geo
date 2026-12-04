@@ -34,6 +34,20 @@ interface LayoutUserProfile {
 }
 
 function buildLocalDevProfile(): LayoutUserProfile {
+  if (
+    process.env.NODE_ENV !== "production" &&
+    process.env.ALLOW_LOCAL_DEV_AUTH === "true" &&
+    process.env.AUDIT_PERSONA === "ref-trial"
+  ) {
+    return {
+      email: "miya32@zumi.dev",
+      name: "Mi Ya",
+      role: "USER",
+      organization: "ZuMi",
+      licenseStart: "2026-12-03",
+      licenseEnd: "2026-12-17",
+    };
+  }
   const today = new Date();
   const end = new Date(today.getTime() + 14 * 86_400_000);
   return {

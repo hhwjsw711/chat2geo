@@ -81,31 +81,6 @@ const SLASH_ACTIONS: SlashActionItem[] = [
     label: "compose_insights",
     description: "Compile session results into an executive GeoRetina report",
   },
-  {
-    command: "/land_cover",
-    label: "land_cover",
-    description: "Run 10m Sentinel-2 / Dynamic World land cover classification",
-  },
-  {
-    command: "/urban_heat_island",
-    label: "urban_heat_island",
-    description: "Map Landsat thermal anomalies and impervious surface heat",
-  },
-  {
-    command: "/forest_loss",
-    label: "forest_loss",
-    description: "Measure tree canopy loss with Hansen Global Forest Change",
-  },
-  {
-    command: "/flood_risk",
-    label: "flood_risk",
-    description: "Screen flood susceptibility and OSM infrastructure exposure",
-  },
-  {
-    command: "/weather_forecast",
-    label: "weather_forecast",
-    description: "Fetch 7–14 day live meteorological forecast via Open-Meteo",
-  },
 ];
 
 interface AtMentionCandidate {
@@ -314,7 +289,10 @@ export default function ChatInputV2({
   }, [roiGeometries, sessionLayers, attachments, atQuery]);
 
   const showAtPopup =
-    Boolean(atMatch) && !showSlashPopup && popupDismissedFor !== value;
+    Boolean(atMatch) &&
+    atCandidates.length > 0 &&
+    !showSlashPopup &&
+    popupDismissedFor !== value;
 
   useEffect(() => {
     setSlashIndex(0);
@@ -606,22 +584,24 @@ export default function ChatInputV2({
   const searchNorm = librarySearch.trim().toLowerCase();
 
   return (
-    <div className="flex max-h-full min-h-0 w-full flex-col">
+    <div className="relative flex max-h-full min-h-0 w-full flex-col">
       <div className="mx-auto w-[calc(100%-2.5rem)] max-w-[25rem] md:max-w-[29.5rem] lg:max-w-[34.5rem] xl:max-w-[40rem] shrink-0" />
 
-      {/* @ Mention Picker Popup (ROIs + Layers + Files, full keyboard navigation) */}
+      {/* @ Mention Picker Popup (floating above composer, never shifts layout) */}
       {showAtPopup && (
         <div
           data-testid="chat-at-mention-popup"
-          className="relative mx-auto mb-2 w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem] z-[1100]"
+          className="pointer-events-none absolute bottom-full inset-x-0 z-[1200] mb-1"
         >
-          <div className="overflow-hidden rounded-xl border border-[hsl(var(--sidebar-border))] bg-popover text-popover-foreground shadow-lg">
-            <div className="px-3.5 py-2 border-b border-[hsl(var(--sidebar-border))] text-xs font-medium text-muted-foreground">
-              Regions, Layers &amp; Files
-            </div>
-            <div className="max-h-56 overflow-y-auto p-1">
-              {atCandidates.length > 0 ? (
-                atCandidates.map((item, idx) => {
+          <div className="mx-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem]">
+            <div className="pointer-events-auto ml-[26px] w-fit min-w-[240px] max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] text-popover-foreground shadow-xl">
+              <div className="px-4 py-3 bg-[hsl(var(--background-sidebar))] border-b border-[hsl(var(--sidebar-border))]">
+                <h3 className="text-sm font-semibold text-foreground">
+                  Regions, Layers &amp; Files
+                </h3>
+              </div>
+              <div className="max-h-60 overflow-y-auto">
+                {atCandidates.map((item, idx) => {
                   const isActive = idx === atIndex;
                   return (
                     <button
@@ -629,96 +609,128 @@ export default function ChatInputV2({
                       type="button"
                       onMouseEnter={() => setAtIndex(idx)}
                       onClick={() => handleSelectAtCandidate(item)}
-                      className={`w-full px-3 py-2 cursor-pointer rounded-md transition-colors text-foreground text-sm flex items-center justify-between gap-2 text-left ${
+                      className={`w-full px-4 py-2.5 cursor-pointer transition-colors duration-150 text-foreground text-sm font-medium flex items-center justify-between gap-2 text-left ${
                         isActive
                           ? "bg-accent-foreground/10"
                           : "hover:bg-[hsl(var(--hover))]"
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
                         {item.category === "roi" ? (
                           <SelectRoiIcon
                             size={15}
-                            className="shrink-0 text-muted-foreground"
+                            className="shrink-0 text-foreground/80"
                           />
                         ) : item.category === "layer" ? (
-                          <Layers className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          <Layers className="h-3.5 w-3.5 shrink-0 text-foreground/80" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-foreground/80" />
                         )}
-                        <span className="truncate font-medium">{item.name}</span>
+                        <span className="truncate">{item.name}</span>
                       </div>
                       <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 rounded bg-muted shrink-0">
                         {item.badge}
                       </span>
                     </button>
                   );
-                })
-              ) : (
-                <div className="px-3 py-2.5 text-xs text-muted-foreground">
-                  No matching regions, layers, or files yet.
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={handleSelectRoi}
-                className="w-full px-3 py-2 cursor-pointer rounded-md transition-colors hover:bg-[hsl(var(--hover))] text-xs font-medium text-foreground/80 flex items-center gap-2 text-left border-t border-border/50 mt-1 pt-2"
-              >
-                <PlusIcon size={14} strokeWidth={2} />
-                <span>Draw a new Region of Interest on the map</span>
-              </button>
-            </div>
-            <div className="px-4 py-1.5 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
-              <p className="text-xs text-muted-foreground">
-                Use ↑↓ to navigate, Enter to select, Esc to dismiss
-              </p>
+                })}
+              </div>
+              <div className="px-4 py-2 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
+                <p className="text-xs text-muted-foreground">
+                  Use ↑↓ to navigate, Enter to select
+                </p>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Slash Quick-Action Popup ("Actions" header + full keyboard navigation) */}
+      {/* Slash Quick-Action Popup (verbatim Ref Actions menu floating above composer) */}
       {showSlashPopup && (
-        <div className="relative mx-auto mb-2 w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem] z-[1100]">
-          <div className="overflow-hidden rounded-xl border border-[hsl(var(--sidebar-border))] bg-popover text-popover-foreground shadow-lg">
-            <div className="px-3.5 py-2 border-b border-[hsl(var(--sidebar-border))] text-xs font-medium text-muted-foreground">
-              Actions
-            </div>
-            <div className="max-h-60 overflow-y-auto p-1">
-              {filteredSlashActions.map((action, idx) => {
-                const isActive = idx === slashIndex;
-                return (
-                  <button
-                    key={action.command}
-                    type="button"
-                    onMouseEnter={() => setSlashIndex(idx)}
-                    onClick={() => handleSelectSlashAction(action)}
-                    className={`w-full px-3 py-2 cursor-pointer rounded-md transition-colors duration-150 text-foreground text-sm flex items-center justify-between gap-3 text-left ${
-                      isActive
-                        ? "bg-accent-foreground/10 font-medium"
-                        : "hover:bg-[hsl(var(--hover))]"
-                    }`}
+        <div
+          data-testid="chat-slash-command-popup"
+          className="pointer-events-none absolute bottom-full inset-x-0 z-[1200]"
+        >
+          <div className="mx-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem]">
+            <div className="pointer-events-auto ml-[26px] w-fit max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] shadow-xl">
+              <div className="px-4 py-3 bg-[hsl(var(--background-sidebar))] border-b border-[hsl(var(--sidebar-border))]">
+                <div className="flex items-center gap-4">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    color="currentColor"
+                    className="text-foreground"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <DocumentLinesIcon
-                        size={16}
-                        className="shrink-0 text-foreground/80"
-                      />
-                      <span className="font-mono text-xs sm:text-sm truncate">
-                        {action.label}
-                      </span>
-                    </div>
-                    <span className="hidden sm:inline truncate text-xs text-muted-foreground">
-                      {action.description}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="px-4 py-2 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
-              <p className="text-xs text-muted-foreground">
-                Use ↑↓ to navigate, Enter to select, Esc to dismiss
-              </p>
+                    <path
+                      d="M15 9V15H9V9H15Z"
+                      stroke="currentColor"
+                      strokeLinejoin="round"
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M15 15H18C19.6569 15 21 16.3431 21 18C21 19.6569 19.6569 21 18 21C16.3431 21 15 19.6569 15 18V15Z"
+                      stroke="currentColor"
+                      strokeLinejoin="round"
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M9 15.002H6C4.34315 15.002 3 16.3451 3 18.002C3 19.6588 4.34315 21.002 6 21.002C7.65685 21.002 9 19.6588 9 18.002V15.002Z"
+                      stroke="currentColor"
+                      strokeLinejoin="round"
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M15 9L15 6C15 4.34315 16.3431 3 18 3C19.6569 3 21 4.34315 21 6C21 7.65685 19.6569 9 18 9H15Z"
+                      stroke="currentColor"
+                      strokeLinejoin="round"
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M9 9V6C9 4.34315 7.65685 3 6 3C4.34315 3 3 4.34315 3 6C3 7.65685 4.34315 9 6 9H9Z"
+                      stroke="currentColor"
+                      strokeLinejoin="round"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Actions
+                  </h3>
+                </div>
+              </div>
+              <div className="max-h-60 overflow-y-auto">
+                {filteredSlashActions.map((action, idx) => {
+                  const isActive = idx === slashIndex;
+                  return (
+                    <button
+                      key={action.command}
+                      type="button"
+                      onMouseEnter={() => setSlashIndex(idx)}
+                      onClick={() => handleSelectSlashAction(action)}
+                      className={`w-full px-4 py-2.5 cursor-pointer transition-colors duration-150 text-foreground text-sm font-medium flex items-center justify-between gap-2 text-left ${
+                        isActive
+                          ? "bg-accent-foreground/10"
+                          : "hover:bg-[hsl(var(--hover))]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <DocumentLinesIcon
+                          size={16}
+                          className="shrink-0 text-foreground/80"
+                        />
+                        <span className="break-words">{action.label}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="px-4 py-2 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
+                <p className="text-xs text-muted-foreground">
+                  Use ↑↓ to navigate, Enter to select
+                </p>
+              </div>
             </div>
           </div>
         </div>

@@ -234,7 +234,7 @@ export default function ResetPasswordPage() {
       <PrivacyPolicy open={openPrivacy} onOpenChange={setOpenPrivacy} />
 
       {/* Desktop layout */}
-      <div className="container relative hidden h-screen flex-col items-center justify-center bg-[hsl(var(--background-chat-area))] md:grid lg:max-w-none lg:grid-cols-2 lg:px-0">
+      <div className="container relative hidden h-screen flex-col items-center justify-center md:grid lg:max-w-none lg:grid-cols-2 lg:px-0">
         <div className="relative hidden h-full w-full lg:block">
           <AuthBrandingPanel />
         </div>
@@ -247,7 +247,7 @@ export default function ResetPasswordPage() {
       </div>
 
       {/* Mobile layout */}
-      <div className="relative flex h-full flex-col items-center justify-center bg-[hsl(var(--background-chat-area))] md:hidden">
+      <div className="relative flex h-full flex-col items-center justify-center md:hidden">
         <div className="mx-auto w-full max-w-md space-y-6 p-4">
           {renderFormContent("email-mobile")}
         </div>

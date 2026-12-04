@@ -1965,58 +1965,52 @@ export default function InsightsViewer({
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {isStudioLayout ? (
-              <span className="text-xs font-semibold tracking-tight text-foreground">
-                GeoRetina Studio
-              </span>
-            ) : (
-              /* Map | 3D Segmented Pill */
-              <div
-                className="relative flex h-8 items-center rounded-full border border-border/70 bg-background/60 p-0.5 shadow-sm backdrop-blur"
-                role="tablist"
-                aria-label="Insights view"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-foreground shadow-sm transition-transform duration-300 ease-out"
-                  style={{
-                    width: "calc(50% - 2px)",
-                    transform:
-                      insightsTab === "3d"
-                        ? "translateX(100%)"
-                        : "translateX(0%)",
-                  }}
-                />
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={insightsTab === "map"}
-                  onClick={() => setInsightsTab("map")}
-                  className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
-                    insightsTab === "map"
-                      ? "text-background"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <MapPinTabIcon size={14} strokeWidth={1.8} />
-                  Map
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={insightsTab === "3d"}
-                  onClick={() => setInsightsTab("3d")}
-                  className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+            {/* Map | 3D Segmented Pill */}
+            <div
+              className="relative flex h-8 items-center rounded-full border border-border/70 bg-background/60 p-0.5 shadow-sm backdrop-blur"
+              role="tablist"
+              aria-label="Insights view"
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-foreground shadow-sm transition-transform duration-300 ease-out"
+                style={{
+                  width: "calc(50% - 2px)",
+                  transform:
                     insightsTab === "3d"
-                      ? "text-background"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Cube3DIcon size={14} strokeWidth={1.8} />
-                  3D
-                </button>
-              </div>
-            )}
+                      ? "translateX(100%)"
+                      : "translateX(0%)",
+                }}
+              />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={insightsTab === "map"}
+                onClick={() => setInsightsTab("map")}
+                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                  insightsTab === "map"
+                    ? "text-background"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <MapPinTabIcon size={14} strokeWidth={1.8} />
+                Map
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={insightsTab === "3d"}
+                onClick={() => setInsightsTab("3d")}
+                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                  insightsTab === "3d"
+                    ? "text-background"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Cube3DIcon size={14} strokeWidth={1.8} />
+                3D
+              </button>
+            </div>
 
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
 
