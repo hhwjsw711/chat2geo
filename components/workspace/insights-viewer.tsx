@@ -1587,6 +1587,7 @@ export default function InsightsViewer({
   >([]);
 
   useEffect(() => {
+    if (!addressSearchOpen) return;
     const q = addressQuery.trim();
     if (q.length < 2) {
       setLiveAddressResults([]);
@@ -1659,7 +1660,7 @@ export default function InsightsViewer({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [addressQuery]);
+  }, [addressQuery, addressSearchOpen]);
 
   // Escape key exits ROI mode, Measure mode, or popovers
   useEffect(() => {
@@ -2956,6 +2957,19 @@ export default function InsightsViewer({
                         autoFocus
                         value={addressQuery}
                         onChange={(e) => setAddressQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && addressSuggestions.length > 0) {
+                            e.preventDefault();
+                            const top = addressSuggestions[0];
+                            setAddressQuery(top.title);
+                            setAddressSearchOpen(false);
+                            mapInstanceRef.current?.flyTo({
+                              center: top.center,
+                              zoom: top.zoom,
+                              duration: 900,
+                            });
+                          }
+                        }}
                         placeholder="Enter an address or place"
                         className="flex h-10 rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring w-full pl-10 pr-10"
                       />
@@ -2979,9 +2993,7 @@ export default function InsightsViewer({
                               <li
                                 key={`${item.title}-${item.subtitle}-${idx}`}
                                 onClick={() => {
-                                  setAddressQuery(
-                                    `${item.title}, ${item.subtitle}`
-                                  );
+                                  setAddressQuery(item.title);
                                   setAddressSearchOpen(false);
                                   mapInstanceRef.current?.flyTo({
                                     center: item.center,
