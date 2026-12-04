@@ -22,6 +22,8 @@ export async function GET(request: Request) {
     licenseEnd: ctx.licenseEnd,
   });
 
+  const isAdmin = ctx.role === "ADMIN";
+
   return NextResponse.json({
     limits: {
       maxAreaSqKm: summary.maxAreaSqKm,
@@ -33,8 +35,14 @@ export async function GET(request: Request) {
       geospatialAnalysisRequests: summary.analysisCreditsUsed,
     },
     canUse: {
-      sendMessage: summary.messagesUsed < summary.messagesLimit,
-      performAnalysis: summary.analysisCreditsUsed < summary.analysisCreditsLimit,
+      sendMessage:
+        isAdmin ||
+        summary.messagesLimit < 0 ||
+        summary.messagesUsed < summary.messagesLimit,
+      performAnalysis:
+        isAdmin ||
+        summary.analysisCreditsLimit < 0 ||
+        summary.analysisCreditsUsed < summary.analysisCreditsLimit,
     },
     units: {
       maxAreaSqKm: "km²",

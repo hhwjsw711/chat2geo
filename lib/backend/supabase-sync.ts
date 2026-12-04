@@ -42,6 +42,7 @@ const globalSyncState = globalThis as unknown as {
   __chat2geoSupabaseProbe?: ProbeCache;
   __chat2geoPendingSyncs?: Set<Promise<void>>;
   __chat2geoServiceClient?: SupabaseClient | null;
+  __chat2geoDocSyncQueues?: Map<string, Promise<void>>;
 };
 
 function getPendingSet(): Set<Promise<void>> {
@@ -49,6 +50,22 @@ function getPendingSet(): Set<Promise<void>> {
     globalSyncState.__chat2geoPendingSyncs = new Set();
   }
   return globalSyncState.__chat2geoPendingSyncs;
+}
+
+function enqueueDocSync(docId: string, fn: () => Promise<void>): Promise<void> {
+  if (!globalSyncState.__chat2geoDocSyncQueues) {
+    globalSyncState.__chat2geoDocSyncQueues = new Map();
+  }
+  const queues = globalSyncState.__chat2geoDocSyncQueues;
+  const prev = queues.get(docId) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  const cleanup = next.finally(() => {
+    if (queues.get(docId) === cleanup) {
+      queues.delete(docId);
+    }
+  });
+  queues.set(docId, cleanup);
+  return next;
 }
 
 /**
@@ -808,12 +825,15 @@ async function syncDocumentEmbeddingsToSupabase(
 
 /**
  * Queries Supabase `public.embeddings` scoped strictly to files owned by `userId`
- * and returns top cosine-similarity matches.
+ * using PostgreSQL pgvector similarity ordering (`search_documents_by_similarity`),
+ * filtered to `expectedModel`, and resolving live filenames from `document_files`.
  */
 export async function searchEmbeddingsInSupabase(
   userId: string,
   queryVector: number[],
-  limit = 10
+  limit = 10,
+  expectedModel?: string,
+  liveDocNames?: Map<string, string>
 ): Promise<
   Array<{
     documentId: string;
@@ -830,33 +850,103 @@ export async function searchEmbeddingsInSupabase(
   const auth = await getClientForUser(userId);
   if (!auth) return [];
 
-  const { data: files, error: filesErr } = await auth.supabase
-    .from("document_files")
-    .select("id, external_id, name")
-    .eq("owner", userId);
-  if (filesErr || !files || files.length === 0) return [];
+  // Resolve authoritative live filenames (tiny metadata-only query when caller didn't supply hydrated map)
+  let docNameById = liveDocNames;
+  let fileMap: Map<number, { documentId: string; documentName: string }> | null = null;
 
-  const fileMap = new Map<number, { documentId: string; documentName: string }>();
-  for (const f of files) {
-    const numId = Number(f.id);
-    if (Number.isFinite(numId)) {
-      fileMap.set(numId, {
-        documentId: f.external_id ? String(f.external_id) : String(numId),
-        documentName: String(f.name ?? "Document"),
-      });
+  const ensureFileMap = async (): Promise<
+    Map<number, { documentId: string; documentName: string }>
+  > => {
+    if (fileMap) return fileMap;
+    fileMap = new Map();
+    const { data: files, error: filesErr } = await auth.supabase
+      .from("document_files")
+      .select("id, external_id, name")
+      .eq("owner", userId);
+    if (filesErr || !files) return fileMap;
+    const resolvedNames = new Map<string, string>();
+    for (const f of files) {
+      const numId = Number(f.id);
+      if (!Number.isFinite(numId)) continue;
+      const docId = f.external_id ? String(f.external_id) : `doc-pg-${numId}`;
+      const liveName = String(f.name ?? "Document");
+      fileMap.set(numId, { documentId: docId, documentName: liveName });
+      resolvedNames.set(docId, liveName);
+      resolvedNames.set(String(numId), liveName);
     }
-  }
-  const fileIds = Array.from(fileMap.keys());
-  if (fileIds.length === 0) return [];
+    if (!docNameById) {
+      docNameById = resolvedNames;
+    }
+    return fileMap;
+  };
 
-  const { data: rows, error: embErr } = await auth.supabase
-    .from("embeddings")
-    .select("file_id, content, metadata, embedding")
-    .in("file_id", fileIds)
-    .limit(400);
-  if (embErr || !rows || rows.length === 0) return [];
+  if (!docNameById) {
+    const loaded = await ensureFileMap();
+    if (loaded.size === 0) return [];
+  } else if (docNameById.size === 0) {
+    return [];
+  }
 
   const paddedQuery = padEmbeddingToVectorDim(queryVector, 3072);
+  const queryVectorLiteral = `[${paddedQuery.join(",")}]`;
+  const metadataFilter = expectedModel ? { model: expectedModel } : {};
+
+  // 1. Primary path: native PostgreSQL pgvector `<=>` ranking across all user chunks
+  const { data: rpcRows, error: rpcErr } = await auth.supabase.rpc(
+    "search_documents_by_similarity",
+    {
+      query_embedding: queryVectorLiteral,
+      match_count: limit,
+      owner_uuid: userId,
+      metadata_filter: metadataFilter,
+    }
+  );
+
+  if (!rpcErr && Array.isArray(rpcRows)) {
+    const matches: Array<{
+      documentId: string;
+      documentName: string;
+      page: number;
+      chunkIndex: number;
+      snippet: string;
+      similarity: number;
+    }> = [];
+
+    for (const row of rpcRows as Array<{
+      id: number;
+      content: string | null;
+      metadata: Record<string, unknown> | null;
+    }>) {
+      const meta = (row.metadata ?? {}) as Record<string, unknown>;
+      if (expectedModel && meta.model !== expectedModel) continue;
+      const sim = Number(meta.similarity);
+      if (!Number.isFinite(sim) || sim <= 0) continue;
+      const documentId =
+        typeof meta.documentId === "string" ? meta.documentId : String(row.id);
+      const liveName = docNameById?.get(documentId);
+      matches.push({
+        documentId,
+        documentName:
+          liveName ??
+          (typeof meta.documentName === "string"
+            ? meta.documentName
+            : "Document"),
+        page: Number(meta.page) || 1,
+        chunkIndex: Number(meta.chunkIndex) || 0,
+        snippet: String(row.content ?? "").slice(0, 420),
+        similarity: sim,
+      });
+    }
+    return matches.sort((a, b) => b.similarity - a.similarity).slice(0, limit);
+  }
+
+  // 2. Fallback path if pgvector RPC is unavailable on an unmigrated DB:
+  //    ordered pagination filtered by model so chunks past row 400 are never dropped.
+  logPgError("rpc search_documents_by_similarity", rpcErr);
+  const files = await ensureFileMap();
+  const fileIds = Array.from(files.keys());
+  if (fileIds.length === 0) return [];
+
   const scored: Array<{
     documentId: string;
     documentName: string;
@@ -866,27 +956,49 @@ export async function searchEmbeddingsInSupabase(
     similarity: number;
   }> = [];
 
-  for (const row of rows) {
-    const vec = parsePgVector(row.embedding);
-    if (!vec) continue;
-    const sim = cosineSimilarity(paddedQuery, vec);
-    if (sim <= 0) continue;
-    const meta = (row.metadata ?? {}) as Record<string, unknown>;
-    const fileInfo = fileMap.get(Number(row.file_id));
-    scored.push({
-      documentId:
+  const PAGE_SIZE = 200;
+  const MAX_SCAN_ROWS = 10_000;
+  for (let offset = 0; offset < MAX_SCAN_ROWS; offset += PAGE_SIZE) {
+    let q = auth.supabase
+      .from("embeddings")
+      .select("id, file_id, content, metadata, embedding")
+      .in("file_id", fileIds)
+      .order("id", { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (expectedModel) {
+      q = q.contains("metadata", { model: expectedModel });
+    }
+    const { data: rows, error: embErr } = await q;
+    if (embErr || !rows || rows.length === 0) break;
+
+    for (const row of rows) {
+      const meta = (row.metadata ?? {}) as Record<string, unknown>;
+      if (expectedModel && meta.model !== expectedModel) continue;
+      const vec = parsePgVector(row.embedding);
+      if (!vec) continue;
+      const sim = cosineSimilarity(paddedQuery, vec);
+      if (sim <= 0) continue;
+      const fileInfo = files.get(Number(row.file_id));
+      const documentId =
         typeof meta.documentId === "string"
           ? meta.documentId
-          : fileInfo?.documentId ?? String(row.file_id),
-      documentName:
-        typeof meta.documentName === "string"
-          ? meta.documentName
-          : fileInfo?.documentName ?? "Document",
-      page: Number(meta.page) || 1,
-      chunkIndex: Number(meta.chunkIndex) || 0,
-      snippet: String(row.content ?? "").slice(0, 420),
-      similarity: sim,
-    });
+          : fileInfo?.documentId ?? `doc-pg-${String(row.file_id)}`;
+      scored.push({
+        documentId,
+        documentName:
+          fileInfo?.documentName ??
+          docNameById?.get(documentId) ??
+          (typeof meta.documentName === "string"
+            ? meta.documentName
+            : "Document"),
+        page: Number(meta.page) || 1,
+        chunkIndex: Number(meta.chunkIndex) || 0,
+        snippet: String(row.content ?? "").slice(0, 420),
+        similarity: sim,
+      });
+    }
+
+    if (rows.length < PAGE_SIZE) break;
   }
 
   return scored.sort((a, b) => b.similarity - a.similarity).slice(0, limit);
@@ -898,84 +1010,95 @@ export async function searchEmbeddingsInSupabase(
  * plus optional v3 columns (external_id, file_type, size_bytes, owner_name, chunks).
  * Never sends UUID into bigint IDENTITY `id`!
  * Also syncs dense chunk vectors into `public.embeddings` when present.
+ * Serialized per document ID on an immutable snapshot to prevent concurrent races.
  */
 export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void> {
   if (!isValidUuid(doc.userId)) return;
-  const probe = await probeSupabaseSchema();
-  if (!probe.baseTablesReady) return;
-  const auth = await getClientForUser(doc.userId);
-  if (!auth) return;
-
-  const compactChunks = doc.chunks.slice(0, 80).map((c) => ({
-    index: c.index,
-    page: c.page,
-    content: c.content,
-    ...(c.embeddingModel ? { embeddingModel: c.embeddingModel } : {}),
-  }));
-
-  const filePath = `kb/${doc.userId}/${doc.id}/${doc.name}`;
-  const payload: Record<string, unknown> = {
-    name: doc.name,
-    owner: doc.userId,
-    number_of_pages: doc.pages,
-    file_path: filePath,
-    folder_id: doc.groupId ?? null,
-    ...(probe.v2TablesReady
-      ? {
-          mime_type: doc.mimeType.slice(0, 128),
-          content_text: doc.contentText.slice(0, 100_000),
-          updated_at: doc.updatedAt,
-          external_id: isValidUuid(doc.id) ? doc.id : null,
-          file_type: doc.type.slice(0, 32),
-          size_bytes: doc.sizeBytes,
-          owner_name: doc.ownerName.slice(0, 255),
-          chunks: compactChunks,
-        }
-      : {}),
+  const snapshot: BackendDocument = {
+    ...doc,
+    chunks: doc.chunks.map((c) => ({
+      ...c,
+      ...(c.embedding ? { embedding: [...c.embedding] } : {}),
+    })),
   };
 
-  // If updating an existing doc (e.g. rename, group move, or embedding attachment), update in-place by external_id first
-  if (probe.v2TablesReady && isValidUuid(doc.id)) {
-    const { data: updatedRows, error: updateErr } = await auth.supabase
-      .from("document_files")
-      .update(payload)
-      .eq("owner", doc.userId)
-      .eq("external_id", doc.id)
-      .select("id");
-    if (!updateErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
-      const fileId = Number(updatedRows[0]?.id);
-      if (Number.isFinite(fileId)) {
-        await syncDocumentEmbeddingsToSupabase(auth.supabase, fileId, doc);
+  return enqueueDocSync(snapshot.id, async () => {
+    const probe = await probeSupabaseSchema();
+    if (!probe.baseTablesReady) return;
+    const auth = await getClientForUser(snapshot.userId);
+    if (!auth) return;
+
+    const compactChunks = snapshot.chunks.slice(0, 80).map((c) => ({
+      index: c.index,
+      page: c.page,
+      content: c.content,
+      ...(c.embeddingModel ? { embeddingModel: c.embeddingModel } : {}),
+    }));
+
+    const filePath = `kb/${snapshot.userId}/${snapshot.id}/${snapshot.name}`;
+    const payload: Record<string, unknown> = {
+      name: snapshot.name,
+      owner: snapshot.userId,
+      number_of_pages: snapshot.pages,
+      file_path: filePath,
+      folder_id: snapshot.groupId ?? null,
+      ...(probe.v2TablesReady
+        ? {
+            mime_type: snapshot.mimeType.slice(0, 128),
+            content_text: snapshot.contentText.slice(0, 100_000),
+            updated_at: snapshot.updatedAt,
+            external_id: isValidUuid(snapshot.id) ? snapshot.id : null,
+            file_type: snapshot.type.slice(0, 32),
+            size_bytes: snapshot.sizeBytes,
+            owner_name: snapshot.ownerName.slice(0, 255),
+            chunks: compactChunks,
+          }
+        : {}),
+    };
+
+    // If updating an existing doc (e.g. rename, group move, or embedding attachment), update in-place by external_id first
+    if (probe.v2TablesReady && isValidUuid(snapshot.id)) {
+      const { data: updatedRows, error: updateErr } = await auth.supabase
+        .from("document_files")
+        .update(payload)
+        .eq("owner", snapshot.userId)
+        .eq("external_id", snapshot.id)
+        .select("id");
+      if (!updateErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
+        const fileId = Number(updatedRows[0]?.id);
+        if (Number.isFinite(fileId)) {
+          await syncDocumentEmbeddingsToSupabase(auth.supabase, fileId, snapshot);
+        }
+        return;
       }
-      return;
     }
-  }
 
-  // Upsert on unique file_path (avoids colliding on duplicate filenames)
-  let { data: upsertedRows, error } = await auth.supabase
-    .from("document_files")
-    .upsert(payload, { onConflict: "file_path" })
-    .select("id");
-
-  if (error?.code === "PGRST204") {
-    delete payload.external_id;
-    delete payload.file_type;
-    delete payload.size_bytes;
-    delete payload.owner_name;
-    delete payload.chunks;
-    const retry = await auth.supabase
+    // Upsert on unique file_path (avoids colliding on duplicate filenames)
+    let { data: upsertedRows, error } = await auth.supabase
       .from("document_files")
       .upsert(payload, { onConflict: "file_path" })
       .select("id");
-    upsertedRows = retry.data;
-    error = retry.error;
-  }
-  logPgError("upsert document_files", error);
 
-  const fileId = Number(upsertedRows?.[0]?.id);
-  if (!error && Number.isFinite(fileId)) {
-    await syncDocumentEmbeddingsToSupabase(auth.supabase, fileId, doc);
-  }
+    if (error?.code === "PGRST204") {
+      delete payload.external_id;
+      delete payload.file_type;
+      delete payload.size_bytes;
+      delete payload.owner_name;
+      delete payload.chunks;
+      const retry = await auth.supabase
+        .from("document_files")
+        .upsert(payload, { onConflict: "file_path" })
+        .select("id");
+      upsertedRows = retry.data;
+      error = retry.error;
+    }
+    logPgError("upsert document_files", error);
+
+    const fileId = Number(upsertedRows?.[0]?.id);
+    if (!error && Number.isFinite(fileId)) {
+      await syncDocumentEmbeddingsToSupabase(auth.supabase, fileId, snapshot);
+    }
+  });
 }
 
 export async function deleteDocumentInSupabase(
@@ -984,45 +1107,47 @@ export async function deleteDocumentInSupabase(
   docName?: string
 ): Promise<void> {
   if (!isValidUuid(userId)) return;
-  const probe = await probeSupabaseSchema();
-  if (!probe.baseTablesReady) return;
-  const auth = await getClientForUser(userId);
-  if (!auth) return;
+  return enqueueDocSync(docId, async () => {
+    const probe = await probeSupabaseSchema();
+    if (!probe.baseTablesReady) return;
+    const auth = await getClientForUser(userId);
+    if (!auth) return;
 
-  // 1. Delete by external_id if valid UUID
-  if (probe.v2TablesReady && isValidUuid(docId)) {
-    const byExt = await auth.supabase
-      .from("document_files")
-      .delete()
-      .eq("owner", userId)
-      .eq("external_id", docId);
-    if (!byExt.error) {
-      // Also clean up any legacy row matching file_path prefix
-      await auth.supabase
+    // 1. Delete by external_id if valid UUID
+    if (probe.v2TablesReady && isValidUuid(docId)) {
+      const byExt = await auth.supabase
         .from("document_files")
         .delete()
         .eq("owner", userId)
-        .like("file_path", `kb/${userId}/${docId}/%`);
-      return;
+        .eq("external_id", docId);
+      if (!byExt.error) {
+        // Also clean up any legacy row matching file_path prefix
+        await auth.supabase
+          .from("document_files")
+          .delete()
+          .eq("owner", userId)
+          .like("file_path", `kb/${userId}/${docId}/%`);
+        return;
+      }
     }
-  }
 
-  // 2. Fallback: file_path prefix
-  const filePathPrefix = `kb/${userId}/${docId}/%`;
-  let res = await auth.supabase
-    .from("document_files")
-    .delete()
-    .eq("owner", userId)
-    .like("file_path", filePathPrefix);
-
-  if (res.error && docName) {
-    res = await auth.supabase
+    // 2. Fallback: file_path prefix
+    const filePathPrefix = `kb/${userId}/${docId}/%`;
+    let res = await auth.supabase
       .from("document_files")
       .delete()
       .eq("owner", userId)
-      .eq("name", docName);
-  }
-  logPgError("delete document_files", res.error);
+      .like("file_path", filePathPrefix);
+
+    if (res.error && docName) {
+      res = await auth.supabase
+        .from("document_files")
+        .delete()
+        .eq("owner", userId)
+        .eq("name", docName);
+    }
+    logPgError("delete document_files", res.error);
+  });
 }
 
 export async function syncIntegrationToSupabase(

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   ChevronDownIcon,
@@ -38,8 +38,9 @@ import { formatDateTimeUtc } from "@/lib/utils/date-format";
 type ProjectsTab = "my-projects" | "shared-by-me" | "shared-with-me";
 type ShareFilter = "all" | "active" | "revoked";
 
-export default function ProjectsPage() {
+function ProjectsPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const projects = useWorkspaceStore((s) => s.projects);
   const projectsHydrated = useWorkspaceStore((s) => s.projectsHydrated);
@@ -69,16 +70,17 @@ export default function ProjectsPage() {
     if (!projectsHydrated) {
       void hydrateProjectsFromServer();
     }
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("new") === "1") {
-        setCreateOpen(true);
-        params.delete("new");
-        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-        window.history.replaceState({}, "", nextUrl);
-      }
-    }
   }, [projectsHydrated, hydrateProjectsFromServer]);
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1") {
+      setCreateOpen(true);
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("new");
+      const nextUrl = `/projects${params.toString() ? `?${params.toString()}` : ""}`;
+      router.replace(nextUrl);
+    }
+  }, [searchParams, router]);
 
   const sharedByMeProjects = useMemo(
     () => projects.filter((p) => p.visibility === "shared"),
@@ -686,5 +688,13 @@ export default function ProjectsPage() {
         </DialogContent>
       </Dialog>
     </main>
+  );
+}
+
+export default function ProjectsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ProjectsPageContent />
+    </Suspense>
   );
 }

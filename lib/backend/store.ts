@@ -1868,7 +1868,7 @@ export function updateDocument(
   return updated;
 }
 
-function splitTextIntoChunks(
+export function splitTextIntoChunks(
   text: string,
   chunkSize = 900,
   overlap = 120
@@ -1895,6 +1895,44 @@ function splitTextIntoChunks(
   return chunks;
 }
 
+/**
+ * Splits document text into chunks and embeds up to 80 chunks BEFORE persisting,
+ * so createDocument performs a single atomic local write + Supabase sync with no
+ * concurrent double-sync or hydration eviction race.
+ */
+export async function prepareDocumentChunksWithEmbeddings(
+  docName: string,
+  contentText: string
+): Promise<{
+  chunks: BackendDocumentChunk[];
+  embedded: boolean;
+  embeddingModel: string | null;
+}> {
+  const baseChunks = splitTextIntoChunks(contentText);
+  if (baseChunks.length === 0) {
+    return { chunks: [], embedded: false, embeddingModel: null };
+  }
+  const embeddedBatch = await embedTexts(
+    baseChunks.slice(0, 80).map((c) => `${docName}\n${c.content}`)
+  );
+  if (!embeddedBatch || embeddedBatch.vectors.length === 0) {
+    return { chunks: baseChunks, embedded: false, embeddingModel: null };
+  }
+  const modelId = `${embeddedBatch.provider}/${embeddedBatch.model}`;
+  const chunks = baseChunks.map((chunk, idx) =>
+    embeddedBatch.vectors[idx]
+      ? { ...chunk, embedding: embeddedBatch.vectors[idx], embeddingModel: modelId }
+      : chunk
+  );
+  return {
+    chunks,
+    embedded: chunks.some(
+      (c) => Array.isArray(c.embedding) && c.embedding.length > 0
+    ),
+    embeddingModel: modelId,
+  };
+}
+
 export function createDocument(
   userId: string,
   input: {
@@ -1906,6 +1944,7 @@ export function createDocument(
     sizeBytes: number;
     contentText: string;
     groupId?: string | null;
+    chunks?: BackendDocumentChunk[];
   }
 ): BackendDocument {
   const store = loadStore();
@@ -1929,7 +1968,7 @@ export function createDocument(
     pages: Math.max(1, input.pages),
     sizeBytes: input.sizeBytes,
     contentText: input.contentText,
-    chunks: splitTextIntoChunks(input.contentText),
+    chunks: input.chunks ?? splitTextIntoChunks(input.contentText),
     createdAt: now,
     updatedAt: now,
   };
@@ -1962,16 +2001,23 @@ export function attachDocumentChunkEmbeddings(
   model: string
 ): boolean {
   const store = loadStore();
-  const doc = store.documents.find((d) => d.id === docId && d.userId === userId);
-  if (!doc || vectors.length === 0) return false;
-  doc.chunks = doc.chunks.map((chunk, idx) =>
-    vectors[idx]
-      ? { ...chunk, embedding: vectors[idx], embeddingModel: model }
-      : chunk
+  const idx = store.documents.findIndex(
+    (d) => d.id === docId && d.userId === userId
   );
-  doc.updatedAt = new Date().toISOString();
+  if (idx === -1 || vectors.length === 0) return false;
+  const current = store.documents[idx];
+  const updated: BackendDocument = {
+    ...current,
+    chunks: current.chunks.map((chunk, cIdx) =>
+      vectors[cIdx]
+        ? { ...chunk, embedding: vectors[cIdx], embeddingModel: model }
+        : chunk
+    ),
+    updatedAt: new Date().toISOString(),
+  };
+  store.documents[idx] = updated;
   persistStore(store);
-  trackSync(syncDocumentToSupabase(doc));
+  trackSync(syncDocumentToSupabase(updated));
   return true;
 }
 
@@ -2123,6 +2169,12 @@ export async function searchKnowledgeBaseHybrid(
   query: string,
   limit = 5
 ): Promise<RagSearchHit[]> {
+  if (!query.trim()) return [];
+  const docs = listDocuments(userId);
+  if (docs.length === 0) {
+    return [];
+  }
+
   const lexicalHits = searchKnowledgeBaseLocal(userId, query, Math.max(limit * 3, 15));
   const providerInfo = getEmbeddingProviderInfo();
   if (!providerInfo) {
@@ -2134,6 +2186,11 @@ export async function searchKnowledgeBaseHybrid(
     return lexicalHits.slice(0, limit);
   }
   const queryVec = embedded.vectors[0];
+  const activeModel = `${embedded.provider}/${embedded.model}`;
+  const liveDocNameById = new Map<string, string>(
+    docs.map((d) => [d.id, d.name])
+  );
+  const embeddedDocIds = new Set<string>();
 
   type FusedCandidate = {
     documentId: string;
@@ -2152,7 +2209,7 @@ export async function searchKnowledgeBaseHybrid(
     const k = keyOf(hit.documentId, hit.page, hit.snippet);
     candidates.set(k, {
       documentId: hit.documentId,
-      documentName: hit.documentName,
+      documentName: liveDocNameById.get(hit.documentId) ?? hit.documentName,
       page: hit.page,
       snippet: hit.snippet,
       vectorScore: 0,
@@ -2160,12 +2217,20 @@ export async function searchKnowledgeBaseHybrid(
     });
   }
 
-  // 1. Score local in-memory chunk embeddings
+  // 1. Score local in-memory chunk embeddings matching the active model & vector space
   let hasVectorScores = false;
-  const docs = listDocuments(userId);
   for (const doc of docs) {
     for (const chunk of doc.chunks) {
-      if (!Array.isArray(chunk.embedding) || chunk.embedding.length === 0) continue;
+      if (chunk.embeddingModel === activeModel) {
+        embeddedDocIds.add(doc.id);
+      }
+      if (
+        chunk.embeddingModel !== activeModel ||
+        !Array.isArray(chunk.embedding) ||
+        chunk.embedding.length !== queryVec.length
+      ) {
+        continue;
+      }
       const sim = Math.max(0, cosineSimilarity(queryVec, chunk.embedding));
       if (sim <= 0.05) continue;
       hasVectorScores = true;
@@ -2187,25 +2252,30 @@ export async function searchKnowledgeBaseHybrid(
     }
   }
 
-  // 2. Also query Supabase pgvector `public.embeddings` for cold-start / cross-instance parity
+  // 2. Query Supabase pgvector `public.embeddings` filtered to activeModel + live names
   if (hasSupabaseEnv()) {
     try {
       const remoteMatches = await searchEmbeddingsInSupabase(
         userId,
         queryVec,
-        Math.max(limit * 3, 15)
+        Math.max(limit * 3, 15),
+        activeModel,
+        liveDocNameById
       );
       for (const m of remoteMatches) {
+        embeddedDocIds.add(m.documentId);
         if (m.similarity <= 0.05) continue;
         hasVectorScores = true;
+        const resolvedName = liveDocNameById.get(m.documentId) ?? m.documentName;
         const k = keyOf(m.documentId, m.page, m.snippet);
         const prev = candidates.get(k);
         if (prev) {
           prev.vectorScore = Math.max(prev.vectorScore, m.similarity);
+          prev.documentName = resolvedName;
         } else {
           candidates.set(k, {
             documentId: m.documentId,
-            documentName: m.documentName,
+            documentName: resolvedName,
             page: m.page,
             snippet: m.snippet,
             vectorScore: m.similarity,
@@ -2223,15 +2293,29 @@ export async function searchKnowledgeBaseHybrid(
   }
 
   return Array.from(candidates.values())
-    .map((c) => ({
-      documentId: c.documentId,
-      documentName: c.documentName,
-      page: c.page,
-      score: Number((c.vectorScore * 0.68 + c.lexicalScore * 0.32).toFixed(3)),
-      snippet: c.snippet,
-      mode: "hybrid-vector" as const,
-      provider: `${embedded.provider}/${embedded.model}`,
-    }))
+    .map((c) => {
+      const hasCompatibleVector =
+        c.vectorScore > 0 || embeddedDocIds.has(c.documentId);
+      if (!hasCompatibleVector) {
+        return {
+          documentId: c.documentId,
+          documentName: c.documentName,
+          page: c.page,
+          score: Number(c.lexicalScore.toFixed(3)),
+          snippet: c.snippet,
+          mode: "bm25-lexical" as const,
+        };
+      }
+      return {
+        documentId: c.documentId,
+        documentName: c.documentName,
+        page: c.page,
+        score: Number((c.vectorScore * 0.68 + c.lexicalScore * 0.32).toFixed(3)),
+        snippet: c.snippet,
+        mode: "hybrid-vector" as const,
+        provider: activeModel,
+      };
+    })
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }

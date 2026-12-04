@@ -1,7 +1,12 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
-import { createDocument, getUsageSummary, listDocuments } from "@/lib/backend/store";
+import {
+  createDocument,
+  getUsageSummary,
+  listDocuments,
+  prepareDocumentChunksWithEmbeddings,
+} from "@/lib/backend/store";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 const ALLOWED_UPLOAD_EXTENSIONS = new Set([
@@ -184,6 +189,10 @@ export async function POST(request: Request) {
 
   const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
   const estimatedPages = Math.max(1, Math.ceil(contentText.length / 3000));
+  const prepared = await prepareDocumentChunksWithEmbeddings(
+    fileName,
+    contentText
+  );
   const created = createDocument(ctx.userId, {
     name: fileName,
     type: ext,
@@ -192,6 +201,7 @@ export async function POST(request: Request) {
     pages: estimatedPages,
     sizeBytes,
     contentText,
+    chunks: prepared.chunks,
   });
   await flushSupabaseSyncs();
 
@@ -203,6 +213,8 @@ export async function POST(request: Request) {
         type: created.type,
         mime_type: created.mimeType,
         size_bytes: created.sizeBytes,
+        embedded: prepared.embedded,
+        embedding_model: prepared.embeddingModel,
         created_at: created.createdAt,
       },
     },

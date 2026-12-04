@@ -77,12 +77,11 @@ export function padEmbeddingToVectorDim(
 }
 
 export function cosineSimilarity(a: number[], b: number[]): number {
-  const len = Math.min(a.length, b.length);
-  if (len === 0) return 0;
+  if (a.length === 0 || a.length !== b.length) return 0;
   let dot = 0;
   let normA = 0;
   let normB = 0;
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < a.length; i++) {
     const av = a[i];
     const bv = b[i];
     dot += av * bv;
