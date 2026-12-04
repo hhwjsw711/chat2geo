@@ -9,7 +9,7 @@ import {
   getUsageSummary,
   incrementUsage,
   listProjects,
-  searchKnowledgeBaseLocal,
+  searchKnowledgeBaseHybrid,
 } from "@/lib/backend/store";
 import { geocodeLocation } from "@/lib/geospatial/geocoder";
 import {
@@ -257,7 +257,7 @@ export async function POST(request: Request) {
           break;
         }
         case "georetina_search_knowledge_base":
-          data = searchKnowledgeBaseLocal(
+          data = await searchKnowledgeBaseHybrid(
             ctx.userId,
             String(args.query ?? ""),
             typeof args.limit === "number" ? args.limit : 5

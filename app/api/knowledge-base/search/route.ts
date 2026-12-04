@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
-import { searchKnowledgeBaseLocal } from "@/lib/backend/store";
+import { searchKnowledgeBaseHybrid } from "@/lib/backend/store";
+import { getEmbeddingProviderInfo } from "@/lib/ai/embeddings";
 
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -25,6 +26,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ hits: [] });
   }
   const limit = Math.min(20, Math.max(1, Math.floor(Number(body.limit) || 5)));
-  const hits = searchKnowledgeBaseLocal(ctx.userId, query, limit);
-  return NextResponse.json({ hits });
+  const hits = await searchKnowledgeBaseHybrid(ctx.userId, query, limit);
+  const providerInfo = getEmbeddingProviderInfo();
+  return NextResponse.json({
+    hits,
+    mode: hits[0]?.mode ?? (providerInfo ? "hybrid-vector" : "bm25-lexical"),
+    provider: providerInfo ? `${providerInfo.provider}/${providerInfo.model}` : null,
+  });
 }

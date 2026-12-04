@@ -15,7 +15,7 @@ import {
   incrementUsage,
   listMemories,
   listRoiGeometries,
-  searchKnowledgeBaseLocal,
+  searchKnowledgeBaseHybrid,
   truncateChatMessagesFrom,
   updateAnalysisJob,
   upsertChatSession,
@@ -582,7 +582,7 @@ export async function POST(request: Request) {
 
       try {
         const savedMemories = body.useSavedMemory ? listMemories(ctx.userId) : [];
-        const kbHits = searchKnowledgeBaseLocal(ctx.userId, prompt, 3);
+        const kbHits = await searchKnowledgeBaseHybrid(ctx.userId, prompt, 3);
         const memoryBlock = savedMemories.length
           ? `User Saved Memories:\n${savedMemories.map((m) => `- ${m.content}`).join("\n")}\n\n`
           : "";

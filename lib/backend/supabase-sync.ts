@@ -19,6 +19,10 @@ import type {
   BackendTask,
   StorageRuntimeMode,
 } from "./types";
+import {
+  cosineSimilarity,
+  padEmbeddingToVectorDim,
+} from "@/lib/ai/embeddings";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -744,11 +748,156 @@ export async function deleteDocumentGroupInSupabase(
   logPgError("delete document_groups", error);
 }
 
+function parsePgVector(raw: unknown): number[] | null {
+  if (Array.isArray(raw)) {
+    const nums = raw.map(Number);
+    return nums.every(Number.isFinite) ? nums : null;
+  }
+  if (typeof raw === "string" && raw.startsWith("[") && raw.endsWith("]")) {
+    const parts = raw.slice(1, -1).split(",");
+    if (parts.length === 0) return null;
+    const nums = new Array<number>(parts.length);
+    for (let i = 0; i < parts.length; i++) {
+      const n = Number(parts[i]);
+      if (!Number.isFinite(n)) return null;
+      nums[i] = n;
+    }
+    return nums;
+  }
+  return null;
+}
+
+async function syncDocumentEmbeddingsToSupabase(
+  supabase: SupabaseClient,
+  fileId: number,
+  doc: BackendDocument
+): Promise<void> {
+  const embeddedChunks = doc.chunks.filter(
+    (c) => Array.isArray(c.embedding) && c.embedding.length > 0
+  );
+  if (embeddedChunks.length === 0) return;
+
+  // Replace existing embeddings for this document file cleanly
+  const { error: delErr } = await supabase
+    .from("embeddings")
+    .delete()
+    .eq("file_id", fileId);
+  if (delErr) {
+    logPgError("delete embeddings", delErr);
+    return;
+  }
+
+  const rows = embeddedChunks.slice(0, 80).map((chunk) => ({
+    file_id: fileId,
+    content: chunk.content.slice(0, 8000),
+    metadata: {
+      userId: doc.userId,
+      documentId: doc.id,
+      documentName: doc.name,
+      chunkIndex: chunk.index,
+      page: chunk.page,
+      model: chunk.embeddingModel ?? null,
+      nativeDim: chunk.embedding!.length,
+    },
+    embedding: `[${padEmbeddingToVectorDim(chunk.embedding!, 3072).join(",")}]`,
+  }));
+
+  const { error: insErr } = await supabase.from("embeddings").insert(rows);
+  logPgError("insert embeddings", insErr);
+}
+
+/**
+ * Queries Supabase `public.embeddings` scoped strictly to files owned by `userId`
+ * and returns top cosine-similarity matches.
+ */
+export async function searchEmbeddingsInSupabase(
+  userId: string,
+  queryVector: number[],
+  limit = 10
+): Promise<
+  Array<{
+    documentId: string;
+    documentName: string;
+    page: number;
+    chunkIndex: number;
+    snippet: string;
+    similarity: number;
+  }>
+> {
+  if (!isValidUuid(userId) || queryVector.length === 0) return [];
+  const probe = await probeSupabaseSchema();
+  if (!probe.baseTablesReady) return [];
+  const auth = await getClientForUser(userId);
+  if (!auth) return [];
+
+  const { data: files, error: filesErr } = await auth.supabase
+    .from("document_files")
+    .select("id, external_id, name")
+    .eq("owner", userId);
+  if (filesErr || !files || files.length === 0) return [];
+
+  const fileMap = new Map<number, { documentId: string; documentName: string }>();
+  for (const f of files) {
+    const numId = Number(f.id);
+    if (Number.isFinite(numId)) {
+      fileMap.set(numId, {
+        documentId: f.external_id ? String(f.external_id) : String(numId),
+        documentName: String(f.name ?? "Document"),
+      });
+    }
+  }
+  const fileIds = Array.from(fileMap.keys());
+  if (fileIds.length === 0) return [];
+
+  const { data: rows, error: embErr } = await auth.supabase
+    .from("embeddings")
+    .select("file_id, content, metadata, embedding")
+    .in("file_id", fileIds)
+    .limit(400);
+  if (embErr || !rows || rows.length === 0) return [];
+
+  const paddedQuery = padEmbeddingToVectorDim(queryVector, 3072);
+  const scored: Array<{
+    documentId: string;
+    documentName: string;
+    page: number;
+    chunkIndex: number;
+    snippet: string;
+    similarity: number;
+  }> = [];
+
+  for (const row of rows) {
+    const vec = parsePgVector(row.embedding);
+    if (!vec) continue;
+    const sim = cosineSimilarity(paddedQuery, vec);
+    if (sim <= 0) continue;
+    const meta = (row.metadata ?? {}) as Record<string, unknown>;
+    const fileInfo = fileMap.get(Number(row.file_id));
+    scored.push({
+      documentId:
+        typeof meta.documentId === "string"
+          ? meta.documentId
+          : fileInfo?.documentId ?? String(row.file_id),
+      documentName:
+        typeof meta.documentName === "string"
+          ? meta.documentName
+          : fileInfo?.documentName ?? "Document",
+      page: Number(meta.page) || 1,
+      chunkIndex: Number(meta.chunkIndex) || 0,
+      snippet: String(row.content ?? "").slice(0, 420),
+      similarity: sim,
+    });
+  }
+
+  return scored.sort((a, b) => b.similarity - a.similarity).slice(0, limit);
+}
+
 /**
  * Syncs to `document_files` using the REAL schema.sql columns:
  * (name, owner, number_of_pages, file_path, folder_id, mime_type, content_text, updated_at)
  * plus optional v3 columns (external_id, file_type, size_bytes, owner_name, chunks).
  * Never sends UUID into bigint IDENTITY `id`!
+ * Also syncs dense chunk vectors into `public.embeddings` when present.
  */
 export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void> {
   if (!isValidUuid(doc.userId)) return;
@@ -756,6 +905,13 @@ export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void
   if (!probe.baseTablesReady) return;
   const auth = await getClientForUser(doc.userId);
   if (!auth) return;
+
+  const compactChunks = doc.chunks.slice(0, 80).map((c) => ({
+    index: c.index,
+    page: c.page,
+    content: c.content,
+    ...(c.embeddingModel ? { embeddingModel: c.embeddingModel } : {}),
+  }));
 
   const filePath = `kb/${doc.userId}/${doc.id}/${doc.name}`;
   const payload: Record<string, unknown> = {
@@ -773,12 +929,12 @@ export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void
           file_type: doc.type.slice(0, 32),
           size_bytes: doc.sizeBytes,
           owner_name: doc.ownerName.slice(0, 255),
-          chunks: doc.chunks.slice(0, 80),
+          chunks: compactChunks,
         }
       : {}),
   };
 
-  // If updating an existing doc (e.g. rename or group move), update in-place by external_id first
+  // If updating an existing doc (e.g. rename, group move, or embedding attachment), update in-place by external_id first
   if (probe.v2TablesReady && isValidUuid(doc.id)) {
     const { data: updatedRows, error: updateErr } = await auth.supabase
       .from("document_files")
@@ -787,14 +943,19 @@ export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void
       .eq("external_id", doc.id)
       .select("id");
     if (!updateErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
+      const fileId = Number(updatedRows[0]?.id);
+      if (Number.isFinite(fileId)) {
+        await syncDocumentEmbeddingsToSupabase(auth.supabase, fileId, doc);
+      }
       return;
     }
   }
 
   // Upsert on unique file_path (avoids colliding on duplicate filenames)
-  let { error } = await auth.supabase
+  let { data: upsertedRows, error } = await auth.supabase
     .from("document_files")
-    .upsert(payload, { onConflict: "file_path" });
+    .upsert(payload, { onConflict: "file_path" })
+    .select("id");
 
   if (error?.code === "PGRST204") {
     delete payload.external_id;
@@ -804,10 +965,17 @@ export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void
     delete payload.chunks;
     const retry = await auth.supabase
       .from("document_files")
-      .upsert(payload, { onConflict: "file_path" });
+      .upsert(payload, { onConflict: "file_path" })
+      .select("id");
+    upsertedRows = retry.data;
     error = retry.error;
   }
   logPgError("upsert document_files", error);
+
+  const fileId = Number(upsertedRows?.[0]?.id);
+  if (!error && Number.isFinite(fileId)) {
+    await syncDocumentEmbeddingsToSupabase(auth.supabase, fileId, doc);
+  }
 }
 
 export async function deleteDocumentInSupabase(

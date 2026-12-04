@@ -3,12 +3,14 @@ import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
+  attachDocumentChunkEmbeddings,
   createDocument,
   getUsageSummary,
   listDocumentGroups,
   listDocuments,
   userOwnsDocumentGroup,
 } from "@/lib/backend/store";
+import { embedTexts } from "@/lib/ai/embeddings";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_JSON_CONTENT_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -234,6 +236,18 @@ export async function POST(request: Request) {
       contentText: extracted.text,
       groupId,
     });
+
+    const embeddedUpload = await embedTexts(
+      created.chunks.slice(0, 80).map((c) => `${created.name}\n${c.content}`)
+    );
+    if (embeddedUpload) {
+      attachDocumentChunkEmbeddings(
+        ctx.userId,
+        created.id,
+        embeddedUpload.vectors,
+        `${embeddedUpload.provider}/${embeddedUpload.model}`
+      );
+    }
     await flushSupabaseSyncs();
 
     return NextResponse.json(
@@ -248,6 +262,10 @@ export async function POST(request: Request) {
           pages: created.pages,
           sizeBytes: created.sizeBytes,
           chunkCount: created.chunks.length,
+          embedded: Boolean(embeddedUpload),
+          embeddingModel: embeddedUpload
+            ? `${embeddedUpload.provider}/${embeddedUpload.model}`
+            : null,
           preview: created.contentText.slice(0, 220),
           createdAt: created.createdAt,
           updatedAt: created.updatedAt,
@@ -315,6 +333,18 @@ export async function POST(request: Request) {
     contentText: body.content,
     groupId,
   });
+
+  const embeddedNote = await embedTexts(
+    created.chunks.slice(0, 80).map((c) => `${created.name}\n${c.content}`)
+  );
+  if (embeddedNote) {
+    attachDocumentChunkEmbeddings(
+      ctx.userId,
+      created.id,
+      embeddedNote.vectors,
+      `${embeddedNote.provider}/${embeddedNote.model}`
+    );
+  }
   await flushSupabaseSyncs();
 
   return NextResponse.json(
@@ -329,6 +359,10 @@ export async function POST(request: Request) {
         pages: created.pages,
         sizeBytes: created.sizeBytes,
         chunkCount: created.chunks.length,
+        embedded: Boolean(embeddedNote),
+        embeddingModel: embeddedNote
+          ? `${embeddedNote.provider}/${embeddedNote.model}`
+          : null,
         preview: created.contentText.slice(0, 220),
         createdAt: created.createdAt,
         updatedAt: created.updatedAt,

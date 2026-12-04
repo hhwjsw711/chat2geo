@@ -45,6 +45,7 @@ import {
   flushSupabaseSyncs,
   getPublicReportFromSupabaseBySlug,
   hasSupabaseEnv,
+  searchEmbeddingsInSupabase,
   syncAnalysisJobToSupabase,
   syncApiKeyToSupabase,
   syncBillingToSupabase,
@@ -62,6 +63,11 @@ import {
   trackSync,
   verifyApiKeyHashInSupabase,
 } from "./supabase-sync";
+import {
+  cosineSimilarity,
+  embedTexts,
+  getEmbeddingProviderInfo,
+} from "@/lib/ai/embeddings";
 
 export { flushSupabaseSyncs, getPublicReportFromSupabaseBySlug };
 
@@ -384,7 +390,7 @@ function persistStore(store: LocalStoreSchema): void {
   usingEphemeralTmp = true;
 }
 
-const HYDRATION_TTL_MS = 30_000;
+const HYDRATION_TTL_MS = process.env.VERCEL ? 3_000 : 10_000;
 const globalHydrationState = globalThis as unknown as {
   __chat2geoHydratedAt?: Map<string, number>;
   __chat2geoHydrationInFlight?: Map<string, Promise<void>>;
@@ -403,9 +409,15 @@ function getHydrationMaps() {
   };
 }
 
+export function invalidateUserHydrationCache(userId: string): void {
+  const { hydratedAt } = getHydrationMaps();
+  hydratedAt.delete(userId);
+}
+
 /**
  * Hydrates a user's workspace entities from Supabase on serverless cold start
- * or after the 30 s TTL expires, merging remote rows cleanly into the local store.
+ * or after the short cloud-first TTL expires, replacing the user's local slice
+ * with authoritative remote rows.
  */
 export async function hydrateUserStoreIfNeeded(
   userId: string,
@@ -1943,35 +1955,69 @@ export function deleteDocument(userId: string, docId: string): boolean {
   return true;
 }
 
+export function attachDocumentChunkEmbeddings(
+  userId: string,
+  docId: string,
+  vectors: number[][],
+  model: string
+): boolean {
+  const store = loadStore();
+  const doc = store.documents.find((d) => d.id === docId && d.userId === userId);
+  if (!doc || vectors.length === 0) return false;
+  doc.chunks = doc.chunks.map((chunk, idx) =>
+    vectors[idx]
+      ? { ...chunk, embedding: vectors[idx], embeddingModel: model }
+      : chunk
+  );
+  doc.updatedAt = new Date().toISOString();
+  persistStore(store);
+  trackSync(syncDocumentToSupabase(doc));
+  return true;
+}
+
 export interface RagSearchHit {
   documentId: string;
   documentName: string;
   page: number;
   score: number;
   snippet: string;
+  mode?: "hybrid-vector" | "bm25-lexical";
+  provider?: string;
+}
+
+function tokenizeText(text: string): string[] {
+  const normalized = text.toLowerCase();
+  const tokens: string[] = [];
+
+  const latinMatches = normalized.match(/[a-z0-9]{2,}/g) ?? [];
+  for (const m of latinMatches) tokens.push(m);
+
+  // CJK sequences: emit overlapping bigrams + trigrams (plus single chars for 1-char runs)
+  const cjkRuns =
+    normalized.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g) ?? [];
+  for (const run of cjkRuns) {
+    if (run.length === 1) {
+      tokens.push(run);
+      continue;
+    }
+    for (let i = 0; i < run.length - 1; i++) {
+      tokens.push(run.slice(i, i + 2));
+    }
+    for (let i = 0; i < run.length - 2; i++) {
+      tokens.push(run.slice(i, i + 3));
+    }
+  }
+  return tokens;
 }
 
 function tokenizeQuery(query: string): string[] {
-  const normalized = query.toLowerCase();
-  const tokens = new Set<string>();
-
-  // Latin & alphanumeric words
-  const latinMatches = normalized.match(/[a-z0-9]{2,}/g) ?? [];
-  for (const m of latinMatches) tokens.add(m);
-
-  // CJK sequences: add both full runs and overlapping bigrams so Chinese/Japanese/Korean queries match reliably
-  const cjkRuns = normalized.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g) ?? [];
-  for (const run of cjkRuns) {
-    if (run.length <= 4) tokens.add(run);
-    for (let i = 0; i < run.length - 1; i++) {
-      tokens.add(run.slice(i, i + 2));
-    }
-    if (run.length === 1) tokens.add(run);
-  }
-
-  return Array.from(tokens);
+  return Array.from(new Set(tokenizeText(query)));
 }
 
+/**
+ * True Okapi BM25 (k1 = 1.5, b = 0.75) + CJK character bigram/trigram scorer
+ * over all Knowledge Base chunks belonging to `userId`.
+ */
 export function searchKnowledgeBaseLocal(
   userId: string,
   query: string,
@@ -1980,41 +2026,214 @@ export function searchKnowledgeBaseLocal(
   const docs = listDocuments(userId);
   if (docs.length === 0) return [];
 
-  const tokens = tokenizeQuery(query);
-  if (tokens.length === 0) return [];
+  const qTerms = tokenizeQuery(query);
+  if (qTerms.length === 0) return [];
 
-  const scored: RagSearchHit[] = [];
+  interface CorpusEntry {
+    documentId: string;
+    documentName: string;
+    chunkIndex: number;
+    page: number;
+    snippet: string;
+    tf: Map<string, number>;
+    length: number;
+  }
+
+  const corpus: CorpusEntry[] = [];
+  const df = new Map<string, number>();
+
   for (const doc of docs) {
     const chunks = doc.chunks.length
       ? doc.chunks
       : [{ index: 0, page: 1, content: doc.contentText }];
     for (const chunk of chunks) {
-      const hay = `${doc.name} ${chunk.content}`.toLowerCase();
-      let matchedTokens = 0;
-      let totalHits = 0;
-      for (const tok of tokens) {
-        const occurrences = hay.split(tok).length - 1;
-        if (occurrences > 0) {
-          matchedTokens += 1;
-          totalHits += Math.min(occurrences, 5);
-        }
+      const terms = tokenizeText(`${doc.name} ${chunk.content}`);
+      const tf = new Map<string, number>();
+      for (const t of terms) {
+        tf.set(t, (tf.get(t) ?? 0) + 1);
       }
-      if (matchedTokens > 0) {
-        const coverage = matchedTokens / tokens.length;
-        const density = Math.min(1, totalHits / (tokens.length * 2.5));
-        const score = Number((coverage * 0.72 + density * 0.28).toFixed(3));
-        scored.push({
+      for (const uniqueTerm of tf.keys()) {
+        df.set(uniqueTerm, (df.get(uniqueTerm) ?? 0) + 1);
+      }
+      corpus.push({
+        documentId: doc.id,
+        documentName: doc.name,
+        chunkIndex: chunk.index,
+        page: chunk.page,
+        snippet: chunk.content.slice(0, 420),
+        tf,
+        length: Math.max(1, terms.length),
+      });
+    }
+  }
+
+  const N = corpus.length;
+  if (N === 0) return [];
+  const avgLen =
+    corpus.reduce((acc, entry) => acc + entry.length, 0) / N || 1;
+  const k1 = 1.5;
+  const b = 0.75;
+
+  const rawScores: Array<{ entry: CorpusEntry; raw: number }> = [];
+  let maxRaw = 0;
+
+  for (const entry of corpus) {
+    let bm25 = 0;
+    for (const term of qTerms) {
+      const freq = entry.tf.get(term) ?? 0;
+      if (freq === 0) continue;
+      const docFreq = df.get(term) ?? 0;
+      const idf = Math.log(1 + (N - docFreq + 0.5) / (docFreq + 0.5));
+      const denom = freq + k1 * (1 - b + (b * entry.length) / avgLen);
+      bm25 += idf * ((freq * (k1 + 1)) / denom);
+    }
+    if (bm25 > 0) {
+      if (bm25 > maxRaw) maxRaw = bm25;
+      rawScores.push({ entry, raw: bm25 });
+    }
+  }
+
+  if (rawScores.length === 0) return [];
+
+  return rawScores
+    .map(({ entry, raw }) => ({
+      documentId: entry.documentId,
+      documentName: entry.documentName,
+      page: entry.page,
+      score: Number(
+        Math.min(0.999, (raw / Math.max(maxRaw, 0.001)) * 0.85 + Math.min(0.149, raw * 0.02)).toFixed(3)
+      ),
+      snippet: entry.snippet,
+      mode: "bm25-lexical" as const,
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
+/**
+ * Hybrid Vector + BM25 Knowledge Base RAG search.
+ * - When SiliconFlow BGE / OpenAI / Gemini embedding key is configured, embeds
+ *   the query and fuses dense cosine similarity (from local chunk vectors and
+ *   Supabase `public.embeddings`) with BM25 lexical reranking (0.68 vector + 0.32 BM25).
+ * - Automatically falls back to pure Okapi BM25 + CJK n-gram search when no
+ *   embedding provider key is configured or provider is unreachable.
+ */
+export async function searchKnowledgeBaseHybrid(
+  userId: string,
+  query: string,
+  limit = 5
+): Promise<RagSearchHit[]> {
+  const lexicalHits = searchKnowledgeBaseLocal(userId, query, Math.max(limit * 3, 15));
+  const providerInfo = getEmbeddingProviderInfo();
+  if (!providerInfo) {
+    return lexicalHits.slice(0, limit);
+  }
+
+  const embedded = await embedTexts([query]);
+  if (!embedded || embedded.vectors.length === 0) {
+    return lexicalHits.slice(0, limit);
+  }
+  const queryVec = embedded.vectors[0];
+
+  type FusedCandidate = {
+    documentId: string;
+    documentName: string;
+    page: number;
+    snippet: string;
+    vectorScore: number;
+    lexicalScore: number;
+  };
+
+  const candidates = new Map<string, FusedCandidate>();
+  const keyOf = (docId: string, page: number, snippetPrefix: string) =>
+    `${docId}:${page}:${snippetPrefix.slice(0, 48)}`;
+
+  for (const hit of lexicalHits) {
+    const k = keyOf(hit.documentId, hit.page, hit.snippet);
+    candidates.set(k, {
+      documentId: hit.documentId,
+      documentName: hit.documentName,
+      page: hit.page,
+      snippet: hit.snippet,
+      vectorScore: 0,
+      lexicalScore: hit.score,
+    });
+  }
+
+  // 1. Score local in-memory chunk embeddings
+  let hasVectorScores = false;
+  const docs = listDocuments(userId);
+  for (const doc of docs) {
+    for (const chunk of doc.chunks) {
+      if (!Array.isArray(chunk.embedding) || chunk.embedding.length === 0) continue;
+      const sim = Math.max(0, cosineSimilarity(queryVec, chunk.embedding));
+      if (sim <= 0.05) continue;
+      hasVectorScores = true;
+      const snippet = chunk.content.slice(0, 420);
+      const k = keyOf(doc.id, chunk.page, snippet);
+      const prev = candidates.get(k);
+      if (prev) {
+        prev.vectorScore = Math.max(prev.vectorScore, sim);
+      } else {
+        candidates.set(k, {
           documentId: doc.id,
           documentName: doc.name,
           page: chunk.page,
-          score,
-          snippet: chunk.content.slice(0, 420),
+          snippet,
+          vectorScore: sim,
+          lexicalScore: 0,
         });
       }
     }
   }
 
-  return scored.sort((a, b) => b.score - a.score).slice(0, limit);
+  // 2. Also query Supabase pgvector `public.embeddings` for cold-start / cross-instance parity
+  if (hasSupabaseEnv()) {
+    try {
+      const remoteMatches = await searchEmbeddingsInSupabase(
+        userId,
+        queryVec,
+        Math.max(limit * 3, 15)
+      );
+      for (const m of remoteMatches) {
+        if (m.similarity <= 0.05) continue;
+        hasVectorScores = true;
+        const k = keyOf(m.documentId, m.page, m.snippet);
+        const prev = candidates.get(k);
+        if (prev) {
+          prev.vectorScore = Math.max(prev.vectorScore, m.similarity);
+        } else {
+          candidates.set(k, {
+            documentId: m.documentId,
+            documentName: m.documentName,
+            page: m.page,
+            snippet: m.snippet,
+            vectorScore: m.similarity,
+            lexicalScore: 0,
+          });
+        }
+      }
+    } catch {
+      // Non-fatal: continue with local vector + BM25 candidates
+    }
+  }
+
+  if (!hasVectorScores) {
+    return lexicalHits.slice(0, limit);
+  }
+
+  return Array.from(candidates.values())
+    .map((c) => ({
+      documentId: c.documentId,
+      documentName: c.documentName,
+      page: c.page,
+      score: Number((c.vectorScore * 0.68 + c.lexicalScore * 0.32).toFixed(3)),
+      snippet: c.snippet,
+      mode: "hybrid-vector" as const,
+      provider: `${embedded.provider}/${embedded.model}`,
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }
 
 // ============================================================================

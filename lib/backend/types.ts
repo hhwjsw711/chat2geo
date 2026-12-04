@@ -162,6 +162,8 @@ export interface BackendDocumentChunk {
   index: number;
   page: number;
   content: string;
+  embedding?: number[];
+  embeddingModel?: string;
 }
 
 export interface BackendDocument {
