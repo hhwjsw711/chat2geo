@@ -36,7 +36,6 @@ import {
 import {
   exportLayerToFile,
   loadLocalFileToLayer,
-  loadRemoteUrlToLayer,
 } from "@/lib/studio-geoprocessing";
 
 export interface StudioMapActions {
@@ -80,7 +79,7 @@ const BASEMAP_ITEMS: Array<{
 ];
 
 const RIBBON_CMD_BASE =
-  "rounded-sm text-foreground outline-none transition-colors duration-100 hover:bg-hover active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent [&[aria-disabled='true']_svg.studio-icon]:opacity-40 [&[aria-disabled='true']_svg.studio-icon]:grayscale aria-pressed:bg-foreground/10 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-foreground/10 aria-pressed:hover:bg-foreground/[0.12]";
+  "rounded-sm text-foreground outline-none transition-colors duration-100 hover:bg-hover active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent [&[aria-disabled='true']_svg.studio-icon]:opacity-40 [&[aria-disabled='true']_svg.studio-icon]:grayscale aria-pressed:bg-foreground/10 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-foreground/10 aria-pressed:hover:bg-foreground/[0.12] data-[state=open]:bg-hover";
 
 const RIBBON_LARGE_BTN = `${RIBBON_CMD_BASE} flex h-[70px] min-w-[52px] cursor-pointer flex-col items-center px-1.5 pt-1.5 pb-1`;
 const RIBBON_SMALL_BTN = `${RIBBON_CMD_BASE} flex h-[22px] cursor-pointer items-center gap-1.5 px-1.5`;
@@ -199,58 +198,6 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
   );
   const hasSelectedLayer = Boolean(selectedLayer);
 
-  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
-  const [remoteUrl, setRemoteUrl] = useState("");
-  const [remoteName, setRemoteName] = useState("");
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteError, setRemoteError] = useState<string | null>(null);
-
-  const handleLoadRemoteUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!remoteUrl.trim() || remoteLoading) return;
-    setRemoteLoading(true);
-    setRemoteError(null);
-    const start = performance.now();
-    try {
-      const layer = await loadRemoteUrlToLayer(
-        remoteUrl,
-        layers.length,
-        remoteName
-      );
-      addLayer(layer);
-      addJob({
-        id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: `Add ${layer.name}`,
-        category: "data",
-        status: "completed",
-        detail: `${layer.featureCount} features loaded from remote URL`,
-        createdAt: new Date().toISOString(),
-        durationMs: Math.max(1, Math.round(performance.now() - start)),
-        outputLayerId: layer.id,
-      });
-      if (layer.bbox) {
-        mapActionsRef.current?.zoomToLayer(layer.bbox);
-      }
-      setRemoteUrl("");
-      setRemoteName("");
-      setRemoteModalOpen(false);
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to fetch remote dataset";
-      setRemoteError(msg);
-      addJob({
-        id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: `Add remote URL`,
-        category: "data",
-        status: "failed",
-        detail: msg,
-        createdAt: new Date().toISOString(),
-      });
-    } finally {
-      setRemoteLoading(false);
-    }
-  };
-
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -306,9 +253,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
       <DropdownMenuContent
         align="start"
         side="bottom"
+        sideOffset={2}
         className="z-[13000] w-80 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       >
-        <div className="px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+        <div className="px-2 pt-1 pb-1.5 text-[11px] leading-4 font-medium tracking-wide text-muted-foreground uppercase">
           Add Data
         </div>
         <DropdownMenuItem
@@ -320,7 +268,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               From This Computer…
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
-              GeoJSON, zipped Shapefiles, CSV, KML, GPX, GeoTIFF, and ASCII Grid. Processed locally.
+              Shapefiles, geodatabases, GeoTIFF and more. Nothing is uploaded.
             </span>
           </span>
           <MenuCheck visible={false} />
@@ -335,23 +283,6 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
               Analysis outputs, uploads and regions.
-            </span>
-          </span>
-          <MenuCheck visible={false} />
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => {
-            setRemoteError(null);
-            setRemoteModalOpen(true);
-          }}
-          className="flex cursor-pointer items-start gap-2.5 rounded-sm px-2 py-1.5 focus:bg-hover"
-        >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[13px] leading-5 font-medium">
-              From Remote URL…
-            </span>
-            <span className="text-xs leading-4 text-muted-foreground">
-              Public GeoJSON endpoint or ArcGIS FeatureServer layer URL.
             </span>
           </span>
           <MenuCheck visible={false} />
@@ -537,9 +468,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                     <DropdownMenuContent
                       align="start"
                       side="bottom"
+                      sideOffset={2}
                       className="z-[13000] w-80 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
                     >
-                      <div className="px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                      <div className="px-2 pt-1 pb-1.5 text-[11px] leading-4 font-medium tracking-wide text-muted-foreground uppercase">
                         Basemap
                       </div>
                       {BASEMAP_ITEMS.map((item) => {
@@ -556,7 +488,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                               width={40}
                               height={40}
                               src={item.previewUrl}
-                              className="h-10 w-10 shrink-0 rounded-sm border border-border bg-muted object-cover"
+                              className="h-10 w-10 shrink-0 rounded-sm border border-border object-cover"
                             />
                             <span className="flex min-w-0 flex-1 flex-col">
                               <span className="text-[13px] leading-5 font-medium">
@@ -839,84 +771,6 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Remote URL Dataset Modal */}
-      {remoteModalOpen && (
-        <div className="fixed inset-0 z-[13050] flex items-center justify-center bg-black/60 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="studio-remote-url-title"
-            className="w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-xl"
-          >
-            <h3
-              id="studio-remote-url-title"
-              className="text-base font-semibold text-foreground"
-            >
-              Add Layer from Remote URL
-            </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Paste a public GeoJSON URL or an ArcGIS FeatureServer / MapServer layer URL.
-            </p>
-            <form onSubmit={handleLoadRemoteUrl} className="mt-4 space-y-3">
-              <div>
-                <label
-                  htmlFor="studio-remote-url-input"
-                  className="mb-1 block text-xs font-medium text-foreground"
-                >
-                  Dataset URL
-                </label>
-                <input
-                  id="studio-remote-url-input"
-                  type="url"
-                  required
-                  value={remoteUrl}
-                  onChange={(e) => setRemoteUrl(e.target.value)}
-                  placeholder="https://example.com/data.geojson"
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="studio-remote-name-input"
-                  className="mb-1 block text-xs font-medium text-foreground"
-                >
-                  Layer Name (optional)
-                </label>
-                <input
-                  id="studio-remote-name-input"
-                  type="text"
-                  value={remoteName}
-                  onChange={(e) => setRemoteName(e.target.value)}
-                  placeholder="Auto-detected from URL"
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-              {remoteError && (
-                <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  {remoteError}
-                </p>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRemoteModalOpen(false)}
-                  className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-hover"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={remoteLoading || !remoteUrl.trim()}
-                  className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3.5 text-xs font-medium text-background hover:opacity-90 disabled:opacity-50"
-                >
-                  {remoteLoading ? "Loading..." : "Add Layer"}
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
     </div>

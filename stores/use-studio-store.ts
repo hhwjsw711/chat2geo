@@ -204,7 +204,7 @@ export const useStudioStore = create<StudioState>((set) => ({
       dockTab: "geoprocessing",
       attributeTableOpen: false,
       contentsWidthPct: mode === "embedded" ? 22 : 18,
-      dockWidthPct: mode === "embedded" ? (s.layers.length > 0 ? 34 : 47) : 25,
+      dockWidthPct: mode === "embedded" ? (s.layers.length > 0 ? 34 : 38) : 25,
     })),
 
   setBasemap: (basemap) => set({ basemap }),

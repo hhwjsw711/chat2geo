@@ -126,7 +126,7 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
                 draggingHandle === "contents" ? "drag" : "inactive"
               }
               onPointerDown={startResize("contents")}
-              className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[resize-handle-state=drag]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[2px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[resize-handle-state=drag]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               style={{ touchAction: "none", userSelect: "none" }}
             />
           </>
@@ -158,7 +158,7 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
                 draggingHandle === "dock" ? "drag" : "inactive"
               }
               onPointerDown={startResize("dock")}
-              className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[resize-handle-state=drag]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[1px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[resize-handle-state=drag]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               style={{ touchAction: "none", userSelect: "none" }}
             />
 

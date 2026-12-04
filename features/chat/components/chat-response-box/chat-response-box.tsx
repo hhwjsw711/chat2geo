@@ -1558,7 +1558,7 @@ const ChatResponseBox = ({
               aria-orientation="vertical"
               aria-label="Resize insights panel"
               onPointerDown={handleSplitPointerDown}
-              className="relative flex items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 z-[2001] w-px before:absolute before:inset-y-0 before:-left-2 before:-right-2 before:content-[''] after:bg-[hsl(var(--sidebar-border))] hover:after:bg-blue-500 cursor-col-resize"
+              className="relative flex items-center justify-center bg-transparent after:absolute after:inset-0 after:transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 z-[2001] w-px before:absolute before:inset-y-0 before:-left-2 before:-right-2 before:content-[''] after:bg-[hsl(var(--sidebar-border))] hover:after:bg-blue-500 cursor-col-resize"
               style={{ touchAction: "none", userSelect: "none" }}
             >
               <div className="z-10 flex h-5 w-4 items-center justify-center rounded-sm border bg-border">

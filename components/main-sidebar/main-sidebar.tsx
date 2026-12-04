@@ -708,7 +708,7 @@ export default function MainSidebar() {
                   type="button"
                   onClick={() => router.push("/billing/renew")}
                   aria-label={`${planCardTitle} - ${planCardCta}`}
-                  className="relative ml-2 flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 transition-colors hover:bg-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-400"
+                  className="relative ml-2 flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 transition-colors hover:bg-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-400"
                 >
                   <span
                     aria-hidden="true"
