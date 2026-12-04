@@ -40,6 +40,10 @@ export default function ReportViewer({
 }: ReportViewerProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
+  const [shareToken, setShareToken] = useState<string | null>(null);
+  const [visibilityLoading, setVisibilityLoading] = useState(false);
+  const [visibilityLoaded, setVisibilityLoaded] = useState(false);
 
   useEffect(() => {
     if (!shareOpen) return;
@@ -50,10 +54,70 @@ export default function ReportViewer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [shareOpen]);
 
+  useEffect(() => {
+    if (!shareOpen || standalone) return;
+    let cancelled = false;
+    setVisibilityLoading(true);
+    fetch(`/api/v1/reports/${encodeURIComponent(report.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setIsPublic(Boolean(data.is_public));
+        setShareToken(typeof data.share_token === "string" ? data.share_token : null);
+        setVisibilityLoaded(true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setVisibilityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shareOpen, standalone, report.id]);
+
+  const handleTogglePublic = async () => {
+    if (visibilityLoading) return;
+    setVisibilityLoading(true);
+    try {
+      const next = !isPublic;
+      const res = await fetch(`/api/v1/reports/${encodeURIComponent(report.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_public: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        useToastMessageStore
+          .getState()
+          .setToastMessage(data.error || "Unable to update report sharing status.", "error");
+        return;
+      }
+      setIsPublic(Boolean(data.is_public));
+      setShareToken(typeof data.share_token === "string" ? data.share_token : null);
+      setVisibilityLoaded(true);
+      useToastMessageStore
+        .getState()
+        .setToastMessage(
+          data.is_public
+            ? "Public share link enabled."
+            : "Report set to private (owner access only)."
+        );
+    } catch {
+      useToastMessageStore
+        .getState()
+        .setToastMessage("Network error updating report sharing.", "error");
+    } finally {
+      setVisibilityLoading(false);
+    }
+  };
+
+  const sharePath = `/reports/${encodeURIComponent(report.slug)}${
+    isPublic && shareToken ? `?token=${encodeURIComponent(shareToken)}` : ""
+  }`;
   const shareUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}/reports/${encodeURIComponent(report.slug)}`
-      : `/reports/${encodeURIComponent(report.slug)}`;
+      ? `${window.location.origin}${sharePath}`
+      : sharePath;
 
   const handleCopyShareLink = () => {
     navigator.clipboard?.writeText(shareUrl).catch(() => {});
@@ -469,6 +533,37 @@ export default function ReportViewer({
             <p className="text-xs text-muted-foreground mb-3">
               Share a read-only link or download this GeoRetina report for offline review.
             </p>
+            {!standalone && (
+              <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-foreground">
+                    {isPublic ? "Public link enabled" : "Private (only you)"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {isPublic
+                      ? "Anyone with the tokenized link below can view this report."
+                      : "Enable public access to generate a shareable read-only link."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isPublic}
+                  aria-label="Toggle public report sharing"
+                  disabled={visibilityLoading}
+                  onClick={handleTogglePublic}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                    isPublic ? "bg-emerald-500" : "bg-input"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none block h-4 w-4 rounded-full bg-background shadow transition-transform ${
+                      isPublic ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2 mb-4">
               <input
                 readOnly
@@ -483,6 +578,11 @@ export default function ReportViewer({
                 {shareLinkCopied ? "Copied" : "Copy link"}
               </button>
             </div>
+            {!standalone && visibilityLoaded && !isPublic && (
+              <p className="mb-3 text-[11px] text-amber-600 dark:text-amber-400">
+                Note: This link currently requires your signed-in session until Public link is enabled.
+              </p>
+            )}
             <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
               <a
                 href={shareUrl}

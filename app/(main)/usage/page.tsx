@@ -58,32 +58,37 @@ export default function UsagePage() {
 
   const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+
+  const loadUsage = async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/v1/usage");
+      if (!res.ok) {
+        setLoadError(`Unable to load usage telemetry (HTTP ${res.status}).`);
+        return;
+      }
+      const data = (await res.json()) as { usage?: BackendUsageSummary };
+      if (data.usage) {
+        setUsage(data.usage);
+      }
+    } catch {
+      setLoadError("Network error while loading usage telemetry.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/v1/usage");
-        if (!res.ok) return;
-        const data = (await res.json()) as { usage?: BackendUsageSummary };
-        if (active && data.usage) {
-          setUsage(data.usage);
-        }
-      } catch {
-        // Keep defaults on network error
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
+    void loadUsage();
   }, []);
 
-  const plan = usage?.plan ?? "Pro";
-  const isTrialView = plan.toLowerCase() === "essentials";
+  const plan = usage?.plan ?? (isLoading ? "Loading" : "Essentials");
+  const normalizedPlan = plan.toLowerCase();
+  const isTrialView = normalizedPlan === "trial";
   const licenseStart = usage?.licenseStart || storeLicenseStart || "";
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
 
@@ -92,37 +97,35 @@ export default function UsagePage() {
     : null;
 
   const analysisUsed = usage?.analysisCreditsUsed ?? 0;
-  const analysisLimit = usage?.analysisCreditsLimit ?? (isTrialView ? 50 : 200);
+  const analysisLimit = usage?.analysisCreditsLimit ?? 0;
   const analysisPct = calcPct(analysisUsed, analysisLimit);
 
   const messagesUsed = usage?.messagesUsed ?? 0;
-  const messagesLimit = usage?.messagesLimit ?? (isTrialView ? 100 : 300);
+  const messagesLimit = usage?.messagesLimit ?? 0;
   const messagesPct = calcPct(messagesUsed, messagesLimit);
 
   const exportUsed = usage?.exportCreditsUsed ?? 0;
-  const exportLimit = usage?.exportCreditsLimit ?? (isTrialView ? 0 : 100);
+  const exportLimit = usage?.exportCreditsLimit ?? 0;
   const exportPct = calcPct(exportUsed, exportLimit);
   const exportAvailable = exportLimit > 0;
 
   const storageBytesUsed = usage?.storageBytesUsed ?? 0;
-  const storageLimitBytes =
-    usage?.storageLimitBytes ??
-    (isTrialView ? 1 * 1024 * 1024 * 1024 : 10 * 1024 * 1024 * 1024);
+  const storageLimitBytes = usage?.storageLimitBytes ?? 0;
   const storagePct = calcPct(storageBytesUsed, storageLimitBytes);
   const storageRemainingBytes = Math.max(0, storageLimitBytes - storageBytesUsed);
 
   const kbUsed = usage?.knowledgeBaseDocsCount ?? 0;
-  const kbLimit = usage?.knowledgeBaseDocsLimit ?? (isTrialView ? 0 : 50);
+  const kbLimit = usage?.knowledgeBaseDocsLimit ?? 0;
   const kbPct = calcPct(kbUsed, kbLimit);
   const kbAvailable = kbLimit > 0;
 
   const chatSharesUsed = usage?.chatSharesCount ?? 0;
-  const chatSharesLimit = usage?.chatSharesLimit ?? (isTrialView ? 10 : 100);
+  const chatSharesLimit = usage?.chatSharesLimit ?? 0;
   const chatSharesPct = calcPct(chatSharesUsed, chatSharesLimit);
 
   const apiRequests = usage?.apiRequestsCount ?? 0;
   const apiKeysCount = usage?.apiKeysCount ?? 0;
-  const maxAreaSqKm = usage?.maxAreaSqKm ?? (isTrialView ? 50 : 250);
+  const maxAreaSqKm = usage?.maxAreaSqKm ?? 0;
   const storageBadge = getStorageBadge(usage?.storageMode);
 
   return (
@@ -165,6 +168,32 @@ export default function UsagePage() {
             className="shrink-0 h-px w-full mt-1 mb-3 bg-border"
           />
 
+          {loadError && (
+            <div className="mb-4 flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void loadUsage()}
+                className="cursor-pointer rounded-md border border-destructive/40 px-3 py-1 text-xs font-medium hover:bg-destructive/10"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {isLoading && !usage ? (
+            <div className="space-y-6">
+              <div className="h-44 w-full animate-pulse rounded-lg bg-muted/50" />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div
+                    key={i}
+                    className="h-36 animate-pulse rounded-xl bg-muted/50"
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
           <div className="space-y-6">
             {/* Subscription Overview Card */}
             <div
@@ -190,7 +219,7 @@ export default function UsagePage() {
                     </span>
                   </div>
                   <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-300">
-                    {isTrialView ? "Trial" : "Active"}
+                    {isTrialView ? "Free Trial" : "Active"}
                   </div>
                 </div>
               </div>
@@ -542,6 +571,7 @@ export default function UsagePage() {
               </div>
             </div>
           </div>
+          )}
 
           <div aria-hidden="true" className="shrink-0 h-10" />
         </div>

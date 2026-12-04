@@ -83,6 +83,7 @@ export default function StudioContentsPane({
   const selectedLayerId = useStudioStore((s) => s.selectedLayerId);
   const setSelectedLayerId = useStudioStore((s) => s.setSelectedLayerId);
   const toggleLayerVisibility = useStudioStore((s) => s.toggleLayerVisibility);
+  const setLayerOpacity = useStudioStore((s) => s.setLayerOpacity);
   const removeLayer = useStudioStore((s) => s.removeLayer);
   const moveLayer = useStudioStore((s) => s.moveLayer);
 
@@ -167,78 +168,130 @@ export default function StudioContentsPane({
             >
               {layers.map((layer, idx) => {
                 const selected = selectedLayerId === layer.id;
+                const opacityPct = Math.round((layer.opacity ?? 0.85) * 100);
                 return (
-                  <li
-                    key={layer.id}
-                    onClick={() => setSelectedLayerId(layer.id)}
-                    onDoubleClick={() => {
-                      if (layer.bbox) {
-                        mapActionsRef.current?.zoomToLayer(layer.bbox);
-                      }
-                    }}
-                    className={`group flex h-7 cursor-pointer items-center gap-1.5 rounded-sm pr-1 pl-0.5 ${
-                      selected
-                        ? "bg-foreground/10 font-medium"
-                        : "hover:bg-hover"
-                    }`}
-                  >
-                    <span aria-hidden="true" className="w-3 shrink-0" />
-                    <span aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    <LayerCheckbox
-                      id={`studio-layer-${layer.id}`}
-                      checked={layer.visible}
-                      ariaLabel={`Show ${layer.name}`}
-                      onChange={() => toggleLayerVisibility(layer.id)}
-                    />
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-[3px] border border-foreground/20"
-                      style={{ backgroundColor: layer.color }}
-                    />
-                    <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px]">
-                      <span className="truncate">{layer.name}</span>
-                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                        {layer.featureCount}
+                  <li key={layer.id} className="space-y-1">
+                    <div
+                      onClick={() => setSelectedLayerId(layer.id)}
+                      onDoubleClick={() => {
+                        if (layer.bbox) {
+                          mapActionsRef.current?.zoomToLayer(layer.bbox);
+                        }
+                      }}
+                      className={`group flex h-7 cursor-pointer items-center gap-1.5 rounded-sm pr-1 pl-0.5 ${
+                        selected
+                          ? "bg-foreground/10 font-medium"
+                          : "hover:bg-hover"
+                      }`}
+                    >
+                      <span aria-hidden="true" className="w-3 shrink-0" />
+                      <span aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      <LayerCheckbox
+                        id={`studio-layer-${layer.id}`}
+                        checked={layer.visible}
+                        ariaLabel={`Show ${layer.name}`}
+                        onChange={() => toggleLayerVisibility(layer.id)}
+                      />
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-[3px] border border-foreground/20"
+                        style={{ backgroundColor: layer.color }}
+                      />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px]">
+                        <span className="truncate">{layer.name}</span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                          {layer.featureCount}
+                        </span>
                       </span>
-                    </span>
-                    <span className="hidden items-center gap-0.5 group-hover:flex">
-                      {idx > 0 && (
+                      <span className="hidden items-center gap-0.5 group-hover:flex">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            title="Move up"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveLayer(layer.id, "up");
+                            }}
+                            className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                          >
+                            ↑
+                          </button>
+                        )}
+                        {idx < layers.length - 1 && (
+                          <button
+                            type="button"
+                            title="Move down"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveLayer(layer.id, "down");
+                            }}
+                            className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                          >
+                            ↓
+                          </button>
+                        )}
                         <button
                           type="button"
-                          title="Move up"
+                          title="Remove layer"
                           onClick={(e) => {
                             e.stopPropagation();
-                            moveLayer(layer.id, "up");
+                            removeLayer(layer.id);
                           }}
-                          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                         >
-                          ↑
+                          ×
                         </button>
-                      )}
-                      {idx < layers.length - 1 && (
-                        <button
-                          type="button"
-                          title="Move down"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            moveLayer(layer.id, "down");
-                          }}
-                          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                        >
-                          ↓
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        title="Remove layer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeLayer(layer.id);
-                        }}
-                        className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                      >
-                        ×
-                      </button>
-                    </span>
+                      </span>
+                    </div>
+
+                    {selected && layer.kind !== "table" && (
+                      <div className="ml-8 mr-1.5 mb-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span>Opacity</span>
+                          <span className="tabular-nums font-medium text-foreground">
+                            {opacityPct}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          aria-label={`${layer.name} opacity`}
+                          value={opacityPct}
+                          onChange={(e) =>
+                            setLayerOpacity(
+                              layer.id,
+                              Number(e.target.value) / 100
+                            )
+                          }
+                          className="mt-1 h-1.5 w-full cursor-pointer accent-foreground"
+                        />
+                        {layer.raster?.legend && layer.raster.legend.length > 0 && (
+                          <div className="mt-1.5 space-y-0.5 border-t border-border/50 pt-1">
+                            {layer.raster.legend.slice(0, 6).map((entry) => (
+                              <div
+                                key={entry.label}
+                                className="flex items-center justify-between gap-1.5 text-[10px]"
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span
+                                    className="h-2 w-2 shrink-0 rounded-[2px] border border-black/15"
+                                    style={{ backgroundColor: entry.color }}
+                                  />
+                                  <span className="truncate text-foreground/85">
+                                    {entry.label}
+                                  </span>
+                                </span>
+                                {entry.share && (
+                                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                                    {entry.share}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}

@@ -10,7 +10,7 @@ export async function PATCH(
   if (!ctx) {
     return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
+  if (!hasScope(ctx, "projects:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
     return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
@@ -50,7 +50,7 @@ export async function DELETE(
   if (!ctx) {
     return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
+  if (!hasScope(ctx, "projects:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
     return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
   }
   const rateLimited = enforceRateLimit(ctx.userId);

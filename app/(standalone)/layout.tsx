@@ -3,6 +3,11 @@ import "./styles.css";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Analytics } from "@vercel/analytics/next";
+import { createClient } from "@/utils/supabase/server";
+import { getUserProfile } from "@/app/(main)/actions/get-user-profile";
+import ClientHydrator, {
+  type ClientUserProfile,
+} from "@/components/client-hydrator";
 
 const geistSans = localFont({
   src: "../(main)/fonts/GeistVF.woff",
@@ -20,11 +25,60 @@ export const metadata = {
   description: "AI-powered geospatial analytics",
 };
 
-export default function StandaloneRootLayout({
+async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null> {
+  const hasSupabaseEnv = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+  if (hasSupabaseEnv) {
+    try {
+      const supabase = await createClient();
+      const { data, error } = await supabase.auth.getUser();
+      if (!error && data?.user) {
+        const dbProfile = await getUserProfile();
+        const meta = data.user.user_metadata ?? {};
+        return {
+          email: dbProfile?.email ?? data.user.email ?? "",
+          name:
+            dbProfile?.name ??
+            (meta.full_name as string | undefined) ??
+            data.user.email?.split("@")[0] ??
+            "User",
+          role: dbProfile?.role ?? "USER",
+          organization:
+            dbProfile?.organization ??
+            (meta.organization as string | undefined) ??
+            "",
+          licenseStart: dbProfile?.licenseStart ?? "",
+          licenseEnd: dbProfile?.licenseEnd ?? "",
+        };
+      }
+    } catch {
+      // Unauthenticated standalone route (e.g. public report)
+    }
+  }
+  if (process.env.NODE_ENV !== "production") {
+    const today = new Date();
+    const end = new Date(today.getTime() + 14 * 86_400_000);
+    return {
+      email: "dev@chat2geo.local",
+      name: "Local Developer",
+      role: "ADMIN",
+      organization: "Self-Hosted Workspace",
+      licenseStart: today.toISOString().slice(0, 10),
+      licenseEnd: end.toISOString().slice(0, 10),
+    };
+  }
+  return null;
+}
+
+export default async function StandaloneRootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const userProfile = await resolveStandaloneUserProfile();
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
@@ -34,6 +88,7 @@ export default function StandaloneRootLayout({
           enableSystem
           disableTransitionOnChange
         >
+          <ClientHydrator userProfile={userProfile} />
           <Toaster />
           {children}
         </ThemeProvider>

@@ -152,8 +152,14 @@ function reprojectFeatureCollection(
   const srcDef = getProj4Def(sourceCrs);
   const dstDef = getProj4Def(targetCrs);
   const forward = proj4(srcDef, dstDef);
+  const clampMercatorLat =
+    sourceCrs.trim().toUpperCase() === "EPSG:4326" &&
+    targetCrs.trim().toUpperCase() === "EPSG:3857";
   const transformer = (pt: [number, number]): [number, number] => {
-    const out = forward.forward(pt);
+    const safePt: [number, number] = clampMercatorLat
+      ? [pt[0], Math.max(-85.051129, Math.min(85.051129, pt[1]))]
+      : pt;
+    const out = forward.forward(safePt);
     return [out[0], out[1]];
   };
 
@@ -319,30 +325,17 @@ export function compileSafeExpression(
     };
 
     const parseMulDiv = (): number => {
-      let left = parsePower();
+      let left = parseUnary();
       while (
         peek()?.type === "op" &&
         ((peek() as { value: string }).value === "*" ||
           (peek() as { value: string }).value === "/")
       ) {
         const op = (consume() as { value: string }).value;
-        const right = parsePower();
+        const right = parseUnary();
         left = op === "*" ? left * right : right === 0 ? NaN : left / right;
       }
       return left;
-    };
-
-    const parsePower = (): number => {
-      const base = parseUnary();
-      if (
-        peek()?.type === "op" &&
-        (peek() as { value: string }).value === "^"
-      ) {
-        consume();
-        const exp = parsePower();
-        return Math.pow(base, exp);
-      }
-      return base;
     };
 
     const parseUnary = (): number => {
@@ -357,7 +350,20 @@ export function compileSafeExpression(
           return parseUnary();
         }
       }
-      return parsePrimary();
+      return parsePower();
+    };
+
+    const parsePower = (): number => {
+      const base = parsePrimary();
+      if (
+        peek()?.type === "op" &&
+        (peek() as { value: string }).value === "^"
+      ) {
+        consume();
+        const exp = parseUnary();
+        return Math.pow(base, exp);
+      }
+      return base;
     };
 
     const parsePrimary = (): number => {
@@ -403,7 +409,7 @@ export function compileSafeExpression(
           (k) => k.toLowerCase() === tok.value.toLowerCase()
         );
         if (ciKey !== undefined) return vars[ciKey];
-        return 0;
+        throw new Error(`Unknown field or variable "${tok.value}"`);
       }
       throw new Error("Invalid syntax in expression");
     };
@@ -607,33 +613,8 @@ export function convertAnalysisLayerToStudioLayer(
     };
   }
 
-  // Raster analysis layer (GEE tileUrl or legend-based grid)
-  // Build a lightweight 48x48 spatial grid covering the analysis bbox so Raster Calculator / Reclassify / Zonal Statistics work immediately
-  const width = 48;
-  const height = 48;
-  const values: number[] = [];
-  const legendCount = Math.max(2, layer.legend.length || 5);
-  for (let r = 0; r < height; r++) {
-    for (let c = 0; c < width; c++) {
-      const nx = c / (width - 1);
-      const ny = r / (height - 1);
-      const val =
-        1 +
-        Math.floor(
-          ((Math.sin(nx * Math.PI * 2.2) * Math.cos(ny * Math.PI * 1.8) + 1) /
-            2) *
-            legendCount
-        );
-      values.push(Math.min(legendCount, Math.max(1, val)));
-    }
-  }
-  const { min, max } = computeRasterMinMax(values);
-  const dataUrl = layer.tileUrl
-    ? undefined
-    : renderRasterToDataUrl(width, height, values, min, max, {
-        categorical: layer.legend.length > 0,
-      });
-
+  // Remote raster analysis layer (GEE tileUrl): do NOT fabricate synthetic pixel grids.
+  // Pixel values live on Google Earth Engine; render directly via MapLibre raster tiles.
   return {
     id: `studio-from-${layer.id}`,
     name: layer.name,
@@ -641,78 +622,23 @@ export function convertAnalysisLayerToStudioLayer(
     visible: true,
     opacity: layer.opacity,
     color: nextLayerColor(existingCount),
-    featureCount: width * height,
+    featureCount: 0,
     geometryType: "Raster",
     raster: {
-      width,
-      height,
+      width: 0,
+      height: 0,
       bbox,
-      values,
-      min,
-      max,
+      values: [],
+      min: 0,
+      max: 0,
       tileUrl: layer.tileUrl,
-      dataUrl,
       legend: layer.legend,
     },
-    fields: ["band_1_value", "row", "col"],
+    fields: [],
     bbox,
     crs: "EPSG:4326",
     sourceName: layer.tileUrl ? "Google Earth Engine Raster" : "Analysis Raster",
     addedAt: now,
-  };
-}
-
-/** Create a real georeferenced elevation / terrain DEM raster grid for testing/working with Raster Tools */
-export function createSampleDemRasterLayer(
-  center: [number, number],
-  name: string,
-  existingCount: number
-): StudioLayer {
-  const width = 64;
-  const height = 64;
-  const spanLon = 0.08;
-  const spanLat = 0.06;
-  const bbox: [number, number, number, number] = [
-    center[0] - spanLon / 2,
-    center[1] - spanLat / 2,
-    center[0] + spanLon / 2,
-    center[1] + spanLat / 2,
-  ];
-  const values: number[] = [];
-  for (let r = 0; r < height; r++) {
-    for (let c = 0; c < width; c++) {
-      const u = (c / (width - 1)) * 2 - 1;
-      const v = (r / (height - 1)) * 2 - 1;
-      const ridge = Math.exp(-(u * u + v * v) * 2.2) * 320;
-      const valley = Math.sin(u * 4.5) * Math.cos(v * 3.8) * 65;
-      const slope = (u * 0.4 - v * 0.3) * 80;
-      values.push(Number((120 + ridge + valley + slope).toFixed(2)));
-    }
-  }
-  const { min, max } = computeRasterMinMax(values);
-  return {
-    id: `layer-dem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    name,
-    kind: "raster",
-    visible: true,
-    opacity: 0.8,
-    color: nextLayerColor(existingCount),
-    featureCount: width * height,
-    geometryType: "Raster",
-    raster: {
-      width,
-      height,
-      bbox,
-      values,
-      min,
-      max,
-      dataUrl: renderRasterToDataUrl(width, height, values, min, max),
-    },
-    fields: ["elevation_m"],
-    bbox,
-    crs: "EPSG:4326",
-    sourceName: "Terrain DEM Grid",
-    addedAt: new Date().toISOString(),
   };
 }
 
@@ -881,26 +807,50 @@ export async function loadLocalFileToLayer(
     let rawBbox: [number, number, number, number] = [-180, -85, 180, 85];
     let crs = "EPSG:4326";
     try {
+      const geoKeys = (image.getGeoKeys?.() ?? {}) as Record<string, unknown>;
+      const projCode = Number(geoKeys.ProjectedCSTypeGeoKey);
+      const geogCode = Number(geoKeys.GeographicTypeGeoKey);
+      if (Number.isFinite(projCode) && projCode > 0 && projCode !== 32767) {
+        crs = `EPSG:${projCode}`;
+      } else if (Number.isFinite(geogCode) && geogCode > 0 && geogCode !== 32767) {
+        crs = `EPSG:${geogCode}`;
+      }
+
       const b = image.getBoundingBox();
       if (b.length === 4 && b.every((n) => Number.isFinite(n))) {
-        // Detect Web Mercator meters and transform to WGS84 for MapLibre overlay
-        if (Math.abs(b[0]) > 180 || Math.abs(b[2]) > 180) {
-          crs = "EPSG:3857";
-          const sw = proj4(getProj4Def("EPSG:3857"), getProj4Def("EPSG:4326"), [
-            b[0],
-            b[1],
-          ]);
-          const ne = proj4(getProj4Def("EPSG:3857"), getProj4Def("EPSG:4326"), [
-            b[2],
-            b[3],
-          ]);
-          rawBbox = [sw[0], sw[1], ne[0], ne[1]];
+        const looksProjected =
+          Math.abs(b[0]) > 180 ||
+          Math.abs(b[2]) > 180 ||
+          Math.abs(b[1]) > 90 ||
+          Math.abs(b[3]) > 90;
+        if (crs !== "EPSG:4326" || looksProjected) {
+          const sourceCrs = crs !== "EPSG:4326" ? crs : "EPSG:3857";
+          crs = sourceCrs;
+          const srcDef = getProj4Def(sourceCrs);
+          const dstDef = getProj4Def("EPSG:4326");
+          const corners: Array<[number, number]> = [
+            [b[0], b[1]],
+            [b[2], b[1]],
+            [b[2], b[3]],
+            [b[0], b[3]],
+          ].map(([x, y]) => {
+            const p = proj4(srcDef, dstDef, [x, y]);
+            return [p[0], p[1]] as [number, number];
+          });
+          const xs = corners.map((c) => c[0]);
+          const ys = corners.map((c) => c[1]);
+          rawBbox = [
+            Math.min(...xs),
+            Math.min(...ys),
+            Math.max(...xs),
+            Math.max(...ys),
+          ];
         } else {
           rawBbox = [b[0], b[1], b[2], b[3]];
         }
       }
     } catch {
-      // Unreferenced TIFF — default to a small visible geographic box
+      // Unreferenced or unsupported-CRS TIFF — preserve safe default bbox
       rawBbox = [-74.02, 40.7, -73.92, 40.82];
     }
 
@@ -960,8 +910,182 @@ export async function loadLocalFileToLayer(
     };
   }
 
+  if (ext === "kml" || ext === "gpx") {
+    const xmlText = await file.text();
+    const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length > 0) {
+      throw new Error(`Invalid ${ext.toUpperCase()} XML in "${file.name}".`);
+    }
+    const features: GeoJSON.Feature[] = [];
+
+    if (ext === "kml") {
+      const parseCoordList = (raw: string): [number, number][] =>
+        raw
+          .trim()
+          .split(/\s+/)
+          .map((token) => {
+            const parts = token.split(",").map(Number);
+            return parts.length >= 2 &&
+              Number.isFinite(parts[0]) &&
+              Number.isFinite(parts[1])
+              ? ([parts[0], parts[1]] as [number, number])
+              : null;
+          })
+          .filter((p): p is [number, number] => p !== null);
+
+      const placemarks = Array.from(doc.getElementsByTagName("Placemark"));
+      for (const pm of placemarks) {
+        const pmName =
+          pm.getElementsByTagName("name")[0]?.textContent?.trim() || baseName;
+        const pmDesc =
+          pm.getElementsByTagName("description")[0]?.textContent?.trim() || "";
+        const props: Record<string, unknown> = { name: pmName };
+        if (pmDesc) props.description = pmDesc;
+
+        const pointEls = Array.from(pm.getElementsByTagName("Point"));
+        for (const el of pointEls) {
+          const pts = parseCoordList(
+            el.getElementsByTagName("coordinates")[0]?.textContent || ""
+          );
+          if (pts.length > 0) {
+            features.push({
+              type: "Feature",
+              properties: { ...props },
+              geometry: { type: "Point", coordinates: pts[0] },
+            });
+          }
+        }
+        const lineEls = Array.from(pm.getElementsByTagName("LineString"));
+        for (const el of lineEls) {
+          const pts = parseCoordList(
+            el.getElementsByTagName("coordinates")[0]?.textContent || ""
+          );
+          if (pts.length >= 2) {
+            features.push({
+              type: "Feature",
+              properties: { ...props },
+              geometry: { type: "LineString", coordinates: pts },
+            });
+          }
+        }
+        const polyEls = Array.from(pm.getElementsByTagName("Polygon"));
+        for (const el of polyEls) {
+          const outerEl =
+            el.getElementsByTagName("outerBoundaryIs")[0] ?? el;
+          const ring = parseCoordList(
+            outerEl.getElementsByTagName("coordinates")[0]?.textContent || ""
+          );
+          if (ring.length >= 3) {
+            const closed =
+              ring[0][0] === ring[ring.length - 1][0] &&
+              ring[0][1] === ring[ring.length - 1][1]
+                ? ring
+                : [...ring, ring[0]];
+            features.push({
+              type: "Feature",
+              properties: { ...props },
+              geometry: { type: "Polygon", coordinates: [closed] },
+            });
+          }
+        }
+      }
+    } else {
+      // GPX: waypoints (<wpt>), tracks (<trk>/<trkseg>/<trkpt>), routes (<rte>/<rtept>)
+      const wpts = Array.from(doc.getElementsByTagName("wpt"));
+      for (const w of wpts) {
+        const lat = Number(w.getAttribute("lat"));
+        const lon = Number(w.getAttribute("lon"));
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          const wName =
+            w.getElementsByTagName("name")[0]?.textContent?.trim() || "Waypoint";
+          const ele = Number(w.getElementsByTagName("ele")[0]?.textContent);
+          features.push({
+            type: "Feature",
+            properties: {
+              name: wName,
+              ...(Number.isFinite(ele) ? { elevation_m: ele } : {}),
+            },
+            geometry: { type: "Point", coordinates: [lon, lat] },
+          });
+        }
+      }
+      const trks = Array.from(doc.getElementsByTagName("trk"));
+      for (const trk of trks) {
+        const tName =
+          trk.getElementsByTagName("name")[0]?.textContent?.trim() || "Track";
+        const segs = Array.from(trk.getElementsByTagName("trkseg"));
+        for (const seg of segs) {
+          const coords = Array.from(seg.getElementsByTagName("trkpt"))
+            .map((pt) => {
+              const lat = Number(pt.getAttribute("lat"));
+              const lon = Number(pt.getAttribute("lon"));
+              return Number.isFinite(lat) && Number.isFinite(lon)
+                ? ([lon, lat] as [number, number])
+                : null;
+            })
+            .filter((p): p is [number, number] => p !== null);
+          if (coords.length >= 2) {
+            features.push({
+              type: "Feature",
+              properties: { name: tName, gpx_type: "track" },
+              geometry: { type: "LineString", coordinates: coords },
+            });
+          }
+        }
+      }
+      const rtes = Array.from(doc.getElementsByTagName("rte"));
+      for (const rte of rtes) {
+        const rName =
+          rte.getElementsByTagName("name")[0]?.textContent?.trim() || "Route";
+        const coords = Array.from(rte.getElementsByTagName("rtept"))
+          .map((pt) => {
+            const lat = Number(pt.getAttribute("lat"));
+            const lon = Number(pt.getAttribute("lon"));
+            return Number.isFinite(lat) && Number.isFinite(lon)
+              ? ([lon, lat] as [number, number])
+              : null;
+          })
+          .filter((p): p is [number, number] => p !== null);
+        if (coords.length >= 2) {
+          features.push({
+            type: "Feature",
+            properties: { name: rName, gpx_type: "route" },
+            geometry: { type: "LineString", coordinates: coords },
+          });
+        }
+      }
+    }
+
+    if (features.length === 0) {
+      throw new Error(
+        `No valid geometries found in ${ext.toUpperCase()} file "${file.name}".`
+      );
+    }
+
+    const fc: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      features,
+    };
+    return {
+      id,
+      name: baseName,
+      kind: "vector",
+      visible: true,
+      opacity: 0.85,
+      color: nextLayerColor(existingCount),
+      featureCount: features.length,
+      geometryType: features[0]?.geometry?.type ?? "Geometry",
+      geojson: fc,
+      fields: computeFieldsFromGeoJSON(fc),
+      bbox: safeBbox(fc),
+      crs: "EPSG:4326",
+      sourceName: file.name,
+      addedAt: now,
+    };
+  }
+
   throw new Error(
-    `Unsupported file format ".${ext}". Supported formats: GeoJSON (.geojson, .json), CSV (.csv), zipped Shapefile (.zip), GeoTIFF (.tif, .tiff), and ESRI ASCII Grid (.asc).`
+    `Unsupported file format ".${ext}". Supported formats: GeoJSON (.geojson, .json), CSV (.csv), zipped Shapefile (.zip), KML (.kml), GPX (.gpx), GeoTIFF (.tif, .tiff), and ESRI ASCII Grid (.asc).`
   );
 }
 
@@ -1115,10 +1239,34 @@ function mergeMaskPolygons(
   if (polys.length === 1) return polys[0];
   try {
     const merged = turf.union(turf.featureCollection(polys));
-    return merged ?? polys[0];
+    if (merged) return merged;
   } catch {
-    return polys[0];
+    // Fallback below combines all polygon rings into a single MultiPolygon
   }
+  const allCoords: GeoJSON.Position[][][] = [];
+  for (const p of polys) {
+    if (p.geometry.type === "Polygon") {
+      allCoords.push(p.geometry.coordinates);
+    } else if (p.geometry.type === "MultiPolygon") {
+      allCoords.push(...p.geometry.coordinates);
+    }
+  }
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "MultiPolygon", coordinates: allCoords },
+  };
+}
+
+function extractStrictFiniteNumbers(rawValues: unknown[]): number[] {
+  const nums: number[] = [];
+  for (const raw of rawValues) {
+    if (raw === null || raw === undefined || typeof raw === "boolean") continue;
+    if (typeof raw === "string" && raw.trim() === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n)) nums.push(n);
+  }
+  return nums;
 }
 
 function parseReclassRules(
@@ -1356,46 +1504,71 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
               geometry: inter.geometry,
             });
           }
-        } else if (f.geometry.type === "LineString") {
-          const lineFeat = f as GeoJSON.Feature<GeoJSON.LineString>;
+        } else if (
+          f.geometry.type === "LineString" ||
+          f.geometry.type === "MultiLineString"
+        ) {
+          const lineFeats: GeoJSON.Feature<GeoJSON.LineString>[] =
+            f.geometry.type === "LineString"
+              ? [f as GeoJSON.Feature<GeoJSON.LineString>]
+              : f.geometry.coordinates.map((coords) => ({
+                  type: "Feature",
+                  properties: { ...(f.properties ?? {}) },
+                  geometry: { type: "LineString", coordinates: coords },
+                }));
           const boundary = turf.polygonToLine(mask);
           const boundaryLines =
             boundary.type === "FeatureCollection"
               ? boundary.features
               : [boundary];
-          let segments: GeoJSON.Feature<GeoJSON.LineString>[] = [lineFeat];
-          for (const bLine of boundaryLines) {
-            const nextSegs: GeoJSON.Feature<GeoJSON.LineString>[] = [];
-            for (const seg of segments) {
-              try {
-                const split = turf.lineSplit(
-                  seg,
-                  bLine as GeoJSON.Feature<GeoJSON.LineString>
-                );
-                if (split.features.length > 0) {
-                  nextSegs.push(...split.features);
-                } else {
+          const keptLineCoords: GeoJSON.Position[][] = [];
+          for (const lineFeat of lineFeats) {
+            let segments: GeoJSON.Feature<GeoJSON.LineString>[] = [lineFeat];
+            for (const bLine of boundaryLines) {
+              const nextSegs: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+              for (const seg of segments) {
+                try {
+                  const split = turf.lineSplit(
+                    seg,
+                    bLine as GeoJSON.Feature<GeoJSON.LineString>
+                  );
+                  if (split.features.length > 0) {
+                    nextSegs.push(...split.features);
+                  } else {
+                    nextSegs.push(seg);
+                  }
+                } catch {
                   nextSegs.push(seg);
                 }
-              } catch {
-                nextSegs.push(seg);
+              }
+              segments = nextSegs;
+            }
+            for (const seg of segments) {
+              const mid = turf.along(
+                seg,
+                turf.length(seg, { units: "kilometers" }) / 2,
+                { units: "kilometers" }
+              );
+              if (turf.booleanPointInPolygon(mid, mask)) {
+                keptLineCoords.push(seg.geometry.coordinates);
               }
             }
-            segments = nextSegs;
           }
-          for (const seg of segments) {
-            const mid = turf.along(
-              seg,
-              turf.length(seg, { units: "kilometers" }) / 2,
-              { units: "kilometers" }
-            );
-            if (turf.booleanPointInPolygon(mid, mask)) {
-              clipped.push({
-                type: "Feature",
-                properties: { ...(f.properties ?? {}) },
-                geometry: seg.geometry,
-              });
-            }
+          if (keptLineCoords.length === 1) {
+            clipped.push({
+              type: "Feature",
+              properties: { ...(f.properties ?? {}) },
+              geometry: { type: "LineString", coordinates: keptLineCoords[0] },
+            });
+          } else if (keptLineCoords.length > 1) {
+            clipped.push({
+              type: "Feature",
+              properties: { ...(f.properties ?? {}) },
+              geometry: {
+                type: "MultiLineString",
+                coordinates: keptLineCoords,
+              },
+            });
           }
         } else if (turf.booleanIntersects(f, mask)) {
           clipped.push({ ...f });
@@ -1489,14 +1662,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
             }
             if (hit) matched.push(jf);
           } catch {
-            // geometry pair not supported by strict predicate — fallback to intersects
-            try {
-              if (spatialPredicate !== "intersects" && turf.booleanIntersects(f, jf)) {
-                matched.push(jf);
-              }
-            } catch {
-              // skip
-            }
+            // Predicate is not applicable to this geometry pair — treat as non-match
           }
         }
       }
@@ -1566,9 +1732,9 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
 
     const summaryRows: Array<Record<string, unknown>> = [];
     groups.forEach((groupRows, groupKey) => {
-      const nums = groupRows
-        .map((r) => Number(r[targetField]))
-        .filter((n) => Number.isFinite(n));
+      const nums = extractStrictFiniteNumbers(
+        groupRows.map((r) => r[targetField])
+      );
       const sum = nums.reduce((a, b) => a + b, 0);
       const mean = nums.length > 0 ? sum / nums.length : null;
       const variance =
@@ -1781,9 +1947,9 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
         props[dissolveKey] = key;
       }
       if (groupField && groupField !== "__none__") {
-        const nums = groupFeats
-          .map((gf) => Number(gf.properties?.[groupField]))
-          .filter((n) => Number.isFinite(n));
+        const nums = extractStrictFiniteNumbers(
+          groupFeats.map((gf) => gf.properties?.[groupField])
+        );
         const sum = nums.reduce((a, b) => a + b, 0);
         props[`sum_${groupField}`] = Number(sum.toFixed(4));
         props[`mean_${groupField}`] = nums.length
@@ -1840,18 +2006,24 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
       sourceCrs,
       targetCrs
     );
+    const centroidForward = proj4(getProj4Def(sourceCrs), getProj4Def(targetCrs));
 
     // Annotate each display feature with its real projected centroid X/Y & target CRS
-    const annotatedDisplayFeatures = inputLayer.geojson.features.map((f, idx) => {
-      const projFeat = projectedFc.features[idx];
+    const annotatedDisplayFeatures = inputLayer.geojson.features.map((f) => {
       let projX: number | null = null;
       let projY: number | null = null;
       try {
-        if (projFeat?.geometry && projFeat.geometry.type !== "GeometryCollection") {
-          const flat = (projFeat.geometry.coordinates as unknown[]).flat(4) as number[];
-          if (flat.length >= 2 && Number.isFinite(flat[0]) && Number.isFinite(flat[1])) {
-            projX = Number(flat[0].toFixed(3));
-            projY = Number(flat[1].toFixed(3));
+        if (f.geometry) {
+          const c = turf.centroid(f);
+          const [lng, lat] = c.geometry.coordinates;
+          const safeLat =
+            targetCrs === "EPSG:3857"
+              ? Math.max(-85.051129, Math.min(85.051129, lat))
+              : lat;
+          const [px, py] = centroidForward.forward([lng, safeLat]);
+          if (Number.isFinite(px) && Number.isFinite(py)) {
+            projX = Number(px.toFixed(3));
+            projY = Number(py.toFixed(3));
           }
         }
       } catch {
@@ -1898,12 +2070,35 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
       throw new Error("Raster Calculator requires a raster input layer.");
     }
     const rA = inputLayer.raster;
+    if (rA.width <= 0 || rA.height <= 0 || rA.values.length === 0) {
+      throw new Error(
+        `Layer "${inputLayer.name}" is a remote GEE tile layer without local pixel data. Upload a local GeoTIFF (.tif) or ESRI ASCII Grid (.asc) to run client-side Raster Calculator.`
+      );
+    }
     const rB = secondaryLayer?.kind === "raster" ? secondaryLayer.raster : undefined;
+    if (rB && (rB.width <= 0 || rB.height <= 0 || rB.values.length === 0)) {
+      throw new Error(
+        `Secondary layer "${secondaryLayer?.name ?? "B"}" is a remote GEE tile layer without local pixel data. Choose a local GeoTIFF or ASCII Grid raster.`
+      );
+    }
     const exprText = expression.trim() || value.trim() || (rB ? "(B - A) / (B + A)" : "A * 1.0");
+    if (!rB && /\b[Bb]\b/.test(exprText)) {
+      throw new Error(
+        'Expression references raster B, but no secondary raster layer was selected.'
+      );
+    }
     const evaluator = compileSafeExpression(exprText);
 
     const outValues = new Array<number>(rA.width * rA.height);
     const [wA, sA, eA, nA] = rA.bbox;
+    const sameGridAsA =
+      Boolean(rB) &&
+      rB!.width === rA.width &&
+      rB!.height === rA.height &&
+      Math.abs(rB!.bbox[0] - wA) < 1e-9 &&
+      Math.abs(rB!.bbox[1] - sA) < 1e-9 &&
+      Math.abs(rB!.bbox[2] - eA) < 1e-9 &&
+      Math.abs(rB!.bbox[3] - nA) < 1e-9;
 
     for (let row = 0; row < rA.height; row++) {
       for (let col = 0; col < rA.width; col++) {
@@ -1916,9 +2111,10 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
           outValues[idx] = NaN;
           continue;
         }
-        let bVal = aVal;
+        const vars: Record<string, number> = { A: aVal, a: aVal };
         if (rB) {
-          if (rB.width === rA.width && rB.height === rA.height) {
+          let bVal: number;
+          if (sameGridAsA) {
             bVal = rB.values[idx];
           } else {
             // Nearest-neighbor geographic resampling from B onto A's pixel center
@@ -1945,8 +2141,10 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
             outValues[idx] = NaN;
             continue;
           }
+          vars.B = bVal;
+          vars.b = bVal;
         }
-        const computed = evaluator({ A: aVal, B: bVal, a: aVal, b: bVal });
+        const computed = evaluator(vars);
         outValues[idx] = Number.isFinite(computed) ? computed : NaN;
       }
     }
@@ -1992,6 +2190,11 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
       throw new Error("Reclassify requires a raster input layer.");
     }
     const r = inputLayer.raster;
+    if (r.width <= 0 || r.height <= 0 || r.values.length === 0) {
+      throw new Error(
+        `Layer "${inputLayer.name}" is a remote GEE tile layer without local pixel data. Upload a local GeoTIFF (.tif) or ESRI ASCII Grid (.asc) to run Reclassify.`
+      );
+    }
     const rules = parseReclassRules(reclassRules || value, r.min, r.max);
     const outValues = new Array<number>(r.width * r.height);
 
@@ -2064,6 +2267,11 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
       );
     }
     const r = inputLayer.raster;
+    if (r.width <= 0 || r.height <= 0 || r.values.length === 0) {
+      throw new Error(
+        `Layer "${inputLayer.name}" is a remote GEE tile layer without local pixel data. Upload a local GeoTIFF (.tif) or ESRI ASCII Grid (.asc) to run Zonal Statistics.`
+      );
+    }
     const [west, south, east, north] = r.bbox;
     const polygons = secondaryLayer.geojson.features.filter(
       (f): f is GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon> =>

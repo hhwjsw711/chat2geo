@@ -14,6 +14,8 @@ export const ALLOWED_API_KEY_SCOPES = [
   "mcp",
   "chats:read",
   "chats:write",
+  "projects:read",
+  "projects:write",
   "analyses:read",
   "analyses:write",
   "jobs:read",

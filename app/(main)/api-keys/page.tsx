@@ -22,6 +22,7 @@ interface ApiKeyItem {
   scopes: string[];
   requestCount: number;
   lastUsedAt: string | null;
+  expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
 }
@@ -29,11 +30,25 @@ interface ApiKeyItem {
 const SCOPE_OPTIONS = [
   { id: "analyses:read", label: "analyses:read" },
   { id: "analyses:write", label: "analyses:write" },
+  { id: "jobs:read", label: "jobs:read" },
   { id: "chats:read", label: "chats:read" },
   { id: "chats:write", label: "chats:write" },
   { id: "projects:read", label: "projects:read" },
   { id: "projects:write", label: "projects:write" },
+  { id: "roi:read", label: "roi:read" },
+  { id: "roi:write", label: "roi:write" },
+  { id: "vectors:read", label: "vectors:read" },
+  { id: "vectors:write", label: "vectors:write" },
   { id: "usage:read", label: "usage:read" },
+  { id: "mcp", label: "mcp" },
+  { id: "write", label: "write" },
+] as const;
+
+const EXPIRATION_OPTIONS = [
+  { value: "", label: "Never expires" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "365", label: "1 year" },
 ] as const;
 
 export default function ApiKeysPage() {
@@ -50,6 +65,7 @@ export default function ApiKeysPage() {
   });
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
+  const [expiresInDays, setExpiresInDays] = useState<string>("");
   const [selectedScopes, setSelectedScopes] = useState<string[]>(
     SCOPE_OPTIONS.map((s) => s.id)
   );
@@ -64,8 +80,19 @@ export default function ApiKeysPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      setShowTrialGate(params.get("plan") === "trial");
+      if (params.get("plan") === "trial") {
+        setShowTrialGate(true);
+        return;
+      }
     }
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { usage?: { plan?: string } } | null) => {
+        if (data?.usage?.plan?.toLowerCase() === "trial") {
+          setShowTrialGate(true);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const loadKeys = useCallback(async () => {
@@ -104,6 +131,7 @@ export default function ApiKeysPage() {
         body: JSON.stringify({
           name: newKeyName.trim(),
           scopes: selectedScopes,
+          ...(expiresInDays ? { expiresInDays: Number(expiresInDays) } : {}),
         }),
       });
       if (res.ok) {
@@ -111,6 +139,7 @@ export default function ApiKeysPage() {
         setRevealedKey(data.plaintextKey ?? null);
         setCopiedSecret(false);
         setNewKeyName("");
+        setExpiresInDays("");
         setSelectedScopes(SCOPE_OPTIONS.map((s) => s.id));
         setCreatingOpen(false);
         await loadKeys();
@@ -289,8 +318,20 @@ export default function ApiKeysPage() {
                             value={newKeyName}
                             onChange={(e) => setNewKeyName(e.target.value)}
                             placeholder="Key name (e.g., Claude Desktop MCP / CI Pipeline)"
-                            className="h-9 min-w-[240px] flex-1 rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
+                            className="h-9 min-w-[220px] flex-1 rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
                           />
+                          <select
+                            aria-label="Key expiration"
+                            value={expiresInDays}
+                            onChange={(e) => setExpiresInDays(e.target.value)}
+                            className="h-9 rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground"
+                          >
+                            {EXPIRATION_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
                           <button
                             type="submit"
                             disabled={creating || selectedScopes.length === 0}
@@ -375,6 +416,9 @@ export default function ApiKeysPage() {
                                 Last Used
                               </th>
                               <th className="px-4 py-2.5 text-center font-semibold">
+                                Expires
+                              </th>
+                              <th className="px-4 py-2.5 text-center font-semibold">
                                 Status
                               </th>
                               <th className="px-4 py-2.5 text-right font-semibold">
@@ -383,7 +427,11 @@ export default function ApiKeysPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
-                            {apiKeys.map((k) => (
+                            {apiKeys.map((k) => {
+                              const isExpired = Boolean(
+                                k.expiresAt && Date.parse(k.expiresAt) <= Date.now()
+                              );
+                              return (
                               <tr key={k.id}>
                                 <td className="px-4 py-3 font-medium text-foreground">
                                   {k.name}
@@ -416,10 +464,19 @@ export default function ApiKeysPage() {
                                     ? formatShortDateUtc(k.lastUsedAt)
                                     : "Never"}
                                 </td>
+                                <td className="px-4 py-3 text-center text-xs text-muted-foreground tabular-nums">
+                                  {k.expiresAt
+                                    ? formatShortDateUtc(k.expiresAt)
+                                    : "Never"}
+                                </td>
                                 <td className="px-4 py-3 text-center">
                                   {k.revokedAt ? (
                                     <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
                                       Revoked
+                                    </span>
+                                  ) : isExpired ? (
+                                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                                      Expired
                                     </span>
                                   ) : (
                                     <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -440,7 +497,8 @@ export default function ApiKeysPage() {
                                   )}
                                 </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>

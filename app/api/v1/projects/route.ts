@@ -12,8 +12,8 @@ export async function GET(request: Request) {
   if (!ctx) {
     return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks required read scope.", 403, {
+  if (!hasScope(ctx, "projects:read") && !hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
+    return apiV1Error("FORBIDDEN", "API key lacks required projects:read scope.", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -44,8 +44,8 @@ export async function POST(request: Request) {
   if (!ctx) {
     return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
   }
-  if (!hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks required write scope.", 403, {
+  if (!hasScope(ctx, "projects:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
+    return apiV1Error("FORBIDDEN", "API key lacks required projects:write scope.", 403, {
       rateKey: ctx.userId,
     });
   }

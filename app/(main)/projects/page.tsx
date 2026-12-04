@@ -14,7 +14,10 @@ import {
   SearchIcon,
   TrashIcon,
 } from "@/components/icons/georetina-icons";
-import { ProjectIcon } from "@/components/projects/project-icon";
+import {
+  PROJECT_ICON_OPTIONS,
+  ProjectIcon,
+} from "@/components/projects/project-icon";
 import {
   Dialog,
   DialogContent,
@@ -55,6 +58,11 @@ export default function ProjectsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newIcon, setNewIcon] = useState<string>("folder");
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!projectsHydrated) {
@@ -92,10 +100,11 @@ export default function ProjectsPage() {
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    addProject(newName.trim(), newDesc.trim());
+    addProject(newName.trim(), newDesc.trim(), newIcon);
     toast.success(`Created project "${newName.trim()}"`);
     setNewName("");
     setNewDesc("");
+    setNewIcon("folder");
     setCreateOpen(false);
   };
 
@@ -321,7 +330,12 @@ export default function ProjectsPage() {
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 disabled={project.isSystemDefault}
-                                onClick={() => deleteProject(project.id)}
+                                onClick={() =>
+                                  setConfirmDeleteProject({
+                                    id: project.id,
+                                    name: project.name,
+                                  })
+                                }
                                 className="cursor-pointer gap-2 text-destructive focus:text-destructive"
                               >
                                 <TrashIcon size={15} strokeWidth={1.1} />
@@ -394,12 +408,13 @@ export default function ProjectsPage() {
                   <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
                     <h3 className="text-lg font-semibold text-foreground">
                       {shareFilter === "revoked"
-                        ? "No revoked shares"
+                        ? "Revoked share history is not tracked"
                         : "You haven't shared anything yet"}
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground">
-                      Mark a project as shared from its menu or share a report
-                      from an active chat.
+                      {shareFilter === "revoked"
+                        ? "When you revoke a shared project, it immediately returns to Private in My projects."
+                        : "Mark a project as shared from its menu or share a report from an active chat."}
                     </p>
                   </div>
                 ) : (
@@ -463,8 +478,9 @@ export default function ProjectsPage() {
                     No shares received
                   </h3>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    When someone shares a project with you, it&apos;ll appear
-                    here.
+                    Multi-user organization project sharing is not enabled on
+                    single-tenant self-hosted deployments. Share individual
+                    reports via Public Links from any chat.
                   </p>
                 </div>
               </div>
@@ -486,6 +502,26 @@ export default function ProjectsPage() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-1.5">
+                <label className="text-sm font-medium">Icon</label>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {PROJECT_ICON_OPTIONS.map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      title={label}
+                      onClick={() => setNewIcon(id)}
+                      className={`flex h-9 cursor-pointer items-center justify-center rounded-md border transition-colors ${
+                        newIcon === id
+                          ? "border-primary bg-primary/10 text-foreground"
+                          : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      <Icon size={16} strokeWidth={1.6} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
                 <label
                   htmlFor="new-project-name"
                   className="text-sm font-medium"
@@ -504,12 +540,17 @@ export default function ProjectsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label
-                  htmlFor="new-project-desc"
-                  className="text-sm font-medium"
-                >
-                  Description
-                </label>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="new-project-desc"
+                    className="text-sm font-medium"
+                  >
+                    Description
+                  </label>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {newDesc.length} / 500
+                  </span>
+                </div>
                 <textarea
                   id="new-project-desc"
                   rows={3}
@@ -538,6 +579,50 @@ export default function ProjectsPage() {
               </button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Delete Project Dialog */}
+      <Dialog
+        open={Boolean(confirmDeleteProject)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteProject(null);
+        }}
+      >
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle>Delete project?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete{" "}
+              <span className="font-medium text-foreground">
+                {confirmDeleteProject?.name}
+              </span>
+              ? Any chats in this project will be moved back to Personal
+              Workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteProject(null)}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirmDeleteProject) {
+                  deleteProject(confirmDeleteProject.id);
+                  toast.success(`Deleted "${confirmDeleteProject.name}"`);
+                  setConfirmDeleteProject(null);
+                }
+              }}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete project
+            </button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </main>

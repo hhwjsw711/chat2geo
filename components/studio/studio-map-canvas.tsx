@@ -36,6 +36,7 @@ export default function StudioMapCanvas({
   const selectedLayerId = useStudioStore((s) => s.selectedLayerId);
   const attributeTableOpen = useStudioStore((s) => s.attributeTableOpen);
   const identifiedFeature = useStudioStore((s) => s.identifiedFeature);
+  const mapReady = useStudioStore((s) => s.mapReady);
 
   const setMapReady = useStudioStore((s) => s.setMapReady);
   const setPointerCoords = useStudioStore((s) => s.setPointerCoords);
@@ -158,7 +159,8 @@ export default function StudioMapCanvas({
       // Check visible raster layers for pixel value at clicked lngLat
       for (const layer of state.layers) {
         if (!layer.visible || layer.kind !== "raster" || !layer.raster) continue;
-        const { bbox, width, height, values, min, max, noData } = layer.raster;
+        const { bbox, width, height, values, min, max, noData, tileUrl } =
+          layer.raster;
         const [west, south, east, north] = bbox;
         if (
           e.lngLat.lng >= west &&
@@ -166,6 +168,22 @@ export default function StudioMapCanvas({
           e.lngLat.lat >= south &&
           e.lngLat.lat <= north
         ) {
+          if (width <= 0 || height <= 0 || values.length === 0) {
+            setIdentifiedFeature({
+              lngLat: [e.lngLat.lng, e.lngLat.lat],
+              layerId: layer.id,
+              layerName: layer.name,
+              properties: {
+                Source: tileUrl
+                  ? "Remote tile layer (pixel values live on GEE server)"
+                  : "Raster metadata only",
+                Latitude: Number(e.lngLat.lat.toFixed(5)),
+                Longitude: Number(e.lngLat.lng.toFixed(5)),
+                CRS: layer.crs,
+              },
+            });
+            return;
+          }
           const col = Math.min(
             width - 1,
             Math.max(0, Math.floor(((e.lngLat.lng - west) / Math.max(1e-9, east - west)) * width))
@@ -245,27 +263,33 @@ export default function StudioMapCanvas({
   // Sync basemap & basemap visibility
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
     try {
-      map.setLayoutProperty(
-        "studio-satellite-layer",
-        "visibility",
-        basemapVisible && basemap !== "roadmap" ? "visible" : "none"
-      );
-      map.setLayoutProperty(
-        "studio-streets-layer",
-        "visibility",
-        basemapVisible && basemap === "roadmap" ? "visible" : "none"
-      );
-      map.setLayoutProperty(
-        "studio-hybrid-labels-layer",
-        "visibility",
-        basemapVisible && basemap === "hybrid" ? "visible" : "none"
-      );
+      if (map.getLayer("studio-satellite-layer")) {
+        map.setLayoutProperty(
+          "studio-satellite-layer",
+          "visibility",
+          basemapVisible && basemap !== "roadmap" ? "visible" : "none"
+        );
+      }
+      if (map.getLayer("studio-streets-layer")) {
+        map.setLayoutProperty(
+          "studio-streets-layer",
+          "visibility",
+          basemapVisible && basemap === "roadmap" ? "visible" : "none"
+        );
+      }
+      if (map.getLayer("studio-hybrid-labels-layer")) {
+        map.setLayoutProperty(
+          "studio-hybrid-labels-layer",
+          "visibility",
+          basemapVisible && basemap === "hybrid" ? "visible" : "none"
+        );
+      }
     } catch {
       // style hydrating
     }
-  }, [basemap, basemapVisible]);
+  }, [basemap, basemapVisible, mapReady]);
 
   // Sync cursor style for Identify tool
   useEffect(() => {
@@ -277,125 +301,132 @@ export default function StudioMapCanvas({
   // Sync user vector AND raster layers to MapLibre in drawing order
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
 
-    // Remove previously synced layers/sources
-    for (const lid of syncedLayerIdsRef.current) {
-      if (map.getLayer(lid)) map.removeLayer(lid);
-    }
-    const existingSources = new Set(
-      syncedLayerIdsRef.current.map((lid) =>
-        lid.replace(/-(fill|line|circle|raster)$/, "")
-      )
-    );
-    existingSources.forEach((sid) => {
-      if (map.getSource(sid)) map.removeSource(sid);
-    });
+    try {
+      // Remove previously synced layers/sources
+      for (const lid of syncedLayerIdsRef.current) {
+        if (map.getLayer(lid)) map.removeLayer(lid);
+      }
+      const existingSources = new Set(
+        syncedLayerIdsRef.current.map((lid) =>
+          lid.replace(/-(fill|line|circle|raster)$/, "")
+        )
+      );
+      existingSources.forEach((sid) => {
+        if (map.getSource(sid)) map.removeSource(sid);
+      });
 
-    const nextLayerIds: string[] = [];
-    // Draw bottom-to-top so layers[0] renders on top
-    const ordered = [...layers].reverse();
-    for (const layer of ordered) {
-      const visibility = layer.visible ? "visible" : "none";
+      const nextLayerIds: string[] = [];
+      // Draw bottom-to-top so layers[0] renders on top
+      const ordered = [...layers].reverse();
+      for (const layer of ordered) {
+        const visibility = layer.visible ? "visible" : "none";
+        const opacity = layer.opacity ?? 0.85;
 
-      if (layer.kind === "raster" && layer.raster) {
-        const rasterLayerId = `${layer.id}-raster`;
-        const [west, south, east, north] = layer.raster.bbox;
-        if (layer.raster.tileUrl) {
-          map.addSource(layer.id, {
-            type: "raster",
-            tiles: [layer.raster.tileUrl],
-            tileSize: 256,
-          });
-          map.addLayer({
-            id: rasterLayerId,
-            type: "raster",
-            source: layer.id,
-            layout: { visibility },
-            paint: { "raster-opacity": layer.opacity ?? 0.85 },
-          });
-          nextLayerIds.push(rasterLayerId);
-        } else if (layer.raster.dataUrl) {
-          map.addSource(layer.id, {
-            type: "image",
-            url: layer.raster.dataUrl,
-            coordinates: [
-              [west, north],
-              [east, north],
-              [east, south],
-              [west, south],
-            ],
-          });
-          map.addLayer({
-            id: rasterLayerId,
-            type: "raster",
-            source: layer.id,
-            layout: { visibility },
-            paint: {
-              "raster-opacity": layer.opacity ?? 0.85,
-              "raster-resampling": "nearest",
-            },
-          });
-          nextLayerIds.push(rasterLayerId);
+        if (layer.kind === "raster" && layer.raster) {
+          const rasterLayerId = `${layer.id}-raster`;
+          const [west, south, east, north] = layer.raster.bbox;
+          if (layer.raster.tileUrl) {
+            map.addSource(layer.id, {
+              type: "raster",
+              tiles: [layer.raster.tileUrl],
+              tileSize: 256,
+            });
+            map.addLayer({
+              id: rasterLayerId,
+              type: "raster",
+              source: layer.id,
+              layout: { visibility },
+              paint: { "raster-opacity": opacity },
+            });
+            nextLayerIds.push(rasterLayerId);
+          } else if (layer.raster.dataUrl) {
+            map.addSource(layer.id, {
+              type: "image",
+              url: layer.raster.dataUrl,
+              coordinates: [
+                [west, north],
+                [east, north],
+                [east, south],
+                [west, south],
+              ],
+            });
+            map.addLayer({
+              id: rasterLayerId,
+              type: "raster",
+              source: layer.id,
+              layout: { visibility },
+              paint: {
+                "raster-opacity": opacity,
+                "raster-resampling": "nearest",
+              },
+            });
+            nextLayerIds.push(rasterLayerId);
+          }
+          continue;
         }
-        continue;
+
+        if (layer.kind !== "vector" || !layer.geojson) continue;
+        map.addSource(layer.id, {
+          type: "geojson",
+          data: layer.geojson,
+        });
+
+        const fillId = `${layer.id}-fill`;
+        const lineId = `${layer.id}-line`;
+        const circleId = `${layer.id}-circle`;
+
+        map.addLayer({
+          id: fillId,
+          type: "fill",
+          source: layer.id,
+          filter: ["==", ["geometry-type"], "Polygon"],
+          layout: { visibility },
+          paint: {
+            "fill-color": ["coalesce", ["get", "color"], layer.color],
+            "fill-opacity": Math.min(0.65, opacity * 0.55),
+          },
+        });
+        map.addLayer({
+          id: lineId,
+          type: "line",
+          source: layer.id,
+          filter: [
+            "any",
+            ["==", ["geometry-type"], "Polygon"],
+            ["==", ["geometry-type"], "LineString"],
+          ],
+          layout: { visibility },
+          paint: {
+            "line-color": layer.color,
+            "line-width": 2,
+            "line-opacity": opacity,
+          },
+        });
+        map.addLayer({
+          id: circleId,
+          type: "circle",
+          source: layer.id,
+          filter: ["==", ["geometry-type"], "Point"],
+          layout: { visibility },
+          paint: {
+            "circle-radius": 5,
+            "circle-color": layer.color,
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": "#ffffff",
+            "circle-opacity": opacity,
+          },
+        });
+
+        nextLayerIds.push(fillId, lineId, circleId);
       }
 
-      if (layer.kind !== "vector" || !layer.geojson) continue;
-      map.addSource(layer.id, {
-        type: "geojson",
-        data: layer.geojson,
-      });
-
-      const fillId = `${layer.id}-fill`;
-      const lineId = `${layer.id}-line`;
-      const circleId = `${layer.id}-circle`;
-
-      map.addLayer({
-        id: fillId,
-        type: "fill",
-        source: layer.id,
-        filter: ["==", ["geometry-type"], "Polygon"],
-        layout: { visibility },
-        paint: {
-          "fill-color": ["coalesce", ["get", "color"], layer.color],
-          "fill-opacity": Math.min(0.65, (layer.opacity ?? 0.85) * 0.55),
-        },
-      });
-      map.addLayer({
-        id: lineId,
-        type: "line",
-        source: layer.id,
-        filter: [
-          "any",
-          ["==", ["geometry-type"], "Polygon"],
-          ["==", ["geometry-type"], "LineString"],
-        ],
-        layout: { visibility },
-        paint: {
-          "line-color": layer.color,
-          "line-width": 2,
-        },
-      });
-      map.addLayer({
-        id: circleId,
-        type: "circle",
-        source: layer.id,
-        filter: ["==", ["geometry-type"], "Point"],
-        layout: { visibility },
-        paint: {
-          "circle-radius": 5,
-          "circle-color": layer.color,
-          "circle-stroke-width": 1.5,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-
-      nextLayerIds.push(fillId, lineId, circleId);
+      syncedLayerIdsRef.current = nextLayerIds;
+    } catch {
+      // style hydrating
     }
-
-    syncedLayerIdsRef.current = nextLayerIds;
-  }, [layers]);
+  }, [layers, mapReady]);
 
   const tableRows =
     selectedLayer?.rows ??

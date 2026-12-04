@@ -66,6 +66,19 @@ export default function IntegrationsPage() {
       return;
     }
 
+    if (!isConnected && !current?.oauthReady) {
+      const envHint =
+        provider.id === "arcgis_online"
+          ? "ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET"
+          : provider.id === "google_drive"
+          ? "GOOGLE_DRIVE_CLIENT_ID & GOOGLE_DRIVE_CLIENT_SECRET"
+          : "ONEDRIVE_CLIENT_ID & ONEDRIVE_CLIENT_SECRET";
+      toast.error(
+        `${provider.name} OAuth is not configured on this server. Set ${envHint} in environment variables to enable live connection.`
+      );
+      return;
+    }
+
     setBusyProvider(provider.id);
     try {
       const res = await fetch("/api/integrations", {
@@ -77,7 +90,10 @@ export default function IntegrationsPage() {
         }),
       });
       if (!res.ok) {
-        toast.error(`Failed to update ${provider.name}`);
+        const errData = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        toast.error(errData.error || `Failed to update ${provider.name}`);
         return;
       }
       const data = (await res.json()) as {
@@ -134,6 +150,7 @@ export default function IntegrationsPage() {
           {PROVIDERS.map((provider) => {
             const state = integrations[provider.id];
             const isConnected = Boolean(state?.connected);
+            const oauthReady = Boolean(state?.oauthReady);
             const isBusy = busyProvider === provider.id;
             return (
               <div
@@ -187,7 +204,7 @@ export default function IntegrationsPage() {
                           className="text-muted-foreground mr-2"
                         />
                         <span className="text-muted-foreground">
-                          Not connected
+                          {oauthReady ? "Not connected" : "OAuth credentials required"}
                         </span>
                       </>
                     )}
@@ -201,16 +218,18 @@ export default function IntegrationsPage() {
                       className={
                         isConnected
                           ? "cursor-pointer rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-foreground transition-all hover:bg-hover disabled:opacity-50"
-                          : "btn-gradient cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium text-background transition-all disabled:opacity-50"
+                          : oauthReady
+                          ? "btn-gradient cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium text-background transition-all disabled:opacity-50"
+                          : "cursor-pointer rounded-full border border-border bg-muted/60 px-4 py-1.5 text-sm font-medium text-muted-foreground transition-all hover:bg-muted disabled:opacity-50"
                       }
                     >
                       {isBusy
                         ? "Updating..."
                         : isConnected
                         ? "Disconnect"
-                        : state?.oauthReady
+                        : oauthReady
                         ? "Connect with OAuth"
-                        : "Connect"}
+                        : "Requires OAuth Setup"}
                     </button>
                   </div>
                 </div>

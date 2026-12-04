@@ -100,8 +100,19 @@ export default function TasksPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      setShowTrialGate(params.get("plan") === "trial");
+      if (params.get("plan") === "trial") {
+        setShowTrialGate(true);
+        return;
+      }
     }
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { usage?: { plan?: string } } | null) => {
+        if (data?.usage?.plan?.toLowerCase() === "trial") {
+          setShowTrialGate(true);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const loadTasks = useCallback(async () => {
@@ -174,7 +185,7 @@ export default function TasksPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: newTitle.trim(),
-          location: newLocation.trim() || "Central Park, New York",
+          location: newLocation.trim() || "Tokyo, Japan",
           analysisType: newAnalysisType,
           cronExpression: newCron.trim() || "0 9 * * 1",
           prompt: newPrompt.trim(),
@@ -188,7 +199,8 @@ export default function TasksPage() {
         toast.success("Schedule created");
         await loadTasks();
       } else {
-        toast.error("Failed to create schedule");
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Failed to create schedule");
       }
     } finally {
       setCreating(false);
@@ -223,6 +235,8 @@ export default function TasksPage() {
     });
     if (res.ok) {
       await loadTasks();
+    } else {
+      toast.error("Failed to update schedule");
     }
   };
 
@@ -234,6 +248,8 @@ export default function TasksPage() {
     if (res.ok) {
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
       toast.success("Task deleted");
+    } else {
+      toast.error("Failed to delete task");
     }
   };
 
@@ -246,8 +262,11 @@ export default function TasksPage() {
       try {
         const res = await fetch(`/api/v1/analyses/${encodeURIComponent(task.lastJobId)}`);
         if (res.ok) {
-          const data = await res.json();
-          const reportId = data.job?.reportId;
+          const data = (await res.json()) as {
+            analysis?: { reportId?: string };
+            job?: { reportId?: string };
+          };
+          const reportId = data.analysis?.reportId ?? data.job?.reportId;
           if (reportId) {
             router.push(`/reports/${encodeURIComponent(reportId)}`);
             return;

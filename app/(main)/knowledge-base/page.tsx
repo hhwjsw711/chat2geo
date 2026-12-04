@@ -15,6 +15,14 @@ import {
 } from "@/components/icons/georetina-icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -69,14 +77,31 @@ export default function KnowledgeBasePage() {
   const [renameGroupValue, setRenameGroupValue] = useState("");
   const [ragHits, setRagHits] = useState<RagHit[]>([]);
   const [searchingRag, setSearchingRag] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{
+    text: string;
+    tone: "success" | "error";
+  } | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<KbDocument | null>(null);
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[]>([]);
+  const [deletingDocs, setDeletingDocs] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      setShowTrialGate(params.get("plan") === "trial");
+      if (params.get("plan") === "trial") {
+        setShowTrialGate(true);
+        return;
+      }
     }
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { usage?: { knowledgeBaseDocsLimit?: number } } | null) => {
+        if (data?.usage && data.usage.knowledgeBaseDocsLimit === 0) {
+          setShowTrialGate(true);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const loadData = useCallback(async () => {
@@ -118,14 +143,23 @@ export default function KnowledgeBasePage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setStatusMessage(
-          `Indexed "${data.document?.name}" (${data.document?.chunkCount ?? 1} searchable RAG chunks).`
-        );
+        setStatusMessage({
+          text: `Indexed "${data.document?.name}" (${data.document?.chunkCount ?? 1} searchable RAG chunks).`,
+          tone: "success",
+        });
         await loadData();
       } else {
         const data = await res.json().catch(() => ({}));
-        setStatusMessage(data.error || "Failed to upload document.");
+        setStatusMessage({
+          text: data.error || "Failed to upload document.",
+          tone: "error",
+        });
       }
+    } catch {
+      setStatusMessage({
+        text: "Network error while uploading document.",
+        tone: "error",
+      });
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -145,6 +179,8 @@ export default function KnowledgeBasePage() {
       setAddingGroup(false);
       toast.success("Group created");
       await loadData();
+    } else {
+      toast.error("Failed to create group");
     }
   };
 
@@ -183,30 +219,37 @@ export default function KnowledgeBasePage() {
     }
   };
 
-  const handleDeleteDocument = async (id: string) => {
-    const res = await fetch(
-      `/api/knowledge-base/documents/${encodeURIComponent(id)}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
-      setDocuments((prev) => prev.filter((d) => d.id !== id));
-      setSelectedDocIds((prev) => prev.filter((x) => x !== id));
-    }
-  };
-
-  const handleBulkDelete = async () => {
-    if (selectedDocIds.length === 0) return;
-    const ids = [...selectedDocIds];
-    await Promise.all(
-      ids.map((id) =>
-        fetch(`/api/knowledge-base/documents/${encodeURIComponent(id)}`, {
-          method: "DELETE",
+  const executeConfirmedDelete = async () => {
+    if (confirmDeleteIds.length === 0 || deletingDocs) return;
+    setDeletingDocs(true);
+    try {
+      const results = await Promise.all(
+        confirmDeleteIds.map(async (id) => {
+          const res = await fetch(
+            `/api/knowledge-base/documents/${encodeURIComponent(id)}`,
+            { method: "DELETE" }
+          );
+          return { id, ok: res.ok };
         })
-      )
-    );
-    setDocuments((prev) => prev.filter((d) => !ids.includes(d.id)));
-    setSelectedDocIds([]);
-    toast.success(`Deleted ${ids.length} ${ids.length === 1 ? "document" : "documents"}`);
+      );
+      const succeeded = results.filter((r) => r.ok).map((r) => r.id);
+      const failedCount = results.length - succeeded.length;
+      if (succeeded.length > 0) {
+        setDocuments((prev) => prev.filter((d) => !succeeded.includes(d.id)));
+        setSelectedDocIds((prev) => prev.filter((x) => !succeeded.includes(x)));
+        toast.success(
+          `Deleted ${succeeded.length} ${succeeded.length === 1 ? "document" : "documents"}`
+        );
+      }
+      if (failedCount > 0) {
+        toast.error(
+          `Failed to delete ${failedCount} ${failedCount === 1 ? "document" : "documents"}.`
+        );
+      }
+      setConfirmDeleteIds([]);
+    } finally {
+      setDeletingDocs(false);
+    }
   };
 
   const handleRagSearch = async (e: React.FormEvent) => {
@@ -478,8 +521,14 @@ export default function KnowledgeBasePage() {
               </button>
             </form>
             {statusMessage && (
-              <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
-                {statusMessage}
+              <p
+                className={`mt-2 text-xs ${
+                  statusMessage.tone === "error"
+                    ? "text-destructive"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {statusMessage.text}
               </p>
             )}
           </div>
@@ -588,12 +637,18 @@ export default function KnowledgeBasePage() {
                               />
                             </td>
                             <td className="px-4 py-3">
-                              <div className="font-medium text-foreground">
-                                {doc.name}
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                {doc.chunkCount} indexed RAG chunks
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setPreviewDoc(doc)}
+                                className="cursor-pointer text-left hover:underline"
+                              >
+                                <div className="font-medium text-foreground">
+                                  {doc.name}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {doc.chunkCount} indexed RAG chunks
+                                </div>
+                              </button>
                             </td>
                             <td className="px-4 py-3 text-center">
                               <span className="rounded bg-muted px-2 py-0.5 text-xs font-mono">
@@ -615,7 +670,7 @@ export default function KnowledgeBasePage() {
                             <td className="px-4 py-3 text-center">
                               <button
                                 type="button"
-                                onClick={() => handleDeleteDocument(doc.id)}
+                                onClick={() => setConfirmDeleteIds([doc.id])}
                                 aria-label={`Delete ${doc.name}`}
                                 className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
                               >
@@ -650,7 +705,7 @@ export default function KnowledgeBasePage() {
               </button>
               <button
                 type="button"
-                onClick={handleBulkDelete}
+                onClick={() => setConfirmDeleteIds([...selectedDocIds])}
                 className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-destructive px-3 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
               >
                 <TrashIcon size={14} strokeWidth={1.5} />
@@ -661,7 +716,77 @@ export default function KnowledgeBasePage() {
         )}
       </div>
 
-      {/* Optional Trial Upgrade Gate Overlay (shown when ?plan=trial) */}
+      {/* Document Preview Dialog */}
+      <Dialog
+        open={Boolean(previewDoc)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewDoc(null);
+        }}
+      >
+        <DialogContent className="max-w-xl z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle className="truncate">{previewDoc?.name}</DialogTitle>
+            <DialogDescription>
+              {previewDoc?.type} · {previewDoc?.pages ?? 1} page(s) ·{" "}
+              {previewDoc?.chunkCount ?? 0} indexed RAG chunks
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-80 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+            {previewDoc?.preview || "No text preview available for this document."}
+          </div>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setPreviewDoc(null)}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
+            >
+              Close
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Delete Documents Dialog */}
+      <Dialog
+        open={confirmDeleteIds.length > 0}
+        onOpenChange={(open) => {
+          if (!open && !deletingDocs) setConfirmDeleteIds([]);
+        }}
+      >
+        <DialogContent className="max-w-md z-[12001] bg-background">
+          <DialogHeader>
+            <DialogTitle>
+              Delete {confirmDeleteIds.length}{" "}
+              {confirmDeleteIds.length === 1 ? "document" : "documents"}?
+            </DialogTitle>
+            <DialogDescription>
+              This permanently removes the selected{" "}
+              {confirmDeleteIds.length === 1 ? "document" : "documents"} and
+              their indexed RAG chunks from your Knowledge Base.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <button
+              type="button"
+              disabled={deletingDocs}
+              onClick={() => setConfirmDeleteIds([])}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deletingDocs}
+              onClick={executeConfirmedDelete}
+              className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+            >
+              {deletingDocs ? "Deleting..." : "Delete permanently"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Optional Trial Upgrade Gate Overlay */}
       {showTrialGate && (
         <div
           role="dialog"

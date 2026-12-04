@@ -251,22 +251,43 @@ function ChatHistoryContent() {
 
         {/* Chat list / Empty State */}
         <div className="flex-1 min-h-0 overflow-y-auto pb-20">
-          {filteredChats.length === 0 ? (
+          {!projectsHydrated ? (
+            <div className="space-y-2 rounded-lg border border-[hsl(var(--sidebar-border))] p-4">
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-11 w-full animate-pulse rounded-md bg-muted/60"
+                />
+              ))}
+            </div>
+          ) : filteredChats.length === 0 ? (
             <div className="rounded-lg border border-[hsl(var(--sidebar-border))] p-10 text-center">
               <h3 className="text-xl font-semibold text-foreground">
-                No chats yet
+                {searchQuery.trim() ? "No matching chats" : "No chats yet"}
               </h3>
               <p className="mt-2 text-muted-foreground">
-                Start a new chat to see your history here.
+                {searchQuery.trim()
+                  ? `No chats in "${selectedProject?.name ?? "this project"}" matched "${searchQuery.trim()}".`
+                  : "Start a new chat to see your history here."}
               </p>
               <div className="mt-6">
-                <button
-                  type="button"
-                  onClick={handleStartNewChat}
-                  className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
-                >
-                  Start new chat
-                </button>
+                {searchQuery.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted h-10"
+                  >
+                    Clear search
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleStartNewChat}
+                    className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
+                  >
+                    Start new chat
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -301,7 +322,10 @@ function ChatHistoryContent() {
                     return (
                       <tr
                         key={chat.id}
-                        onClick={() => router.push(`/chat/${chat.id}`)}
+                        onClick={() => {
+                          resetChatStores();
+                          router.push(`/chat/${chat.id}`);
+                        }}
                         className={`cursor-pointer transition-colors hover:bg-[hsl(var(--hover))] ${
                           checked ? "bg-foreground/[0.04]" : ""
                         }`}

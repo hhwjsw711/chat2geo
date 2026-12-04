@@ -37,8 +37,6 @@ import {
   RichMessageItem,
 } from "@/components/chat/chat-message-blocks";
 import {
-  CENTRAL_PARK_CHART,
-  CENTRAL_PARK_REPORT,
   InlineChartBlock,
   ResultArtifact,
   RichChatMessage,
@@ -150,6 +148,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const setSessionRoi = useChatAnalysisStore((state) => state.setSessionRoi);
   const appendRichMessage = useChatAnalysisStore((state) => state.appendMessage);
   const updateRichMessage = useChatAnalysisStore((state) => state.updateMessage);
+  const truncateMessagesFrom = useChatAnalysisStore(
+    (state) => state.truncateMessagesFrom
+  );
   const setMessageFeedback = useChatAnalysisStore(
     (state) => state.setMessageFeedback
   );
@@ -278,7 +279,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     }
 
     if (chartParam === "expanded") {
-      setExpandedChart(CENTRAL_PARK_CHART);
+      const sessionChart =
+        richSession?.messages
+          .slice()
+          .reverse()
+          .find((m) => m.chart)?.chart ?? null;
+      if (sessionChart) {
+        setExpandedChart(sessionChart);
+      }
     }
 
     if (panelParam === "map") {
@@ -293,7 +301,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         toggleArtifactsSidebar();
       }
     } else if (panelParam === "report") {
-      setActiveReportId(CENTRAL_PARK_REPORT.id);
+      const firstReportId = richSession?.reports[0]?.id ?? null;
+      if (firstReportId) {
+        setActiveReportId(firstReportId);
+      }
       setInsightsTab("report");
       if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
         toggleArtifactsSidebar();
@@ -379,8 +390,13 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
 
   const openReportInViewer = useCallback(
     (reportId?: string) => {
-      const targetReport =
-        reportId ?? richSession?.reports[0]?.id ?? CENTRAL_PARK_REPORT.id;
+      const targetReport = reportId ?? richSession?.reports[0]?.id ?? null;
+      if (!targetReport) {
+        useToastMessageStore
+          .getState()
+          .setToastMessage("No report has been generated for this chat yet.", "error");
+        return;
+      }
       setActiveReportId(targetReport);
       setInsightsTab("report");
       if (!useButtonsStore.getState().isArtifactsSidebarOpen) {
@@ -415,15 +431,15 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
             ? "google_drive"
             : "onedrive";
         const status = integrations[providerId];
-        if (!status?.connected) {
-          useToastMessageStore
-            .getState()
-            .setToastMessage(
-              `${target} is not connected yet. Connect it in Integrations or choose Download.`,
-              "error"
-            );
-          return;
-        }
+        useToastMessageStore
+          .getState()
+          .setToastMessage(
+            !status?.connected
+              ? `${target} is not connected. Configure OAuth in Integrations or choose Download.`
+              : `Direct server-to-${target} upload is not configured in this deployment. Use Download to save locally.`,
+            "error"
+          );
+        return;
       }
 
       const escapeHtml = (str: string) =>
@@ -431,7 +447,13 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+
+      const safeColor = (raw?: string) =>
+        raw && /^#[0-9a-fA-F]{3,8}$|^rgb\([\d,\s.]+\)$/.test(raw.trim())
+          ? raw.trim()
+          : "#10b981";
 
       if (artifact.kind === "report") {
         const report =
@@ -443,10 +465,30 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
             .setToastMessage("Report data is not available yet.", "error");
           return;
         }
+        const chartHtml = report.chart
+          ? `<div style="margin:24px 0"><h3>${escapeHtml(report.chart.title)}</h3>${report.chart.bars
+              .map((item) => {
+                const maxVal = Math.max(
+                  report.chart?.maxValue || 100,
+                  ...report.chart!.bars.map((x) => x.value),
+                  1
+                );
+                const pct = Math.min(100, Math.max(2, (item.value / maxVal) * 100));
+                return `<div style="display:grid;grid-template-columns:160px 1fr 80px;gap:10px;align-items:center;margin:6px 0;font-size:13px"><div>${escapeHtml(
+                  item.label
+                )}</div><div style="height:12px;background:#e4e4e7;border-radius:4px;overflow:hidden"><div style="height:100%;width:${pct.toFixed(
+                  1
+                )}%;background:${safeColor(item.color)}"></div></div><div style="text-align:right">${escapeHtml(
+                  item.displayValue
+                )}</div></div>`;
+              })
+              .join("")}</div>`
+          : "";
         const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
 <title>${escapeHtml(report.title)}</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 24px; color: #18181b; line-height: 1.6; }
@@ -485,6 +527,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           .join("")}`
     )
     .join("")}
+  ${chartHtml}
   ${
     report.table
       ? `<table><thead><tr>${report.table.headers
@@ -510,11 +553,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         URL.revokeObjectURL(url);
         useToastMessageStore
           .getState()
-          .setToastMessage(
-            target === "Download"
-              ? `Downloaded "${report.title}" as HTML.`
-              : `Exported "${report.title}" (ready for ${target} sync).`
-          );
+          .setToastMessage(`Downloaded "${report.title}" as HTML.`);
         return;
       }
 
@@ -550,11 +589,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       URL.revokeObjectURL(url);
       useToastMessageStore
         .getState()
-        .setToastMessage(
-          target === "Download"
-            ? `Downloaded "${artifact.title}" as GeoJSON.`
-            : `Exported "${artifact.title}" GeoJSON (ready for ${target} sync).`
-        );
+        .setToastMessage(`Downloaded "${artifact.title}" as GeoJSON.`);
     },
     [integrations, richSession]
   );
@@ -890,6 +925,25 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                 openReportInViewer(data.report.id);
               }
               useUserStore.getState().fetchAndSetUsage();
+              if (
+                typeof window !== "undefined" &&
+                typeof document !== "undefined" &&
+                document.hidden &&
+                useWorkspaceStore.getState().desktopNotifications &&
+                "Notification" in window &&
+                Notification.permission === "granted"
+              ) {
+                try {
+                  new Notification("GeoRetina AI — Analysis complete", {
+                    body:
+                      (serverMsg.introParagraph || serverMsg.text || "Your geospatial analysis is ready.")
+                        .replace(/\*\*/g, "")
+                        .slice(0, 140),
+                  });
+                } catch {
+                  // ignore browser notification errors
+                }
+              }
             } else if (eventName === "error") {
               throw new Error(data.error || "Analysis failed");
             }
@@ -1030,13 +1084,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   );
 
   const handleEditMessage = useCallback(
-    (_messageId: string, newText: string) => {
+    (messageId: string, newText: string) => {
       const trimmed = newText.trim();
       if (!trimmed || isLocalStreaming) return;
+      truncateMessagesFrom(chatId, messageId);
       setIsAutoScrollEnabled(true);
       runInteractiveTurn(trimmed);
     },
-    [isLocalStreaming, runInteractiveTurn]
+    [chatId, isLocalStreaming, truncateMessagesFrom, runInteractiveTurn]
   );
 
   const handleRegenerate = useCallback(
@@ -1044,18 +1099,21 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       if (isLocalStreaming || !richSession) return;
       const idx = richSession.messages.findIndex((m) => m.id === assistantMessageId);
       let promptToRerun: string | null = null;
+      let userMsgId: string | null = null;
       for (let i = idx - 1; i >= 0; i--) {
         if (richSession.messages[i].role === "user") {
           promptToRerun = richSession.messages[i].text;
+          userMsgId = richSession.messages[i].id;
           break;
         }
       }
-      if (promptToRerun) {
+      if (promptToRerun && userMsgId) {
+        truncateMessagesFrom(chatId, userMsgId);
         setIsAutoScrollEnabled(true);
         runInteractiveTurn(promptToRerun);
       }
     },
-    [isLocalStreaming, richSession, runInteractiveTurn]
+    [chatId, isLocalStreaming, richSession, truncateMessagesFrom, runInteractiveTurn]
   );
 
   // Open the artifacts sidebar with the raw map

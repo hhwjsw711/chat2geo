@@ -296,7 +296,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".geojson,.json,.csv,.zip,.tif,.tiff,.asc"
+        accept=".geojson,.json,.csv,.zip,.tif,.tiff,.asc,.kml,.gpx"
         className="hidden"
         onChange={handleFileSelected}
       />
@@ -422,7 +422,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                     <button
                       type="button"
                       data-ribbon-command=""
-                      aria-disabled={!hasSelectedVectorLayer || !selectedLayer?.bbox}
+                      aria-disabled={!selectedLayer?.bbox}
                       onClick={() => {
                         if (selectedLayer?.bbox) {
                           mapActionsRef.current?.zoomToLayer(selectedLayer.bbox);

@@ -100,6 +100,8 @@ interface LocalStoreSchema {
       analysisCreditsUsed: number;
       exportCreditsUsed: number;
       apiRequestsCount: number;
+      planOverride?: "Trial" | "Essentials" | "Pro" | "Enterprise";
+      bonusAnalysisCredits?: number;
     }
   >;
 }
@@ -1912,6 +1914,40 @@ export function incrementUsage(
   }
 }
 
+export function updateSelfHostedBilling(
+  userId: string,
+  input: {
+    plan?: "Trial" | "Essentials" | "Pro" | "Enterprise";
+    addAnalysisCredits?: number;
+  }
+): {
+  planOverride?: "Trial" | "Essentials" | "Pro" | "Enterprise";
+  bonusAnalysisCredits: number;
+} {
+  const store = loadStore();
+  if (!store.usageByUser[userId]) {
+    store.usageByUser[userId] = {
+      messagesUsed: 0,
+      analysisCreditsUsed: 0,
+      exportCreditsUsed: 0,
+      apiRequestsCount: 0,
+    };
+  }
+  const u = store.usageByUser[userId];
+  if (input.plan) {
+    u.planOverride = input.plan;
+  }
+  if (typeof input.addAnalysisCredits === "number" && input.addAnalysisCredits > 0) {
+    const safeAdd = Math.min(5000, Math.floor(input.addAnalysisCredits));
+    u.bonusAnalysisCredits = (u.bonusAnalysisCredits ?? 0) + safeAdd;
+  }
+  persistStore(store);
+  return {
+    planOverride: u.planOverride,
+    bonusAnalysisCredits: u.bonusAnalysisCredits ?? 0,
+  };
+}
+
 export function getUsageSummary(
   userId: string,
   role: string,
@@ -1942,9 +1978,20 @@ export function getUsageSummary(
     (k) => k.userId === userId && !k.revokedAt && !isKeyExpired(k)
   ).length;
 
-  const isEnterprise = tier === "Enterprise";
-  const isPro = tier === "Pro" || isEnterprise || role === "ADMIN";
-  const isTrial = !isPro && (role === "TRIAL" || tier === "Trial");
+  const effectivePlan =
+    u.planOverride ??
+    (tier === "Enterprise"
+      ? "Enterprise"
+      : tier === "Pro" || role === "ADMIN"
+        ? "Pro"
+        : role === "TRIAL" || tier === "Trial"
+          ? "Trial"
+          : "Essentials");
+
+  const isEnterprise = effectivePlan === "Enterprise";
+  const isPro = effectivePlan === "Pro" || isEnterprise;
+  const isTrial = effectivePlan === "Trial";
+  const bonusCredits = u.bonusAnalysisCredits ?? 0;
 
   // Rolling fallback dates (never hardcoded)
   const today = new Date();
@@ -1958,12 +2005,13 @@ export function getUsageSummary(
     (usingEphemeralTmp ? "ephemeral-tmp" : "local-json");
 
   return {
-    plan: isEnterprise ? "Enterprise" : isPro ? "Pro" : "Essentials",
+    plan: effectivePlan,
     role,
     messagesUsed: u.messagesUsed,
     messagesLimit: isEnterprise ? 2000 : isPro ? 300 : isTrial ? 10 : 100,
     analysisCreditsUsed: u.analysisCreditsUsed,
-    analysisCreditsLimit: isEnterprise ? 1000 : isPro ? 200 : isTrial ? 10 : 50,
+    analysisCreditsLimit:
+      (isEnterprise ? 1000 : isPro ? 200 : isTrial ? 10 : 50) + bonusCredits,
     exportCreditsUsed: u.exportCreditsUsed,
     exportCreditsLimit: isEnterprise ? 500 : isPro ? 100 : isTrial ? 0 : 20,
     knowledgeBaseDocsCount: docsCount,
@@ -1977,7 +2025,7 @@ export function getUsageSummary(
           ? 256 * 1024 ** 2
           : 1024 ** 3,
     chatSharesCount: sharedReportsCount,
-    chatSharesLimit: isPro ? 50 : 0,
+    chatSharesLimit: isEnterprise ? 200 : isPro ? 50 : isTrial ? 0 : 10,
     apiRequestsCount: u.apiRequestsCount,
     apiKeysCount: activeApiKeys,
     maxAreaSqKm: isEnterprise ? 2500 : isPro ? 250 : isTrial ? 20 : 50,

@@ -20,6 +20,7 @@ import {
   ProjectIcon,
 } from "@/components/projects/project-icon";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
+import useToastMessageStore from "@/stores/use-toast-message-store";
 
 export default function EditProjectModal() {
   const editingProjectId = useWorkspaceStore((s) => s.editingProjectId);
@@ -33,12 +34,14 @@ export default function EditProjectModal() {
   const [description, setDescription] = useState("");
   const [icon, setIcon] = useState("folder");
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (project) {
       setName(project.name);
       setDescription(project.description);
       setIcon(project.icon || "folder");
+      setSaving(false);
     }
   }, [project]);
 
@@ -53,21 +56,32 @@ export default function EditProjectModal() {
     PROJECT_ICON_OPTIONS.find((opt) => opt.id === icon) ??
     PROJECT_ICON_OPTIONS[0];
 
-  const handleSave = () => {
-    if (!project || !isDirty) return;
-    updateProject(project.id, {
-      name: name.trim(),
-      description,
-      icon,
-    });
-    setEditingProjectId(null);
+  const handleSave = async () => {
+    if (!project || !isDirty || saving) return;
+    setSaving(true);
+    try {
+      const ok = await updateProject(project.id, {
+        name: name.trim(),
+        description,
+        icon,
+      });
+      if (!ok) {
+        useToastMessageStore
+          .getState()
+          .setToastMessage("Failed to save project changes. Please try again.", "error");
+        return;
+      }
+      setEditingProjectId(null);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <Dialog
       open={Boolean(project)}
       onOpenChange={(open) => {
-        if (!open) setEditingProjectId(null);
+        if (!open && !saving) setEditingProjectId(null);
       }}
     >
       <DialogContent className="max-w-md z-[12001] bg-background">
@@ -198,18 +212,19 @@ export default function EditProjectModal() {
         <DialogFooter className="flex flex-col-reverse sm:flex-row sm:space-x-2 sm:justify-end gap-2">
           <button
             type="button"
+            disabled={saving}
             onClick={() => setEditingProjectId(null)}
-            className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-10 px-4 py-2"
+            className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none disabled:pointer-events-none disabled:opacity-40 border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-10 px-4 py-2"
           >
             Cancel
           </button>
           <button
             type="button"
-            disabled={!isDirty}
+            disabled={!isDirty || saving}
             onClick={handleSave}
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none disabled:pointer-events-none disabled:opacity-30 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
           >
-            Save changes
+            {saving ? "Saving..." : "Save changes"}
           </button>
         </DialogFooter>
       </DialogContent>

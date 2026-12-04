@@ -48,6 +48,8 @@ export default function BillingRenewPage() {
   const storeLicenseEnd = useUserStore((s) => s.licenseEndDate);
 
   const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/usage")
@@ -55,19 +57,41 @@ export default function BillingRenewPage() {
       .then((data: { usage?: BackendUsageSummary } | null) => {
         if (data?.usage) setUsage(data.usage);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   const userEmail = storeEmail || "Signed-in account";
-  const currentPlan = usage?.plan ?? "Pro";
+  const currentPlan = usage?.plan ?? (loading ? "Loading..." : "Essentials");
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
-  const isEssentialsCurrent = currentPlan.toLowerCase() === "essentials";
-  const isProCurrent = currentPlan.toLowerCase() === "pro";
+  const isEssentialsCurrent =
+    !loading && currentPlan.toLowerCase() === "essentials";
+  const isProCurrent = !loading && currentPlan.toLowerCase() === "pro";
 
-  const handleCheckout = (planLabel: string) => {
-    toast(
-      `Self-hosted deployment: configure Paddle billing webhooks to enable live checkout for ${planLabel}.`
-    );
+  const handleCheckout = async (planId: "Essentials" | "Pro", planLabel: string) => {
+    setUpdatingPlan(planId);
+    try {
+      const res = await fetch("/api/v1/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "switch_plan", plan: planId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        usage?: BackendUsageSummary;
+        error?: { message?: string };
+      };
+      if (res.ok && data.usage) {
+        setUsage(data.usage);
+        toast.success(`Switched self-hosted workspace plan to ${planLabel}.`);
+      } else {
+        toast.error(
+          data.error?.message ||
+            `Unable to switch to ${planLabel}. Check payment gateway configuration.`
+        );
+      }
+    } finally {
+      setUpdatingPlan(null);
+    }
   };
 
   return (
@@ -222,10 +246,15 @@ export default function BillingRenewPage() {
 
                 <button
                   type="button"
-                  onClick={() => handleCheckout("Essentials ($69/month)")}
-                  className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium border border-zinc-200/80 bg-transparent text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5"
+                  disabled={updatingPlan !== null}
+                  onClick={() => handleCheckout("Essentials", "Essentials ($69/month)")}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium border border-zinc-200/80 bg-transparent text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5 disabled:opacity-50"
                 >
-                  {isEssentialsCurrent ? "Renew Essentials" : "Switch to Essentials"}
+                  {updatingPlan === "Essentials"
+                    ? "Updating plan..."
+                    : isEssentialsCurrent
+                    ? "Renew Essentials"
+                    : "Switch to Essentials"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -302,10 +331,15 @@ export default function BillingRenewPage() {
 
                 <button
                   type="button"
-                  onClick={() => handleCheckout("Pro ($169/month)")}
-                  className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium bg-emerald-600 text-white shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] hover:bg-emerald-500 dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-400 dark:shadow-[0_8px_24px_-6px_rgba(16,185,129,0.4)]"
+                  disabled={updatingPlan !== null}
+                  onClick={() => handleCheckout("Pro", "Pro ($169/month)")}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium bg-emerald-600 text-white shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] hover:bg-emerald-500 dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-400 dark:shadow-[0_8px_24px_-6px_rgba(16,185,129,0.4)] disabled:opacity-50"
                 >
-                  {isProCurrent ? "Renew Pro" : "Upgrade to Pro"}
+                  {updatingPlan === "Pro"
+                    ? "Updating plan..."
+                    : isProCurrent
+                    ? "Renew Pro"
+                    : "Upgrade to Pro"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}

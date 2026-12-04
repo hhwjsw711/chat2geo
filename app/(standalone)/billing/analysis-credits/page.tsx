@@ -39,6 +39,8 @@ const CREDIT_PACKS = [
 
 export default function AnalysisCreditsPage() {
   const [usage, setUsage] = useState<BackendUsageSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [purchasingPack, setPurchasingPack] = useState<number | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/usage")
@@ -46,17 +48,40 @@ export default function AnalysisCreditsPage() {
       .then((data: { usage?: BackendUsageSummary } | null) => {
         if (data?.usage) setUsage(data.usage);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   const used = usage?.analysisCreditsUsed ?? 0;
-  const limit = usage?.analysisCreditsLimit ?? 200;
+  const limit = usage?.analysisCreditsLimit ?? 0;
   const remaining = Math.max(0, limit - used);
 
-  const handlePurchase = (credits: number, price: string) => {
-    toast(
-      `Self-hosted deployment: connect Paddle checkout webhooks to purchase ${credits} analysis credits (${price}).`
-    );
+  const handlePurchase = async (credits: number, price: string) => {
+    setPurchasingPack(credits);
+    try {
+      const res = await fetch("/api/v1/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add_credits", credits }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        usage?: BackendUsageSummary;
+        error?: { message?: string };
+      };
+      if (res.ok && data.usage) {
+        setUsage(data.usage);
+        toast.success(
+          `Added +${credits} analysis credits to your self-hosted workspace.`
+        );
+      } else {
+        toast.error(
+          data.error?.message ||
+            `Could not add ${credits} credits (${price}). Check billing configuration.`
+        );
+      }
+    } finally {
+      setPurchasingPack(null);
+    }
   };
 
   return (
@@ -92,9 +117,9 @@ export default function AnalysisCreditsPage() {
               Current balance
             </div>
             <div className="mt-1 text-2xl font-bold tabular-nums">
-              {remaining}{" "}
+              {loading ? "—" : remaining}{" "}
               <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-                / {limit} credits remaining
+                {loading ? "loading..." : `/ ${limit} credits remaining`}
               </span>
             </div>
           </aside>
@@ -133,7 +158,7 @@ export default function AnalysisCreditsPage() {
               <ul className="my-5 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
                 <li className="flex items-center gap-2">
                   <CheckThickIcon size={12} strokeWidth={3} className="text-emerald-600 dark:text-emerald-400" />
-                  Valid for all 12 geospatial analysis engines
+                  Valid for all 14 geospatial analysis engines
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckThickIcon size={12} strokeWidth={3} className="text-emerald-600 dark:text-emerald-400" />
@@ -143,14 +168,17 @@ export default function AnalysisCreditsPage() {
 
               <button
                 type="button"
+                disabled={purchasingPack !== null}
                 onClick={() => handlePurchase(pack.credits, pack.price)}
-                className={`inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-sm text-sm font-medium transition-colors ${
+                className={`inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-sm text-sm font-medium transition-colors disabled:opacity-50 ${
                   pack.featured
                     ? "bg-emerald-600 text-white hover:bg-emerald-500"
                     : "border border-zinc-200/80 hover:bg-zinc-50 dark:border-white/10 dark:hover:bg-white/5"
                 }`}
               >
-                Purchase {pack.credits} credits
+                {purchasingPack === pack.credits
+                  ? "Applying credits..."
+                  : `Add ${pack.credits} credits`}
                 <ChevronRightIcon size={15} strokeWidth={1.6} />
               </button>
             </div>

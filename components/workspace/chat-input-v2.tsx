@@ -227,15 +227,25 @@ export default function ChatInputV2({
         .catch(() => null),
     ])
       .then(([roiRes, docRes]) => {
-        if (Array.isArray(roiRes?.geometries)) {
-          setLibraryRois(roiRes.geometries);
-        }
+        const roiList = Array.isArray(roiRes?.roi_geometries)
+          ? roiRes.roi_geometries
+          : Array.isArray(roiRes?.geometries)
+            ? roiRes.geometries
+            : [];
+        setLibraryRois(roiList);
         if (Array.isArray(docRes?.documents)) {
           setLibraryDocs(docRes.documents);
         }
       })
       .finally(() => setLibraryLoading(false));
   }, [libraryOpen]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(240, Math.max(56, el.scrollHeight))}px`;
+  }, [value]);
 
   const activeProject =
     projects.find((p) => p.id === activeProjectId) ?? projects[0];
@@ -469,13 +479,39 @@ export default function ChatInputV2({
           previewText: text.slice(0, 4000),
         });
       } else {
-        newlyAttached.push({
-          id,
-          name: file.name,
-          kind: "document",
-          sizeBytes: file.size,
-          previewText: `Attached geospatial file: ${file.name} (${formatBytes(file.size)})`,
-        });
+        try {
+          const form = new FormData();
+          form.append("file", file);
+          const res = await fetch("/api/v1/uploads", {
+            method: "POST",
+            body: form,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            useToastMessageStore
+              .getState()
+              .setToastMessage(
+                data.error || `Failed to upload "${file.name}" (HTTP ${res.status}).`,
+                "error"
+              );
+            continue;
+          }
+          const uploadId = data.upload?.id ?? id;
+          newlyAttached.push({
+            id: uploadId,
+            name: file.name,
+            kind: "document",
+            sizeBytes: file.size,
+            previewText: `Uploaded geospatial file: ${file.name} (${formatBytes(file.size)}, upload ID ${uploadId})`,
+          });
+          useToastMessageStore
+            .getState()
+            .setToastMessage(`Uploaded "${file.name}" to workspace assets.`);
+        } catch {
+          useToastMessageStore
+            .getState()
+            .setToastMessage(`Network error uploading "${file.name}".`, "error");
+        }
       }
     }
 
@@ -919,18 +955,25 @@ export default function ChatInputV2({
                     </DropdownMenuItem>
 
                     <DropdownMenuItem
-                      disabled
-                      className="relative flex items-start gap-3 rounded-lg px-3 py-2.5 cursor-not-allowed opacity-50"
+                      onClick={() => setAgentMode("super")}
+                      className="relative flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 focus:bg-foreground/5"
                     >
-                      <AgentModeCube size={12.1} muted className="mt-0.5" />
+                      <AgentModeCube size={12.1} className="mt-0.5" />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm leading-none text-foreground font-medium">
+                          <span className="text-sm leading-none text-foreground font-semibold">
                             Super
                           </span>
+                          {agentMode === "super" && (
+                            <CheckIcon
+                              size={14}
+                              strokeWidth={2.5}
+                              className="shrink-0 text-foreground"
+                            />
+                          )}
                         </div>
                         <span className="text-xs leading-snug text-muted-foreground">
-                          Subscribe to use deeper outputs and follow-up-ready artifacts.
+                          Deeper multi-source synthesis, executive reports, and rich follow-up artifacts.
                         </span>
                       </div>
                     </DropdownMenuItem>

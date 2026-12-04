@@ -39,8 +39,6 @@ import ReportViewer from "@/components/workspace/report-viewer";
 import {
   AnalysisMapLayer,
   CENTRAL_PARK_LAYER,
-  CENTRAL_PARK_REPORT,
-  FOREST_LOSS_DOC_REPORT,
   useChatAnalysisStore,
 } from "@/stores/use-chat-analysis-store";
 import { convertAnalysisLayerToStudioLayer } from "@/lib/studio-geoprocessing";
@@ -289,10 +287,50 @@ export default function InsightsViewer({
   const setIsROIDrawingActive = useROIStore((s) => s.setIsROIDrawingActive);
   const roiGeometries = useROIStore((s) => s.roiGeometries);
   const addRoiGeometry = useROIStore((s) => s.addRoiGeometry);
+  const removeRoiGeometry = useROIStore((s) => s.removeRoiGeometry);
   const setSelectedGeometryByName = useROIStore(
     (s) => s.setSelectedGeometryByName
   );
   const setIsRoiFinalized = useROIStore((s) => s.setIsRoiFinalized);
+
+  // Hydrate persisted ROIs from backend on mount
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/roi-geometries")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const list = (data.roi_geometries ?? data.rois ?? data.data ?? []) as Array<{
+          id?: string;
+          name?: string;
+          geometry?: GeoJSON.Geometry;
+          source?: string;
+        }>;
+        for (const item of list) {
+          if (item?.id && item?.name && item?.geometry) {
+            const validSource =
+              item.source === "drawn" ||
+              item.source === "generated" ||
+              item.source === "arcgis" ||
+              item.source === "attached"
+                ? item.source
+                : "drawn";
+            addRoiGeometry({
+              id: item.id,
+              name: item.name,
+              geometry: item.geometry,
+              source: validSource,
+            });
+          }
+        }
+      })
+      .catch(() => {
+        // Offline or unauthenticated
+      });
+    return () => {
+      active = false;
+    };
+  }, [addRoiGeometry]);
 
   const mapLayers = useMapLayersStore((s) => s.mapLayers);
   const setMapCurrent = useMapLayersStore((s) => s.setMapCurrent);
@@ -325,9 +363,8 @@ export default function InsightsViewer({
   );
   const activeReport =
     activeSession?.reports.find((r) => r.id === activeReportId) ??
-    (activeReportId === FOREST_LOSS_DOC_REPORT.id
-      ? FOREST_LOSS_DOC_REPORT
-      : activeSession?.reports[0] ?? CENTRAL_PARK_REPORT);
+    activeSession?.reports[0] ??
+    null;
 
   const [layersDrawerOpen, setLayersDrawerOpen] = useState(
     initialLayersDrawerOpen
@@ -424,9 +461,9 @@ export default function InsightsViewer({
     return [...sessionLayers, ...extras];
   }, [sessionLayers, mapLayers]);
 
-  // Initialize MapLibre map
+  // Initialize MapLibre map (unmounted while embedded Studio is active to prevent dual WebGL contexts)
   useEffect(() => {
-    if (!mapContainerRef.current || mapInstanceRef.current) return;
+    if (isStudioLayout || !mapContainerRef.current || mapInstanceRef.current) return;
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
@@ -623,11 +660,14 @@ export default function InsightsViewer({
       map.remove();
       mapInstanceRef.current = null;
       scaleControlRef.current = null;
+      syncedDynamicLayerIdsRef.current = [];
+      syncedDynamicSourceIdsRef.current = [];
       setMapCurrent(null);
       setMapLoaded(false);
+      setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isStudioLayout]);
 
   // Dynamically update ScaleControl unit when unitSystem changes
   useEffect(() => {
@@ -651,23 +691,29 @@ export default function InsightsViewer({
   // Sync basemap visibility
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
     try {
-      map.setLayoutProperty(
-        "satellite-layer",
-        "visibility",
-        basemapOption === "roadmap" ? "none" : "visible"
-      );
-      map.setLayoutProperty(
-        "streets-layer",
-        "visibility",
-        basemapOption === "roadmap" ? "visible" : "none"
-      );
-      map.setLayoutProperty(
-        "hybrid-labels-layer",
-        "visibility",
-        basemapOption === "hybrid" ? "visible" : "none"
-      );
+      if (map.getLayer("satellite-layer")) {
+        map.setLayoutProperty(
+          "satellite-layer",
+          "visibility",
+          basemapOption === "roadmap" ? "none" : "visible"
+        );
+      }
+      if (map.getLayer("streets-layer")) {
+        map.setLayoutProperty(
+          "streets-layer",
+          "visibility",
+          basemapOption === "roadmap" ? "visible" : "none"
+        );
+      }
+      if (map.getLayer("hybrid-labels-layer")) {
+        map.setLayoutProperty(
+          "hybrid-labels-layer",
+          "visibility",
+          basemapOption === "hybrid" ? "visible" : "none"
+        );
+      }
     } catch {
       // style hydrating
     }
@@ -676,7 +722,7 @@ export default function InsightsViewer({
   // Real 3D Terrain + Camera Pitch toggle (replaces fake 13% spinner)
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
     try {
       if (insightsTab === "3d") {
         if (map.getSource("georetina-dem")) {
@@ -703,10 +749,27 @@ export default function InsightsViewer({
     }
   }, [insightsTab, terrainExaggeration, mapReady]);
 
-  // Sync ALL analysis layers simultaneously in drawing order (bottom-to-top, top layer first)
+  // Structural key excludes opacity & visibility so slider drag / eye toggle updates in-place without tearing down raster tiles
+  const is3DMode = insightsTab === "3d";
+  const combinedLayersRef = useRef(combinedLayers);
+  combinedLayersRef.current = combinedLayers;
+  const structuralLayerKey = useMemo(
+    () =>
+      combinedLayers
+        .map(
+          (l) =>
+            `${l.id}|${l.tileUrl ?? ""}|${l.geojson?.features?.length ?? 0}|${
+              l.bounds ? l.bounds.flat().join(",") : ""
+            }`
+        )
+        .join("::"),
+    [combinedLayers]
+  );
+
+  // 1) Structural sync: add/remove/reorder sources & layers ONLY when layer topology or 2D/3D mode changes
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
 
     try {
       // Remove previously rendered dynamic layers & sources
@@ -724,7 +787,7 @@ export default function InsightsViewer({
         : undefined;
 
       // Render bottom-to-top so combinedLayers[0] appears on top
-      const ordered = [...combinedLayers].reverse();
+      const ordered = [...combinedLayersRef.current].reverse();
 
       for (const layer of ordered) {
         const vis = layer.visible ? "visible" : "none";
@@ -771,7 +834,7 @@ export default function InsightsViewer({
             });
             nextSourceIds.push(vSrc);
 
-            if (insightsTab === "3d") {
+            if (is3DMode) {
               map.addLayer(
                 {
                   id: vExt,
@@ -906,12 +969,59 @@ export default function InsightsViewer({
     } catch {
       // style transitioning
     }
-  }, [mapReady, combinedLayers, insightsTab]);
+  }, [mapReady, structuralLayerKey, is3DMode]);
+
+  // 2) In-place opacity & visibility sync (never tears down raster tile sources on slider drag or eye toggle)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapReady) return;
+    try {
+      for (const layer of combinedLayers) {
+        const vis = layer.visible ? "visible" : "none";
+        const safeId = layer.id.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const rLayer = `dyn-raster-lyr-${safeId}`;
+        if (map.getLayer(rLayer)) {
+          map.setLayoutProperty(rLayer, "visibility", vis);
+          map.setPaintProperty(rLayer, "raster-opacity", layer.opacity);
+        }
+        const vFill = `dyn-vec-fill-${safeId}`;
+        if (map.getLayer(vFill)) {
+          map.setLayoutProperty(vFill, "visibility", vis);
+          map.setPaintProperty(vFill, "fill-opacity", layer.opacity);
+        }
+        const vExt = `dyn-vec-ext-${safeId}`;
+        if (map.getLayer(vExt)) {
+          map.setLayoutProperty(vExt, "visibility", vis);
+          map.setPaintProperty(
+            vExt,
+            "fill-extrusion-opacity",
+            Math.min(0.88, layer.opacity)
+          );
+        }
+        const vLine = `dyn-vec-line-${safeId}`;
+        if (map.getLayer(vLine)) {
+          map.setLayoutProperty(vLine, "visibility", vis);
+          map.setPaintProperty(vLine, "line-opacity", layer.opacity);
+        }
+        const vCircle = `dyn-vec-circle-${safeId}`;
+        if (map.getLayer(vCircle)) {
+          map.setLayoutProperty(vCircle, "visibility", vis);
+          map.setPaintProperty(vCircle, "circle-opacity", layer.opacity);
+        }
+        const bLyr = `dyn-box-lyr-${safeId}`;
+        if (map.getLayer(bLyr)) {
+          map.setLayoutProperty(bLyr, "visibility", vis);
+        }
+      }
+    } catch {
+      // ignore mid-transition
+    }
+  }, [mapReady, combinedLayers, is3DMode]);
 
   // Sync saved ROIs to map overlay
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
     const src = map.getSource("georetina-saved-rois") as
       | maplibregl.GeoJSONSource
       | undefined;
@@ -926,13 +1036,16 @@ export default function InsightsViewer({
     src.setData({ type: "FeatureCollection", features });
   }, [roiGeometries, mapReady]);
 
-  // Fly to focused or top analysis layer
+  // Fly to focused or top analysis layer ONLY when focus or top layer identity changes (not on opacity/visibility edits)
+  const sessionLayersRef = useRef(sessionLayers);
+  sessionLayersRef.current = sessionLayers;
   const topLayerKey = `${focusedLayerId ?? ""}:${sessionLayers[0]?.id ?? ""}:${sessionLayers.length}`;
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
+    const layersSnapshot = sessionLayersRef.current;
     const target =
-      sessionLayers.find((l) => l.id === focusedLayerId) ?? sessionLayers[0];
+      layersSnapshot.find((l) => l.id === focusedLayerId) ?? layersSnapshot[0];
     if (!target) return;
     try {
       map.flyTo({
@@ -943,7 +1056,7 @@ export default function InsightsViewer({
     } catch {
       // ignore
     }
-  }, [mapReady, focusedLayerId, sessionLayers, topLayerKey]);
+  }, [mapReady, focusedLayerId, topLayerKey]);
 
   // Real Interactive Draw ROI Map Event Handlers
   const cancelRoiDrawing = useCallback(() => {
@@ -956,8 +1069,20 @@ export default function InsightsViewer({
 
   const finishPolygonRoi = useCallback(
     (pts: [number, number][]) => {
-      if (pts.length < 3) return;
-      const closed: [number, number][] = [...pts, pts[0]];
+      // Remove consecutive duplicate / near-identical vertices (e.g. from double-click firing two click events)
+      const deduped: [number, number][] = [];
+      for (const p of pts) {
+        const last = deduped[deduped.length - 1];
+        if (
+          !last ||
+          Math.abs(last[0] - p[0]) > 1e-6 ||
+          Math.abs(last[1] - p[1]) > 1e-6
+        ) {
+          deduped.push(p);
+        }
+      }
+      if (deduped.length < 3) return;
+      const closed: [number, number][] = [...deduped, deduped[0]];
       const poly: GeoJSON.Polygon = {
         type: "Polygon",
         coordinates: [closed],
@@ -1001,7 +1126,17 @@ export default function InsightsViewer({
             return [prev[0], pt];
           });
         } else {
-          setRoiVertices((prev) => [...prev, pt]);
+          setRoiVertices((prev) => {
+            const last = prev[prev.length - 1];
+            if (
+              last &&
+              Math.abs(last[0] - pt[0]) < 1e-6 &&
+              Math.abs(last[1] - pt[1]) < 1e-6
+            ) {
+              return prev;
+            }
+            return [...prev, pt];
+          });
         }
         return;
       }
@@ -1055,7 +1190,7 @@ export default function InsightsViewer({
   // Render live Draw ROI preview geometry on MapLibre
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
     const src = map.getSource("georetina-draw-preview") as
       | maplibregl.GeoJSONSource
       | undefined;
@@ -1115,7 +1250,7 @@ export default function InsightsViewer({
   // Render live Turf Measure overlay on MapLibre
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map || !mapReady || !map.isStyleLoaded()) return;
+    if (!map || !mapReady) return;
     const src = map.getSource("georetina-measure") as
       | maplibregl.GeoJSONSource
       | undefined;
@@ -1242,10 +1377,12 @@ export default function InsightsViewer({
       });
       if (res.ok) {
         const data = (await res.json()) as {
+          roi_geometry?: { id?: string };
           roi?: { id?: string };
           data?: { id?: string };
         };
-        persistedId = data.roi?.id ?? data.data?.id ?? localId;
+        persistedId =
+          data.roi_geometry?.id ?? data.roi?.id ?? data.data?.id ?? localId;
       }
     } catch {
       // Keep local ROI if offline
@@ -1266,6 +1403,43 @@ export default function InsightsViewer({
       setIsROIDrawingActive(false);
     }
   };
+
+  const handleDeleteRoi = useCallback(
+    async (roiId: string) => {
+      removeRoiGeometry(roiId);
+      try {
+        await fetch(`/api/v1/roi-geometries/${encodeURIComponent(roiId)}`, {
+          method: "DELETE",
+        });
+      } catch {
+        // ignore offline delete error
+      }
+    },
+    [removeRoiGeometry]
+  );
+
+  const handleZoomToRoi = useCallback((geometry: GeoJSON.Geometry) => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    try {
+      const [w, s, e, n] = turf.bbox({
+        type: "Feature",
+        properties: {},
+        geometry,
+      });
+      if (Number.isFinite(w) && Number.isFinite(e)) {
+        map.fitBounds(
+          [
+            [w, s],
+            [e, n],
+          ],
+          { padding: 56, duration: 700, maxZoom: 15 }
+        );
+      }
+    } catch {
+      // ignore invalid geometry
+    }
+  }, []);
 
   // Live geocoding lookup for global address search
   const [liveAddressResults, setLiveAddressResults] = useState<
@@ -1726,18 +1900,37 @@ export default function InsightsViewer({
         )}
         {!isStudioLayout && insightsTab === "report" && (
           <div className="absolute inset-0 z-[1500]">
-            <ReportViewer
-              report={activeReport}
-              isMaximized={isMaximized}
-              onToggleMaximize={() => setIsMaximized((prev) => !prev)}
-            />
+            {activeReport ? (
+              <ReportViewer
+                report={activeReport}
+                isMaximized={isMaximized}
+                onToggleMaximize={() => setIsMaximized((prev) => !prev)}
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center bg-background px-6 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  No report generated for this chat yet
+                </p>
+                <p className="mt-1.5 max-w-sm text-xs text-muted-foreground">
+                  Run a geospatial analysis in chat to generate an interactive
+                  report with charts, tables, and exportable insights.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setInsightsTab("map")}
+                  className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                >
+                  <MapPinTabIcon size={13} strokeWidth={1.8} />
+                  Return to Map
+                </button>
+              </div>
+            )}
           </div>
         )}
+        {!isStudioLayout && (
         <div
           className={`relative isolate flex-1 min-h-0 w-full flex flex-col ${
-            isStudioLayout || insightsTab === "report"
-              ? "invisible pointer-events-none"
-              : ""
+            insightsTab === "report" ? "invisible pointer-events-none" : ""
           }`}
         >
           <div className="relative flex-1 min-h-0 w-full overflow-hidden">
@@ -2401,6 +2594,60 @@ export default function InsightsViewer({
                         })}
                       </ul>
                     )}
+
+                    {roiGeometries.length > 0 && (
+                      <div className="border-t border-sidebar-border/80 px-3 py-2.5">
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Saved Regions (ROI)
+                          </span>
+                          <span className="text-[11px] tabular-nums text-muted-foreground">
+                            {roiGeometries.length}
+                          </span>
+                        </div>
+                        <ul className="space-y-1">
+                          {roiGeometries.map((roi) => (
+                            <li
+                              key={roi.id}
+                              className="flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-foreground/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-amber-500 bg-amber-500/25" />
+                                <span className="truncate font-medium text-foreground">
+                                  {roi.name}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                {roi.geometry && (
+                                  <button
+                                    type="button"
+                                    title={`Zoom to ${roi.name}`}
+                                    aria-label={`Zoom to ${roi.name}`}
+                                    onClick={() =>
+                                      handleZoomToRoi(
+                                        roi.geometry as GeoJSON.Geometry
+                                      )
+                                    }
+                                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                                  >
+                                    <SearchIcon size={13} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title={`Delete ${roi.name}`}
+                                  aria-label={`Delete ${roi.name}`}
+                                  onClick={() => handleDeleteRoi(roi.id)}
+                                  className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-red-600"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2894,6 +3141,7 @@ export default function InsightsViewer({
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

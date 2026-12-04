@@ -15,7 +15,6 @@ import {
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import {
   convertAnalysisLayerToStudioLayer,
-  createSampleDemRasterLayer,
   safeBbox,
 } from "@/lib/studio-geoprocessing";
 import {
@@ -55,6 +54,8 @@ interface RemoteKbDoc {
   mimeType?: string;
   sizeBytes?: number;
   updatedAt?: string;
+  preview?: string;
+  contentPreview?: string;
   excerpt?: string;
   content?: string;
 }
@@ -162,7 +163,9 @@ export default function StudioAssetsLibraryModal({
       .then(([roiRes, docRes]) => {
         if (!active) return;
         if (roiRes.status === "fulfilled" && roiRes.value) {
-          const list = Array.isArray(roiRes.value.rois)
+          const list = Array.isArray(roiRes.value.roi_geometries)
+            ? roiRes.value.roi_geometries
+            : Array.isArray(roiRes.value.rois)
             ? roiRes.value.rois
             : Array.isArray(roiRes.value.data)
             ? roiRes.value.data
@@ -270,7 +273,13 @@ export default function StudioAssetsLibraryModal({
               document: doc.name,
               type: doc.mimeType ?? "text/plain",
               size_bytes: doc.sizeBytes ?? 0,
-              excerpt: (doc.excerpt ?? doc.content ?? "").slice(0, 240),
+              excerpt: (
+                doc.preview ??
+                doc.contentPreview ??
+                doc.excerpt ??
+                doc.content ??
+                ""
+              ).slice(0, 240),
             },
           ],
           fields: ["document", "type", "size_bytes", "excerpt"],
@@ -323,34 +332,11 @@ export default function StudioAssetsLibraryModal({
       });
     });
 
-    // 4. Connected accounts + Open Elevation DEM starter raster
-    const connectedProviders = Object.entries(integrations).filter(
-      ([, v]) => v?.connected
-    );
-    connectedProviders.forEach(([provider, status]) => {
-      const label =
-        provider === "arcgis_online"
-          ? "ArcGIS Online"
-          : provider === "google_drive"
-          ? "Google Drive"
-          : "Microsoft OneDrive";
-      items.push({
-        id: `conn-${provider}`,
-        source: "connected",
-        name: `${label} — Workspace Terrain DEM`,
-        subtitle: `Connected (${status.accountLabel || "Active"}) · 64×64 Elevation Raster`,
-        badge: "DEM Raster",
-        toStudioLayer: (count) =>
-          createSampleDemRasterLayer(
-            [-73.966, 40.7825],
-            `${label} Elevation DEM`,
-            count
-          ),
-      });
-    });
+    // 4. Connected accounts: external cloud file browsing requires live OAuth provider tokens;
+    // do not synthesize fake raster/vector layers here.
 
     return items;
-  }, [sessions, localRois, remoteRois, remoteDocs, integrations]);
+  }, [sessions, localRois, remoteRois, remoteDocs]);
 
   const countsByTab = useMemo(() => {
     const counts: Record<AssetSourceTab, number> = {
@@ -439,26 +425,22 @@ export default function StudioAssetsLibraryModal({
     setOpen(false);
   };
 
-  const handleLoadDemSample = () => {
-    const layer = createSampleDemRasterLayer(
-      [-73.966, 40.7825],
-      "Manhattan_Terrain_DEM",
-      studioLayers.length
-    );
-    addLayer(layer);
-    addJob({
-      id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: `Add ${layer.name}`,
-      category: "data",
-      status: "completed",
-      detail: `Loaded 64×64 DEM raster grid (${layer.raster?.min.toFixed(0)}–${layer.raster?.max.toFixed(0)} m)`,
-      createdAt: new Date().toISOString(),
-      durationMs: 2,
-      outputLayerId: layer.id,
-    });
-    if (layer.bbox) mapActionsRef?.current?.zoomToLayer(layer.bbox);
-    setOpen(false);
-  };
+  const connectedIntegrationList = useMemo(
+    () =>
+      Object.entries(integrations)
+        .filter(([, v]) => v?.connected)
+        .map(([provider, status]) => ({
+          provider,
+          label:
+            provider === "arcgis_online"
+              ? "ArcGIS Online"
+              : provider === "google_drive"
+              ? "Google Drive"
+              : "Microsoft OneDrive",
+          account: status.accountLabel || "Connected",
+        })),
+    [integrations]
+  );
 
   return (
     <div className="fixed inset-0 z-[12000] flex items-center justify-center">
@@ -615,7 +597,24 @@ export default function StudioAssetsLibraryModal({
                 </div>
               ) : visibleItems.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center text-sm text-muted-foreground">
-                  <p>{activeSource.emptyText}</p>
+                  {sourceTab === "connected" &&
+                  connectedIntegrationList.length > 0 ? (
+                    <>
+                      <p className="font-medium text-foreground">
+                        Connected providers:{" "}
+                        {connectedIntegrationList
+                          .map((c) => `${c.label} (${c.account})`)
+                          .join(", ")}
+                      </p>
+                      <p className="max-w-md text-xs text-muted-foreground">
+                        Import geospatial files directly via Add Data → Local
+                        File (GeoJSON, Shapefile ZIP, GeoTIFF, KML, GPX, CSV),
+                        or manage OAuth provider connections in Integrations.
+                      </p>
+                    </>
+                  ) : (
+                    <p>{activeSource.emptyText}</p>
+                  )}
                   {sourceTab === "connected" && (
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <button
@@ -627,13 +626,6 @@ export default function StudioAssetsLibraryModal({
                         className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-hover"
                       >
                         Manage integrations
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleLoadDemSample}
-                        className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-hover"
-                      >
-                        Load sample DEM raster
                       </button>
                     </div>
                   )}

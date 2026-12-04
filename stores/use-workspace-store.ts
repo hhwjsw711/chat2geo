@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
 export interface WorkspaceProject {
   id: string;
@@ -48,7 +49,7 @@ interface WorkspaceState {
   updateProject: (
     id: string,
     patch: Partial<Pick<WorkspaceProject, "name" | "description" | "icon" | "visibility">>
-  ) => void;
+  ) => Promise<boolean>;
   addProject: (name: string, description: string, icon?: string) => WorkspaceProject;
   deleteProject: (id: string) => void;
   upsertProjectChat: (
@@ -117,54 +118,68 @@ const DEFAULT_PROJECTS: WorkspaceProject[] = [
   },
 ];
 
-export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
-  sidebarWidth: 208,
-  setSidebarWidth: (width) => {
-    const clamped = Math.max(208, Math.min(384, Math.round(width)));
-    if (typeof document !== "undefined") {
-      document.documentElement.style.setProperty("--sidebar-expanded-width", `${clamped}px`);
-    }
-    set({ sidebarWidth: clamped });
-  },
+export const useWorkspaceStore = create<WorkspaceState>()(
+  persist(
+    (set, get) => ({
+      sidebarWidth: 208,
+      setSidebarWidth: (width) => {
+        const clamped = Math.max(208, Math.min(384, Math.round(width)));
+        if (typeof document !== "undefined") {
+          document.documentElement.style.setProperty("--sidebar-expanded-width", `${clamped}px`);
+        }
+        set({ sidebarWidth: clamped });
+      },
 
-  projects: DEFAULT_PROJECTS,
-  projectsHydrated: false,
-  hydrateProjectsFromServer: async () => {
-    if (typeof window === "undefined") return;
-    try {
-      const res = await fetch("/api/v1/projects");
-      if (!res.ok) return;
-      const data = (await res.json()) as { projects?: WorkspaceProject[] };
-      if (Array.isArray(data.projects) && data.projects.length > 0) {
-        const currentActive = get().activeProjectId;
-        const stillExists = data.projects.some((p) => p.id === currentActive);
-        set({
-          projects: data.projects,
-          projectsHydrated: true,
-          activeProjectId: stillExists ? currentActive : data.projects[0].id,
-        });
-      }
-    } catch {
-      // ignore network error during SSR/offline
-    }
-  },
-  activeProjectId: DEFAULT_PROJECTS[0].id,
-  setActiveProjectId: (id) => set({ activeProjectId: id }),
-  updateProject: (id, patch) => {
-    const now = new Date().toISOString();
-    set((state) => ({
-      projects: state.projects.map((p) =>
-        p.id === id ? { ...p, ...patch, updatedAt: now } : p
-      ),
-    }));
-    if (typeof window !== "undefined") {
-      fetch(`/api/v1/projects/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      }).catch(() => {});
-    }
-  },
+      projects: DEFAULT_PROJECTS,
+      projectsHydrated: false,
+      hydrateProjectsFromServer: async () => {
+        if (typeof window === "undefined") return;
+        try {
+          const res = await fetch("/api/v1/projects");
+          if (!res.ok) return;
+          const data = (await res.json()) as { projects?: WorkspaceProject[] };
+          if (Array.isArray(data.projects) && data.projects.length > 0) {
+            const currentActive = get().activeProjectId;
+            const stillExists = data.projects.some((p) => p.id === currentActive);
+            set({
+              projects: data.projects,
+              projectsHydrated: true,
+              activeProjectId: stillExists ? currentActive : data.projects[0].id,
+            });
+          }
+        } catch {
+          // ignore network error during SSR/offline
+        }
+      },
+      activeProjectId: DEFAULT_PROJECTS[0].id,
+      setActiveProjectId: (id) => set({ activeProjectId: id }),
+      updateProject: async (id, patch) => {
+        const previous = get().projects;
+        const now = new Date().toISOString();
+        set((state) => ({
+          projects: state.projects.map((p) =>
+            p.id === id ? { ...p, ...patch, updatedAt: now } : p
+          ),
+        }));
+        if (typeof window !== "undefined") {
+          try {
+            const res = await fetch(`/api/v1/projects/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(patch),
+            });
+            if (!res.ok) {
+              set({ projects: previous });
+              return false;
+            }
+            return true;
+          } catch {
+            set({ projects: previous });
+            return false;
+          }
+        }
+        return true;
+      },
   addProject: (name, description, icon = "folder") => {
     const optimisticId =
       typeof crypto !== "undefined" && crypto.randomUUID
@@ -408,4 +423,25 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   insightsPanelPercent: 45,
   setInsightsPanelPercent: (percent) =>
     set({ insightsPanelPercent: Math.max(25, Math.min(75, percent)) }),
-}));
+    }),
+    {
+      name: "georetina-workspace-prefs",
+      partialize: (state) => ({
+        unitSystem: state.unitSystem,
+        desktopNotifications: state.desktopNotifications,
+        useSavedMemory: state.useSavedMemory,
+        agentMode: state.agentMode,
+        sidebarWidth: state.sidebarWidth,
+        basemapOption: state.basemapOption,
+        isStudioLayout: state.isStudioLayout,
+        insightsPanelPercent: state.insightsPanelPercent,
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (state && typeof document !== "undefined") {
+          const clamped = Math.max(208, Math.min(384, Math.round(state.sidebarWidth || 208)));
+          document.documentElement.style.setProperty("--sidebar-expanded-width", `${clamped}px`);
+        }
+      },
+    }
+  )
+);

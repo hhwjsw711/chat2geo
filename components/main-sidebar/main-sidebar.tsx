@@ -13,6 +13,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -140,17 +148,44 @@ export default function MainSidebar() {
 
   const [mounted, setMounted] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({
-    "56302d00-5ebb-425b-a602-954d052f7573": true,
-  });
+  const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({});
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
+  const [currentPlan, setCurrentPlan] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<
+    | { kind: "project"; id: string; name: string }
+    | { kind: "chat"; id: string; title: string; isActive: boolean }
+    | null
+  >(null);
   const dragActiveRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (projects.length === 0) return;
+    setExpandedProjectIds((prev) => {
+      if (Object.keys(prev).length > 0) return prev;
+      return { [projects[0].id]: true };
+    });
+  }, [projects]);
+
+  useEffect(() => {
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (typeof data?.usage?.plan === "string") {
+          setCurrentPlan(data.usage.plan);
+        }
+      })
+      .catch(() => {});
+  }, [pathname]);
+
+  const isTrialPlan = !currentPlan || currentPlan === "Trial";
+  const planCardTitle = isTrialPlan ? "Free trial" : `${currentPlan} plan`;
+  const planCardCta = isTrialPlan ? "Subscribe" : "Manage plan";
 
   const licenseStats = mounted
     ? computeLicensePeriodStats(licenseStartDate, licenseEndDate)
@@ -160,11 +195,15 @@ export default function MainSidebar() {
     : 100;
   const daysRemainingLabel = licenseStats
     ? licenseStats.isExpired
-      ? "Trial ended"
+      ? isTrialPlan
+        ? "Trial ended"
+        : "Period ended"
       : `${licenseStats.daysRemaining} ${
           licenseStats.daysRemaining === 1 ? "day" : "days"
         } remaining`
-    : "Trial active";
+    : isTrialPlan
+      ? "Trial active"
+      : "Active";
 
   useEffect(() => {
     if (!projectsHydrated) {
@@ -466,7 +505,13 @@ export default function MainSidebar() {
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     disabled={project.isSystemDefault}
-                                    onClick={() => deleteProject(project.id)}
+                                    onClick={() =>
+                                      setConfirmDelete({
+                                        kind: "project",
+                                        id: project.id,
+                                        name: project.name,
+                                      })
+                                    }
                                     className="gap-2 cursor-pointer text-destructive focus:text-destructive"
                                   >
                                     <TrashIcon size={15} strokeWidth={1.1} />
@@ -607,10 +652,14 @@ export default function MainSidebar() {
                                                 </DropdownMenuSub>
                                               )}
                                               <DropdownMenuItem
-                                                onClick={() => {
-                                                  removeProjectChat(c.id);
-                                                  if (isChatActive) router.push("/");
-                                                }}
+                                                onClick={() =>
+                                                  setConfirmDelete({
+                                                    kind: "chat",
+                                                    id: c.id,
+                                                    title: c.title,
+                                                    isActive: isChatActive,
+                                                  })
+                                                }
                                                 className="gap-2 cursor-pointer text-destructive focus:text-destructive"
                                               >
                                                 <TrashIcon size={14} strokeWidth={1.1} />
@@ -636,7 +685,7 @@ export default function MainSidebar() {
           )}
         </nav>
 
-        {/* Bottom Free Trial Card + User Profile Button */}
+        {/* Bottom Subscription / Trial Card + User Profile Button */}
         <div className="mt-auto flex flex-col gap-1 pl-2 pr-2 pt-2 pb-3">
           {isSidebarCollapsed ? (
             <Tooltip delayDuration={200}>
@@ -644,7 +693,7 @@ export default function MainSidebar() {
                 <button
                   type="button"
                   onClick={() => router.push("/billing/renew")}
-                  aria-label="Free trial - Subscribe"
+                  aria-label={`${planCardTitle} - ${planCardCta}`}
                   className="relative ml-2 flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 transition-colors hover:bg-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-400"
                 >
                   <span
@@ -663,7 +712,7 @@ export default function MainSidebar() {
                 </button>
               </TooltipTrigger>
               <TooltipContent side="right">
-                Free trial · {daysRemainingLabel}
+                {planCardTitle} · {daysRemainingLabel}
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -711,7 +760,7 @@ export default function MainSidebar() {
                 className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-emerald-500/15 blur-2xl dark:bg-emerald-500/20"
               />
               <div className="relative">
-                <p className="text-xs font-medium text-foreground">Free trial</p>
+                <p className="text-xs font-medium text-foreground">{planCardTitle}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                   {daysRemainingLabel}
                 </p>
@@ -726,7 +775,7 @@ export default function MainSidebar() {
                   onClick={() => router.push("/billing/renew")}
                   className="btn-gradient mt-2.5 inline-flex h-7 w-full cursor-pointer items-center justify-center gap-1 rounded-full text-xs font-medium text-background"
                 >
-                  <span>Subscribe</span>
+                  <span>{planCardCta}</span>
                   <ChevronRightIcon size={12} strokeWidth={1.5} className="h-3 w-3" />
                 </button>
               </div>
@@ -765,6 +814,54 @@ export default function MainSidebar() {
           )}
         </div>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+      >
+        <DialogContent className="max-w-sm z-[13001] bg-background">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold">
+              {confirmDelete?.kind === "project" ? "Delete project?" : "Delete chat?"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {confirmDelete?.kind === "project"
+                ? `Are you sure you want to delete "${confirmDelete.name}"? Any chats inside will be moved back to your Personal Workspace.`
+                : confirmDelete?.kind === "chat"
+                  ? `Are you sure you want to permanently delete "${confirmDelete.title}"? This action cannot be undone.`
+                  : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex flex-row justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(null)}
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-sm border border-input bg-transparent px-3.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirmDelete) return;
+                if (confirmDelete.kind === "project") {
+                  deleteProject(confirmDelete.id);
+                } else {
+                  removeProjectChat(confirmDelete.id);
+                  if (confirmDelete.isActive) router.push("/");
+                }
+                setConfirmDelete(null);
+              }}
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-sm bg-destructive px-3.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

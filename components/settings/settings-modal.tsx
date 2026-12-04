@@ -172,6 +172,7 @@ export default function SettingsModal() {
   // Connected apps state
   const [connectedKeys, setConnectedKeys] = useState<ConnectedApiKey[]>([]);
   const [loadingApps, setLoadingApps] = useState(false);
+  const [accountPlan, setAccountPlan] = useState<string | null>(null);
 
   // Feedback modal state
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -195,6 +196,18 @@ export default function SettingsModal() {
   }, [desktopNotifications]);
 
   useEffect(() => {
+    if (!isSettingsOpen || settingsTab !== "account") return;
+    fetch("/api/v1/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (typeof data?.usage?.plan === "string") {
+          setAccountPlan(data.usage.plan);
+        }
+      })
+      .catch(() => {});
+  }, [isSettingsOpen, settingsTab]);
+
+  useEffect(() => {
     if (!isSettingsOpen || settingsTab !== "memory") return;
     fetch("/api/v1/memories")
       .then((r) => (r.ok ? r.json() : null))
@@ -213,9 +226,12 @@ export default function SettingsModal() {
     fetch("/api/api-keys")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (Array.isArray(data?.keys)) {
-          setConnectedKeys(data.keys);
-        }
+        const list = Array.isArray(data?.apiKeys)
+          ? data.apiKeys
+          : Array.isArray(data?.keys)
+            ? data.keys
+            : [];
+        setConnectedKeys(list);
       })
       .catch(() => {})
       .finally(() => setLoadingApps(false));
@@ -595,7 +611,7 @@ export default function SettingsModal() {
                           </div>
                         </div>
                         <span className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium bg-foreground/5 text-muted-foreground">
-                          Trial
+                          {accountPlan ?? "—"}
                         </span>
                       </div>
 
@@ -863,20 +879,48 @@ export default function SettingsModal() {
                             </p>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={desktopNotifications}
-                          data-state={desktopNotifications ? "checked" : "unchecked"}
-                          aria-label="Desktop notifications"
-                          onClick={handleToggleDesktopNotifications}
-                          className="peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-primary data-[state=unchecked]:bg-input"
-                        >
-                          <span
+                        <div className="flex items-center gap-2 shrink-0">
+                          {desktopNotifications && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (typeof window === "undefined" || !("Notification" in window)) {
+                                  setNotifStatus("Desktop notifications are not supported by this browser.");
+                                  return;
+                                }
+                                if (Notification.permission !== "granted") {
+                                  setNotifStatus("Notification permission is not granted.");
+                                  return;
+                                }
+                                try {
+                                  new Notification("GeoRetina AI", {
+                                    body: "Desktop notifications are active. You will be alerted when background analyses finish.",
+                                  });
+                                  setNotifStatus("Test notification sent.");
+                                } catch {
+                                  setNotifStatus("Unable to dispatch notification in this browser context.");
+                                }
+                              }}
+                              className="inline-flex h-7 cursor-pointer items-center rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                            >
+                              Send test
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={desktopNotifications}
                             data-state={desktopNotifications ? "checked" : "unchecked"}
-                            className="pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"
-                          />
-                        </button>
+                            aria-label="Desktop notifications"
+                            onClick={handleToggleDesktopNotifications}
+                            className="peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-primary data-[state=unchecked]:bg-input"
+                          >
+                            <span
+                              data-state={desktopNotifications ? "checked" : "unchecked"}
+                              className="pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"
+                            />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>

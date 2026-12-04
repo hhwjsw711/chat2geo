@@ -447,6 +447,7 @@ interface ChatAnalysisStoreState {
     messageId: string,
     updater: (msg: RichChatMessage) => RichChatMessage
   ) => void;
+  truncateMessagesFrom: (chatId: string, messageId: string) => void;
   setMessageFeedback: (chatId: string, messageId: string, feedback: "up" | "down" | null) => void;
   addLayerToSession: (chatId: string, layer: AnalysisMapLayer) => void;
   toggleLayerVisibility: (chatId: string, layerId: string) => void;
@@ -515,6 +516,23 @@ export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) =>
           [chatId]: {
             ...session,
             messages: session.messages.map((m) => (m.id === messageId ? updater(m) : m)),
+          },
+        },
+      };
+    }),
+
+  truncateMessagesFrom: (chatId, messageId) =>
+    set((state) => {
+      const session = state.sessions[chatId];
+      if (!session) return state;
+      const idx = session.messages.findIndex((m) => m.id === messageId);
+      if (idx === -1) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [chatId]: {
+            ...session,
+            messages: session.messages.slice(0, idx),
           },
         },
       };
