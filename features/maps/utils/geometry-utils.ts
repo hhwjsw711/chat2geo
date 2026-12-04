@@ -2,12 +2,17 @@ import * as turf from "@turf/turf";
 import { lazyEe } from "@/lib/geospatial/gee/load-ee";
 const ee = lazyEe();
 
-export const checkGeometryIntersection = (geojson1: any, geojson2: any) => {
+type AnyGeoJson = GeoJSON.Feature | GeoJSON.FeatureCollection | GeoJSON.Geometry;
+
+export const checkGeometryIntersection = (
+  geojson1: GeoJSON.Feature | GeoJSON.Geometry,
+  geojson2: GeoJSON.Feature | GeoJSON.Geometry
+) => {
   const intersection = turf.booleanIntersects(geojson1, geojson2);
   return intersection;
 };
 
-export const calculateGeometryCentroid = (geometry: any) => {
+export const calculateGeometryCentroid = (geometry: AnyGeoJson) => {
   if (!geometry || !geometry.type) {
     throw new Error("Invalid or missing geometry object.");
   }
@@ -19,8 +24,7 @@ export const calculateGeometryCentroid = (geometry: any) => {
       // Use turf.centroid directly
       return turf.centroid(geometry).geometry.coordinates as [number, number];
 
-    case "LineString":
-    case "MultiLineString":
+    case "LineString": {
       // Calculate midpoint from first to last coordinate
       const line = turf.lineString(geometry.coordinates);
       return turf.midpoint(
@@ -29,6 +33,18 @@ export const calculateGeometryCentroid = (geometry: any) => {
           line.geometry.coordinates[line.geometry.coordinates.length - 1]
         )
       ).geometry.coordinates as [number, number];
+    }
+
+    case "MultiLineString": {
+      const firstLine = geometry.coordinates[0] ?? [];
+      if (firstLine.length < 2) {
+        return turf.centroid(geometry).geometry.coordinates as [number, number];
+      }
+      return turf.midpoint(
+        turf.point(firstLine[0]),
+        turf.point(firstLine[firstLine.length - 1])
+      ).geometry.coordinates as [number, number];
+    }
 
     case "Point":
       // Return Point’s coordinates
@@ -46,7 +62,7 @@ export const calculateGeometryCentroid = (geometry: any) => {
   }
 };
 
-export const calculateZoomLevel = (layerGeometry: any) => {
+export const calculateZoomLevel = (layerGeometry: AnyGeoJson) => {
   let boundaryArea;
 
   if (
@@ -59,7 +75,7 @@ export const calculateZoomLevel = (layerGeometry: any) => {
     layerGeometry.type === "MultiLineString"
   ) {
     // Approximate "area" via length in meters
-    boundaryArea = turf.length(layerGeometry, { units: "meters" });
+    boundaryArea = turf.length(turf.feature(layerGeometry), { units: "meters" });
   } else if (
     layerGeometry.type === "Point" ||
     layerGeometry.type === "MultiPoint"
@@ -69,9 +85,6 @@ export const calculateZoomLevel = (layerGeometry: any) => {
     // Create a bounding box polygon for the entire FeatureCollection
     const envelope = turf.envelope(layerGeometry);
     boundaryArea = turf.area(envelope);
-
-    // (If you prefer a different approach, you could sum areas of each feature,
-    // or handle lines differently, etc. The envelope approach is simplest.)
   } else {
     throw new Error(
       "Unsupported geometry type. Only Polygon, MultiPolygon, LineString, MultiLineString, Point, MultiPoint, and FeatureCollection are supported."
@@ -93,13 +106,17 @@ export const calculateZoomLevel = (layerGeometry: any) => {
   return Math.max(minZoom, Math.min(maxZoom, zoomLevel));
 };
 
-export const calculateBoundingBoxCenter = (featureCollection: any) => {
+export const calculateBoundingBoxCenter = (
+  featureCollection: AnyGeoJson
+) => {
   const bbox = turf.bbox(featureCollection);
   const center = turf.center(turf.bboxPolygon(bbox));
   return center.geometry.coordinates as [number, number];
 };
 
-export const calculateEnvelopeCenter = (featureCollection: any) => {
+export const calculateEnvelopeCenter = (
+  featureCollection: GeoJSON.FeatureCollection
+) => {
   const envelope = turf.envelope(featureCollection);
   const center = turf.center(envelope);
   return center.geometry.coordinates as [number, number];
@@ -107,7 +124,7 @@ export const calculateEnvelopeCenter = (featureCollection: any) => {
 
 export const convertFeatureToGeometry = (feature: Feature) => {
   let geometry: string | undefined;
-  let coordinates: any;
+  let coordinates: unknown;
 
   // If feature.coordinates already exists
   if (feature?.coordinates) {
@@ -156,21 +173,21 @@ export const convertFeatureToGeometry = (feature: Feature) => {
   };
 };
 
-export const calculateGeometryArea = (geometry: any) => {
-  const area = turf.area(geometry);
+export const calculateGeometryArea = (geometry: GeoJSON.GeoJsonObject) => {
+  const area = turf.area(geometry as turf.AllGeoJSON);
   const areaInKm2 = turf.convertArea(area, "meters", "kilometers");
   return areaInKm2;
 };
 
 export const checkGeometryAreaIsLessThanThreshold = (
-  geometry: any,
+  geometry: GeoJSON.GeoJsonObject,
   threshold: number // in square kilometers
 ) => {
   const area = calculateGeometryArea(geometry);
   return area < threshold;
 };
 
-export function convertToEeGeometry(geometry: any) {
+export function convertToEeGeometry(geometry: AnyGeoJson) {
   if (
     geometry.type === "FeatureCollection" &&
     Array.isArray(geometry.features)
@@ -179,8 +196,8 @@ export function convertToEeGeometry(geometry: any) {
       return ee.Geometry(geometry.features[0].geometry);
     }
 
-    const multiPolygonCoordinates = geometry.features.map((feature: any) => {
-      if (!feature.geometry || !feature.geometry.coordinates) {
+    const multiPolygonCoordinates = geometry.features.map((feature) => {
+      if (!feature.geometry || !("coordinates" in feature.geometry)) {
         throw new Error("Invalid feature geometry provided.");
       }
       return feature.geometry.coordinates;
@@ -195,11 +212,14 @@ export function convertToEeGeometry(geometry: any) {
   return ee.Geometry(geometry);
 }
 
-export function convertEeGeometryToGeoJSON(eeGeom: any) {
+export function convertEeGeometryToGeoJSON(eeGeom: {
+  type_?: string;
+  coordinates_?: GeoJSON.Position[][];
+}) {
   // If eeGeom.type_ === 'Polygon', transform it to GeoJSON
   if (eeGeom.type_ === "Polygon" && eeGeom.coordinates_) {
     return {
-      type: "Polygon",
+      type: "Polygon" as const,
       coordinates: eeGeom.coordinates_,
     };
   }
@@ -216,9 +236,4 @@ export function convertCoordinatesToGeoJson(coordinates: {
 
 export function convertToNDecimals(value: number, decimals: number): number {
   return Number(value.toFixed(decimals));
-}
-
-function flattenPolygonCoordinates(coords?: number[][][]): number[][] {
-  if (!coords) return [];
-  return coords.flatMap((ring) => ring);
 }

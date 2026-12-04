@@ -32,7 +32,7 @@ export default function PrivacyPolicy({
           <p>
             Your privacy is important to us. This Privacy Policy explains how we
             collect, use, share, and protect your personal information when you
-            use the Chat2Geo platform (“the Service”).
+            use the GeoRetina platform (“the Service”).
           </p>
 
           <h2 className="font-semibold">1. Information We Collect</h2>
@@ -115,9 +115,8 @@ export default function PrivacyPolicy({
             <strong>4.1 Storage Period</strong>
             <br />
             We retain your data as long as you have an active account or as
-            needed to provide you with the Service. For beta testers, data and
-            history may be removed upon completion of the beta period, as stated
-            in our Terms of Service.
+            needed to provide you with the Service, in accordance with our Terms
+            of Service.
           </p>
           <p>
             <strong>4.2 Deletion Requests</strong>

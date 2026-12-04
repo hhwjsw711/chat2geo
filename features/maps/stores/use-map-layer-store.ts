@@ -26,7 +26,7 @@ interface MapLayersState {
     uhiMetrics: UHIMetrics | null;
     layerFunctionType?: string;
   } | null;
-  getMapStats: (layerName: string) => Record<string, any> | undefined;
+  getMapStats: (layerName: string) => Record<string, unknown> | undefined;
   reorderLayers: (newOrder: string[]) => void;
   getMapLayerNames: () => string[];
   reset: () => void;

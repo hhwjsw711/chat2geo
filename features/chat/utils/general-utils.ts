@@ -142,11 +142,30 @@ function addToolMessageToChat({
   });
 }
 
-export function convertToUIMessages(messages: Array<any>): Array<Message> {
+type RawStoredMessage = {
+  id: string;
+  role: string;
+  content:
+    | string
+    | Array<
+        | { type: "text"; text: string }
+        | {
+            type: "tool-call";
+            toolCallId: string;
+            toolName: string;
+            args: Record<string, unknown>;
+          }
+        | { type: string; [key: string]: unknown }
+      >;
+};
+
+export function convertToUIMessages(
+  messages: Array<RawStoredMessage>
+): Array<Message> {
   return messages.reduce((chatMessages: Array<Message>, message) => {
     if (message.role === "tool") {
       return addToolMessageToChat({
-        toolMessage: message as CoreToolMessage,
+        toolMessage: message as unknown as CoreToolMessage,
         messages: chatMessages,
       });
     }
@@ -158,14 +177,18 @@ export function convertToUIMessages(messages: Array<any>): Array<Message> {
       textContent = message.content;
     } else if (Array.isArray(message.content)) {
       for (const content of message.content) {
-        if (content.type === "text") {
+        if (content.type === "text" && typeof content.text === "string") {
           textContent += content.text;
-        } else if (content.type === "tool-call") {
+        } else if (
+          content.type === "tool-call" &&
+          typeof content.toolCallId === "string" &&
+          typeof content.toolName === "string"
+        ) {
           toolInvocations.push({
             state: "call",
             toolCallId: content.toolCallId,
             toolName: content.toolName,
-            args: content.args,
+            args: (content.args as Record<string, unknown>) ?? {},
           });
         }
       }
@@ -185,7 +208,7 @@ export function convertToUIMessages(messages: Array<any>): Array<Message> {
 export function checkUserUsageInChat(
   maxRequests: number,
   maxArea: number,
-  roiGeometry: any,
+  roiGeometry: GeoJSON.GeoJsonObject | null | undefined,
   usageRequests: number
 ) {
   if (roiGeometry) {

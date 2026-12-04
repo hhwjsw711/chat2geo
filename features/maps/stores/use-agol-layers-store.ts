@@ -1,9 +1,7 @@
 import { create } from "zustand";
 import {
   isValidUrl,
-  sanitizeUrl,
   isValidLayerName,
-  sanitizeLayerName,
 } from "@/utils/validation-utils/validation-utils";
 import { checkLayerName } from "../utils/general-checks";
 

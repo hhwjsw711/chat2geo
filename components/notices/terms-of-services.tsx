@@ -30,27 +30,26 @@ export default function TermsOfService({
             <strong>Effective Date:</strong> January 06, 2025
           </p>
           <p>
-            Welcome to the Chat2Geo platform (“the Service”). By accessing or
+            Welcome to the GeoRetina platform (“the Service”). By accessing or
             using the Service, you agree to be bound by these Terms of Service
             (“Terms”). If you do not agree with any part of these Terms, you
             must not use the Service.
           </p>
 
-          <h2 className="font-semibold">1. Beta Testing Program</h2>
+          <h2 className="font-semibold">1. Service Access</h2>
           <p>
-            <strong>1.1 Limited Access</strong>
+            <strong>1.1 Account Scope</strong>
             <br />
-            Access to the beta version of the Service is granted by selection
-            only. Each license is personal to the individual user and is
-            non-transferable.
+            Access to the Service is governed by your active plan and workspace
+            permissions. Account credentials are personal to the individual user
+            and are non-transferable.
           </p>
           <p>
-            <strong>1.2 Beta Features</strong>
+            <strong>1.2 Platform Evolution</strong>
             <br />
-            Because this is a beta version, certain features may be in
-            development or subject to change without notice. The Service may not
-            operate as intended, and you may encounter bugs, errors, or other
-            issues.
+            We continuously improve our geospatial models, datasets, and
+            analysis tools. Specific capabilities or third-party data sources
+            may be updated over time to maintain accuracy and reliability.
           </p>
           <p>
             <strong>1.3 Feedback</strong>
@@ -146,11 +145,11 @@ export default function TermsOfService({
 
           <h2 className="font-semibold">6. Disclaimers</h2>
           <p>
-            <strong>6.1 Beta Disclaimer</strong>
+            <strong>6.1 Service Availability</strong>
             <br />
-            The Service is provided on an “as is” and “as available” basis. As
-            this is a beta version, no warranties or guarantees of performance,
-            reliability, or availability are provided.
+            The Service is provided on an “as is” and “as available” basis.
+            Satellite imagery, third-party APIs, and analytical outputs are
+            subject to source availability and inherent measurement uncertainty.
           </p>
           <p>
             <strong>6.2 No Warranty</strong>
@@ -180,8 +179,8 @@ export default function TermsOfService({
           <p>
             <strong>8.2 Data Removal</strong>
             <br />
-            Upon the end of your beta testing, all of your data and history will
-            be permanently removed if not already deleted by you, and this
+            Upon account closure or deletion request, your stored projects,
+            chats, and uploaded datasets will be permanently removed and this
             removal is irreversible.
           </p>
 

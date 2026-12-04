@@ -3,23 +3,23 @@ import { create } from "zustand";
 interface GeeOutputItem {
   layerName: string;
   urlFormat?: string;
-  mapStats?: any;
-  uhiMetrics?: any;
-  legendConfig?: any;
+  mapStats?: Record<string, unknown>;
+  uhiMetrics?: Record<string, unknown>;
+  legendConfig?: Record<string, unknown>;
 }
 
 interface GeeOutputState {
   geeLayersList: GeeOutputItem[];
-  tempCreatedMapInAssetsPath: Record<string, any>;
+  tempCreatedMapInAssetsPath: Record<string, unknown>;
   addNewGeeOutput: (output: GeeOutputItem) => void;
   getGeeOutputByLayerName: (layerName: string) => GeeOutputItem | undefined;
   getLastAddedGeeOutput: () => GeeOutputItem | undefined;
   addTempCreatedMapInAssetsPath: (
     layerName: string,
-    tempMapInAssets: any
+    tempMapInAssets: unknown
   ) => void;
   removeTempCreatedMapInAssetsPath: (layerName: string) => void;
-  getTempCreatedMapInAssetsPath: (layerName: string) => any | undefined;
+  getTempCreatedMapInAssetsPath: (layerName: string) => unknown;
   removeGeeLayer: (layerName: string) => void;
   reset: () => void;
 }
@@ -63,7 +63,8 @@ export const useGeeOutputStore = create<GeeOutputState>((set, get) => ({
   },
 
   removeTempCreatedMapInAssetsPath: (layerName: string) => {
-    const { [layerName]: _, ...rest } = get().tempCreatedMapInAssetsPath;
+    const rest = { ...get().tempCreatedMapInAssetsPath };
+    delete rest[layerName];
     set({ tempCreatedMapInAssetsPath: rest });
   },
 

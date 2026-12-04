@@ -81,6 +81,11 @@ export async function getChatById(chatId: string) {
     .eq("id", chatId)
     .eq("userId", userId);
 
+  if (chatError) {
+    console.error("Failed to fetch chat by id", chatError);
+    return null;
+  }
+
   return chat && chat.length > 0 ? chat : null;
 }
 
@@ -93,7 +98,7 @@ export async function saveMessages({
         chatId?: string;
         id: string;
         role: "assistant" | "tool";
-        content: any;
+        content: unknown;
         createdAt?: Date;
       }
     | {
@@ -101,8 +106,8 @@ export async function saveMessages({
         createdAt: Date;
         chatId: string;
         role?: "user" | undefined;
-        content?: any;
-        experimental_providerMetadata?: any;
+        content?: unknown;
+        experimental_providerMetadata?: Record<string, unknown>;
       }
   >;
 }) {

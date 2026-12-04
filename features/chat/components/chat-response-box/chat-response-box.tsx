@@ -1,28 +1,14 @@
 "use client";
 
-import React, {
-  useEffect,
-  useRef,
-  useState,
-  useCallback,
-  startTransition,
-} from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 
-import { ToolInvocation } from "ai";
-import { useChat } from "@ai-sdk/react";
-import { useGeeOutputStore } from "@/features/maps/stores/use-gee-ouput-store";
-import useChatResponseSourcesStore from "@/features/chat/stores/use-chat-response-sources-store";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
-import ChatMessage from "./chat-message/chat-message";
-import useFunctionStore from "@/features/maps/stores/use-function-store";
-import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
-import { useSWRConfig } from "swr";
-import { transformMetadataToCitations } from "@/features/knowledge-base/utils/transform-metadata-to-citation";
 import useROIStore from "@/features/maps/stores/use-roi-store";
-import useMapDisplayStore from "@/features/maps/stores/use-map-display-store";
-import useMapLegendStore from "@/features/maps/stores/use-map-legend-store";
-import { checkUserUsageInChat, generateUUID } from "../../utils/general-utils";
+import {
+  checkUserUsageInChat,
+  generateUUID,
+} from "../../utils/general-utils";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
 import ChatInputV2, {
@@ -55,63 +41,26 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 
-interface MessageCompletionState {
-  isComplete: boolean;
-  hasAnalysis: boolean;
-}
-
 interface ChatResponseBoxProps {
   chatId: string;
-  initialMessages: any;
+  initialMessages: unknown[];
 }
 const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
-  const { mutate } = useSWRConfig();
   const selectedRoiGeometryInChat = useROIStore(
     (state) => state.selectedGeometryInChat
   );
-
   const addRoiGeometry = useROIStore((state) => state.addRoiGeometry);
-  const setRoiGeometryFromSessionHistory = useROIStore(
-    (state) => state.setRoiGeometryFromSessionHistory
-  );
 
   const [isChatStarted, setIsChatStarted] = useState(
     Array.isArray(initialMessages) && initialMessages.length > 0
   );
+  const [input, setInput] = useState("");
   const userName = useUserStore((state) => state.userName);
   const usageRequests = useUserStore((state) => state.usageRequests);
   const maxRequests = useUserStore((state) => state.maxRequests);
   const maxArea = useUserStore((state) => state.maxArea);
-  const addMapLayer = useMapLayersStore((state) => state.addMapLayer);
-  const getMapLayersNames = useMapLayersStore(
-    (state) => state.getMapLayerNames
-  );
-  const addLegend = useMapLegendStore((state) => state.addLegend);
-  const setDisplayRawMapRequestedFromInsightsViewerIcon = useMapDisplayStore(
-    (state) => state.setDisplayRawMapRequestedFromInsightsViewerIcon
-  );
 
-  const [messageResults, setMessageResults] = useState<{
-    [messageId: string]: ToolCallingMessageResults;
-  }>({});
-  const [messageCompletionStates, setMessageCompletionStates] = useState<{
-    [key: string]: MessageCompletionState;
-  }>({});
-
-  const [pendingToolCallIds, setPendingToolCallIds] = useState<Set<string>>(
-    new Set()
-  );
-  const [toolResults, setToolResults] = useState<Set<string>>(new Set());
-  const [pendingResults, setPendingResults] = useState<any[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const addNewGeeOutput = useGeeOutputStore((state) => state.addNewGeeOutput);
-  const addGeeTempMapInAssetsPath = useGeeOutputStore(
-    (state) => state.addTempCreatedMapInAssetsPath
-  );
-  const addFunctionConfig = useFunctionStore(
-    (state) => state.addFunctionConfig
-  );
 
   const isArtifactsSidebarOpen = useButtonsStore(
     (state) => state.isArtifactsSidebarOpen
@@ -179,7 +128,6 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const [initialLayersDrawerOpen, setInitialLayersDrawerOpen] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [isLocalStreaming, setIsLocalStreaming] = useState(false);
-  const [queryStreamingOverride, setQueryStreamingOverride] = useState(false);
   const [queryExpandedTimeline, setQueryExpandedTimeline] = useState(false);
 
   const streamTimersRef = useRef<number[]>([]);
@@ -194,50 +142,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   const panelGroupRef = useRef<HTMLDivElement>(null);
   const isDraggingSplitRef = useRef(false);
 
-  const setChatResponseSources = useChatResponseSourcesStore(
-    (state) => state.setSources
-  );
-
-  const [toolCallTitle, setToolCallTitle] = useState<string>("");
-
-  const [toolCallIdToMessageIdsMap, setToolCallIdToMessageIdsMap] = useState<{
-    [key: string]: Set<string>;
-  }>({});
-
   const [isAutoScrollEnabled, setIsAutoScrollEnabled] = useState(true);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isUserScrolling = useRef(false);
-
-  const { messages, input, setInput, isLoading } = useChat({
-    experimental_throttle: 100,
-    onToolCall: (message) => {
-      setToolCallTitle((message.toolCall.args as any).title);
-    },
-    initialMessages: initialMessages,
-
-    body: {
-      id: chatId,
-      selectedRoiGeometryInChat: selectedRoiGeometryInChat,
-      mapLayersNames: getMapLayersNames(),
-    },
-
-    onFinish: (message) => {
-      mutate("/api/chat-history");
-      useUserStore.getState().fetchAndSetUsage();
-      const toolCallIds =
-        message.toolInvocations?.map(
-          (toolInvocation: ToolInvocation) => toolInvocation.toolCallId
-        ) || [];
-
-      setPendingToolCallIds((prev) => {
-        const newSet = new Set(prev);
-        toolCallIds.forEach((id) => newSet.add(id));
-        return newSet;
-      });
-
-      checkMessageCompletionState(message);
-    },
-  });
 
   // Sync rich session into Sidebar project tree + ROI store
   useEffect(() => {
@@ -251,7 +158,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     if (richSession.roiName && richSession.roiPolygon) {
       const existingRois = useROIStore.getState().roiGeometries || [];
       const alreadyExists = existingRois.some(
-        (r: any) => r.name === richSession.roiName
+        (r) => r.name === richSession.roiName
       );
       if (!alreadyExists) {
         addRoiGeometry({
@@ -272,9 +179,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
     const panelParam = params.get("panel");
     const chartParam = params.get("chart");
 
-    if (stateParam === "streaming") {
-      setQueryStreamingOverride(true);
-    } else if (stateParam === "expanded") {
+    if (stateParam === "expanded") {
       setQueryExpandedTimeline(true);
     }
 
@@ -631,7 +536,6 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       activeStreamMsgRef.current = null;
     }
     setIsLocalStreaming(false);
-    setQueryStreamingOverride(false);
     setActiveStreamingChatId(null);
   }, [clearStreamTimers, updateRichMessage, setActiveStreamingChatId]);
 
@@ -641,7 +545,6 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       isAutoScrollEnabled &&
       messagesEndRef.current &&
       (isChatStarted || (richSession?.messages.length ?? 0) > 0) &&
-      !queryStreamingOverride &&
       !queryExpandedTimeline
     ) {
       isUserScrolling.current = true;
@@ -651,11 +554,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       }, 120);
     }
   }, [
-    messages,
     richSession?.messages.length,
     isAutoScrollEnabled,
     isChatStarted,
-    queryStreamingOverride,
     queryExpandedTimeline,
   ]);
 
@@ -768,7 +669,6 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
         startTs,
       };
       setIsLocalStreaming(true);
-      setQueryStreamingOverride(false);
       setActiveStreamingChatId(chatId);
 
       appendRichMessage(chatId, {
@@ -870,7 +770,25 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           const decoder = new TextDecoder();
           let buffer = "";
 
-          const handleSseEvent = (eventName: string, data: any) => {
+          type SseEventPayload = {
+            sessionTitle?: string;
+            plan?: NonNullable<RichChatMessage["narrative"]>["plan"];
+            tools?: NonNullable<RichChatMessage["narrative"]>["tools"];
+            commentary?: NonNullable<RichChatMessage["narrative"]>["commentary"];
+            text?: string;
+            layer?: Parameters<typeof addLayerToSession>[1];
+            roiName?: string;
+            roiPolygon?: GeoJSON.Polygon;
+            report?: Parameters<typeof addReportToSession>[1];
+            message?: RichChatMessage;
+            error?: string;
+          };
+
+          const handleSseEvent = (
+            eventName: string,
+            rawPayload: unknown
+          ) => {
+            const data = (rawPayload ?? {}) as SseEventPayload;
             if (eventName === "init") {
               if (data.sessionTitle) {
                 setSessionTitle(chatId, data.sessionTitle);
@@ -1119,428 +1037,11 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
   // Open the artifacts sidebar with the raw map
   const handleOpenArtifactsSidebarWithRawMap = () => {
     toggleArtifactsSidebar();
-    setDisplayRawMapRequestedFromInsightsViewerIcon(true);
   };
-
-  const checkMessageCompletionState = useCallback(
-    (message: any) => {
-      const isToolInvocationComplete = !message.toolInvocations?.some(
-        (toolInvocation: ToolInvocation) =>
-          toolInvocation.toolName && !(toolInvocation as any).result
-      );
-
-      if (isToolInvocationComplete) {
-        // Get all tool call IDs for this message
-        const messageToolCallIds = new Set(
-          message.toolInvocations?.map(
-            (toolInvocation: ToolInvocation) => toolInvocation.toolCallId
-          ) || []
-        );
-
-        // Check if all tool results have been processed
-        const allToolResultsProcessed = Array.from(messageToolCallIds).every(
-          (toolCallId) => !pendingToolCallIds.has(toolCallId as string)
-        );
-
-        if (allToolResultsProcessed) {
-          setMessageCompletionStates((prev) => ({
-            ...prev,
-            [message.id]: {
-              isComplete: true,
-              hasAnalysis: true, // TODO: Update this because it may not be reliable for all cases.
-            },
-          }));
-        }
-      }
-    },
-    [toolCallIdToMessageIdsMap, pendingToolCallIds]
-  );
-
-  // Collect the results of the tool calls
-  useEffect(() => {
-    messages.forEach((m) => {
-      m.toolInvocations?.forEach((toolInvocation: ToolInvocation) => {
-        const extractedToolCallId = toolInvocation.toolCallId;
-
-        if (
-          toolInvocation.toolName &&
-          (toolInvocation as any).result &&
-          !toolResults.has(extractedToolCallId)
-        ) {
-          setToolResults((prev) => new Set(prev).add(extractedToolCallId));
-          const result = (toolInvocation as any).result;
-          setPendingResults((prev) => [
-            ...prev,
-            {
-              ...result,
-              toolCallId: extractedToolCallId,
-              toolName: toolInvocation.toolName,
-            },
-          ]);
-        }
-      });
-    });
-  }, [messages]);
-
-  //Process the results of the tool calls
-  // This optmized effect was given by Claude. Should be tested further
-  useEffect(() => {
-    if (pendingResults.length === 0 || isLoading) return;
-
-    const processResults = async () => {
-      for (const result of pendingResults) {
-        if (result.error) {
-          continue;
-        }
-
-        const { toolCallId, toolName } = result;
-
-        // Find the last assistant message that came after this tool call
-        const messageSequence = Array.from(
-          toolCallIdToMessageIdsMap[toolCallId] || []
-        );
-
-        const lastAssistantMessage = messages
-          .filter(
-            (m) => messageSequence.includes(m.id) && m.role === "assistant"
-          )
-          .pop();
-
-        if (!lastAssistantMessage) continue;
-
-        const lastMessageId = lastAssistantMessage.id;
-
-        switch (toolName) {
-          /////////////////////////////////////////////////////////////////////////
-          // 1. Handle Geospatial ANALYSIS
-          /////////////////////////////////////////////////////////////////////////
-          case "requestGeospatialAnalysis": {
-            const {
-              urlFormat,
-              legendConfig,
-              mapStats,
-              layerName,
-              uhiMetrics,
-              functionType,
-              startDate1,
-              endDate1,
-              startDate2,
-              endDate2,
-              aggregationMethod,
-              selectedRoiGeometry,
-              tempCreatedMapInAssetsPath,
-            } = result;
-
-            startTransition(() => {
-              // Add the result to the message state
-              setMessageResults((prev) => ({
-                ...prev,
-                [lastMessageId]: {
-                  ...prev[lastMessageId],
-                  geospatialAnalysis: {
-                    urlFormat,
-                    legendConfig,
-                    mapStats,
-                    layerName,
-                    uhiMetrics,
-                    functionType,
-                  },
-                },
-              }));
-
-              addNewGeeOutput({
-                urlFormat,
-                mapStats,
-                legendConfig,
-                layerName,
-                uhiMetrics,
-              });
-
-              if (tempCreatedMapInAssetsPath) {
-                addGeeTempMapInAssetsPath(
-                  layerName,
-                  tempCreatedMapInAssetsPath
-                );
-              }
-
-              // Save analysis config
-              addFunctionConfig({
-                functionType,
-                layerName,
-                selectedRoiGeometry: selectedRoiGeometry?.geometry || null,
-                startDate: startDate1,
-                endDate: endDate1,
-                startDate2,
-                endDate2,
-                aggregationMethod,
-                legendConfig,
-              });
-
-              // Add a map layer
-              addMapLayer({
-                id: generateUUID(),
-                layerFunctionType: functionType,
-                name: layerName,
-                visible: true,
-                type: "raster",
-                mapStats,
-                uhiMetrics,
-                roiName: selectedRoiGeometry?.name || "",
-              });
-
-              // Add legend
-              addLegend(layerName, legendConfig);
-            });
-            break;
-          }
-
-          /////////////////////////////////////////////////////////////////////////
-          // 2. Handle Geospatial DATA LOADING
-          /////////////////////////////////////////////////////////////////////////
-          case "requestLoadingGeospatialData": {
-            const {
-              urlFormat,
-              legendConfig,
-              mapStats,
-              layerName,
-              datasetId,
-              startDate,
-              endDate,
-              geospatialDataType,
-              selectedRoiGeometry,
-            } = result;
-
-            startTransition(() => {
-              // Update message results for data loading
-              setMessageResults((prev) => ({
-                ...prev,
-                [lastMessageId]: {
-                  ...prev[lastMessageId],
-                  geospatialData: {
-                    urlFormat,
-                    legendConfig,
-                    mapStats,
-                    layerName,
-                    datasetId,
-                    geospatialDataType,
-                  },
-                },
-              }));
-
-              // Possibly use a separate utility if you want different handling
-              // for "data loading" vs "analysis."
-              addNewGeeOutput({
-                urlFormat,
-                mapStats,
-                legendConfig,
-                layerName,
-              });
-
-              addFunctionConfig({
-                functionType: geospatialDataType,
-                layerName,
-                selectedRoiGeometry: selectedRoiGeometry?.geometry || null,
-                startDate,
-                endDate,
-                legendConfig,
-              });
-
-              addMapLayer({
-                id: generateUUID(),
-                layerFunctionType: geospatialDataType,
-                name: layerName,
-                visible: true,
-                type: "raster",
-                mapStats,
-                roiName: selectedRoiGeometry?.name || "",
-              });
-
-              addLegend(layerName, legendConfig);
-            });
-            break;
-          }
-
-          /////////////////////////////////////////////////////////////////////////
-          // 3. Handle RAG QUERY
-          /////////////////////////////////////////////////////////////////////////
-          case "requestRagQuery": {
-            let sources = result.data;
-            // sources = sources.map((source: any) => {
-            //   source.metada;
-            // });
-            const citations = transformMetadataToCitations(sources);
-            startTransition(() => {
-              setMessageResults((prev) => ({
-                ...prev,
-                [lastMessageId]: {
-                  ...prev[lastMessageId],
-                  citationSources: citations,
-                  toolCallTitle,
-                },
-              }));
-              setChatResponseSources(toolCallId, sources);
-            });
-            break;
-          }
-
-          /////////////////////////////////////////////////////////////////////////
-          // 4. Handle DRAFT REPORT
-          /////////////////////////////////////////////////////////////////////////
-          case "draftReport": {
-            const { report, reportFileName } = result;
-            startTransition(() => {
-              setMessageResults((prev) => ({
-                ...prev,
-                [lastMessageId]: {
-                  ...prev[lastMessageId],
-                  draftedReport: report,
-                  toolCallTitle,
-                  reportFileName,
-                },
-              }));
-            });
-            break;
-          }
-        }
-      }
-      setPendingResults([]);
-    };
-
-    processResults();
-  }, [pendingResults, toolCallIdToMessageIdsMap]);
-
-  // Replaced the previous logic with a more robust one that can handle multiple tool call sequences
-  useEffect(() => {
-    let localActiveToolCallId: string | null = null;
-    const newToolCallIdToMessageIdsMap: { [key: string]: Set<string> } = {};
-
-    messages.forEach((m) => {
-      if (m.role === "user") {
-        // Every time user speaks, we start fresh
-        localActiveToolCallId = null;
-      }
-
-      if (m.toolInvocations && m.toolInvocations.length > 0 && !isLoading) {
-        // We have a new tool call sequence starting
-        m.toolInvocations.forEach((toolInvocation: ToolInvocation) => {
-          const toolCallId = toolInvocation.toolCallId;
-          if (!newToolCallIdToMessageIdsMap[toolCallId]) {
-            newToolCallIdToMessageIdsMap[toolCallId] = new Set();
-          }
-          newToolCallIdToMessageIdsMap[toolCallId].add(m.id);
-          localActiveToolCallId = toolCallId;
-        });
-      } else if (m.role === "assistant" && localActiveToolCallId) {
-        // This assistant message belongs to the currently active tool call
-        newToolCallIdToMessageIdsMap[localActiveToolCallId].add(m.id);
-        // If this is the final message in the sequence, reset
-        // Adjust this logic depending on how you know when the sequence is done
-        localActiveToolCallId = null;
-      }
-    });
-
-    setToolCallIdToMessageIdsMap(newToolCallIdToMessageIdsMap);
-  }, [messages, isLoading]);
-
-  // Add the ROI geometries from the initial messages when a history chat is loaded
-  useEffect(() => {
-    if (!initialMessages?.length) return;
-
-    initialMessages.forEach((message: any) => {
-      if (message.role === "assistant" && message.toolInvocations?.length) {
-        message.toolInvocations.forEach((invocation: any) => {
-          if (invocation.result && invocation.result.selectedRoiGeometry) {
-            const retrievedRoiGeometry = invocation.result.selectedRoiGeometry;
-            const { id, name, geometry, source } = retrievedRoiGeometry;
-            // Add that geometry to your ROI store
-            addRoiGeometry({ id, geometry, name, source });
-            addMapLayer({
-              id: id,
-              name: name,
-              visible: true,
-              type: "roi",
-              layerOpacity: 1,
-              roiName: null,
-            });
-
-            // Set the ROI from the session history: this will notify the map to display the ROI (use-map.ts)
-            setRoiGeometryFromSessionHistory(retrievedRoiGeometry);
-          }
-        });
-      }
-    });
-  }, [initialMessages, addRoiGeometry]);
-
-  const allItems = messages.flatMap((m) => {
-    // Add this message to processed messages
-
-    const items: {
-      key: string;
-      type: "message" | "tool";
-      data: any;
-      isLoading: boolean;
-    }[] = [{ key: m.id, type: "message", data: m, isLoading: isLoading }];
-
-    m.toolInvocations?.forEach((toolInvocation: ToolInvocation) => {
-      const toolCallId = toolInvocation.toolCallId;
-
-      if (!(toolInvocation as any).result) {
-        items.push({
-          key: toolCallId,
-          type: "tool",
-          data: toolInvocation,
-          isLoading: isLoading,
-        });
-      }
-    });
-
-    return items;
-  });
 
   const richMessages: RichChatMessage[] = React.useMemo(() => {
     const base = richSession?.messages ?? [];
     if (!base.length) return [];
-    if (queryStreamingOverride) {
-      return base.map((m, idx) => {
-        if (idx === base.length - 1 && m.role === "assistant") {
-          return {
-            id: m.id,
-            role: "assistant",
-            timestamp: m.timestamp,
-            text: "",
-            narrative: {
-              status: "streaming",
-              workedLabel: "Working… 9s",
-              elapsedSeconds: 9,
-              plan: [
-                {
-                  id: "p1",
-                  label: "Creating ROI around Central Park, New York",
-                  status: "completed",
-                },
-                {
-                  id: "p2",
-                  label: "Mapping summer 2020 land cover in Central ...",
-                  status: "active",
-                },
-              ],
-              commentary:
-                "First, I'll create a region of interest around Central Park.",
-              tools: [
-                {
-                  id: "t1",
-                  label: "Creating ROI around Central Park, New York",
-                  icon: "pin",
-                },
-              ],
-              isThinking: true,
-              defaultExpanded: true,
-            },
-          };
-        }
-        return m;
-      });
-    }
     if (queryExpandedTimeline) {
       return base.map((m) =>
         m.narrative
@@ -1549,15 +1050,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       );
     }
     return base;
-  }, [richSession?.messages, queryStreamingOverride, queryExpandedTimeline]);
+  }, [richSession?.messages, queryExpandedTimeline]);
 
   const hasRichSessionMessages = richMessages.length > 0;
-  const effectiveIsStreaming = isLoading || isLocalStreaming || queryStreamingOverride;
+  const effectiveIsStreaming = isLocalStreaming;
 
   const firstName =
     (userName || "Explorer").trim().split(/\s+/)[0] || "Explorer";
-  const isWelcomeState =
-    !isChatStarted && messages.length === 0 && !hasRichSessionMessages;
+  const isWelcomeState = !isChatStarted && !hasRichSessionMessages;
 
   const examplePrompts = [
     {
@@ -1596,9 +1096,7 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
       <ChatOverviewCard
         title={richSession?.title || "New Analysis"}
         projectName={richSession?.projectName || "Personal Workspace"}
-        messageCount={
-          hasRichSessionMessages ? richMessages.length : messages.length
-        }
+        messageCount={richMessages.length}
         layers={richSession?.layers ?? []}
         visible={!isWelcomeState && !isArtifactsSidebarOpen}
         onOpenLayer={(layerId) => openLayerInMap(layerId, true)}
@@ -1861,43 +1359,18 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                     className="flex flex-col items-center justify-start gap-2 w-full shrink-0 pt-6"
                     style={{ paddingBottom: "200px" }}
                   >
-                    {hasRichSessionMessages
-                      ? richMessages.map((msg) => (
-                          <RichMessageItem
-                            key={msg.id}
-                            message={msg}
-                            onExpandChart={(chart) => setExpandedChart(chart)}
-                            onOpenArtifact={handleOpenArtifact}
-                            onExportArtifact={handleExportArtifact}
-                            onFeedback={handleFeedback}
-                            onEditMessage={handleEditMessage}
-                            onRegenerate={handleRegenerate}
-                          />
-                        ))
-                      : allItems.map((item) => {
-                          if (item.type === "message" || item.type === "tool") {
-                            if (
-                              item.type === "message" &&
-                              (!item.data.content ||
-                                item.data.content.trim() === "")
-                            ) {
-                              return null;
-                            }
-
-                            return (
-                              <div className="flex w-full" key={item.key}>
-                                <div className="justify-center w-full flex mb-3">
-                                  <ChatMessage
-                                    key={item.key}
-                                    message={item.data}
-                                    messageResults={messageResults[item.data.id]}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          }
-                          return null;
-                        })}
+                    {richMessages.map((msg) => (
+                      <RichMessageItem
+                        key={msg.id}
+                        message={msg}
+                        onExpandChart={(chart) => setExpandedChart(chart)}
+                        onOpenArtifact={handleOpenArtifact}
+                        onExportArtifact={handleExportArtifact}
+                        onFeedback={handleFeedback}
+                        onEditMessage={handleEditMessage}
+                        onRegenerate={handleRegenerate}
+                      />
+                    ))}
                     <div ref={messagesEndRef} />
                   </div>
                 )}

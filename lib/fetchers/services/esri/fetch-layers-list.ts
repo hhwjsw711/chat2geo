@@ -15,7 +15,7 @@ export const fetchAgolLayersList = async () => {
     }
 
     const filteredServiceDataResults = serviceDataResults.map(
-      (service: any) => {
+      (service: { title: string; type: string; url: string }) => {
         return {
           name: service.title,
           type: service.type,

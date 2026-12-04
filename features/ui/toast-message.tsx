@@ -60,7 +60,15 @@ export default function ToastMessage() {
 
     const selectedStyle = toastStyles[toastType || "default"];
 
-    const CustomToast = ({ message, t, visible }: any) => (
+    const CustomToast = ({
+      message,
+      t,
+      visible,
+    }: {
+      message: string;
+      t: { id: string; visible: boolean };
+      visible: boolean;
+    }) => (
       <div className="fixed bottom-8 right-3">
         <div
           className={`

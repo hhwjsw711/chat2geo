@@ -376,6 +376,23 @@ export default function StudioAssetsLibraryModal({
     [allAssets, selectedIds]
   );
 
+  const connectedIntegrationList = useMemo(
+    () =>
+      Object.entries(integrations)
+        .filter(([, v]) => v?.connected)
+        .map(([provider, status]) => ({
+          provider,
+          label:
+            provider === "arcgis_online"
+              ? "ArcGIS Online"
+              : provider === "google_drive"
+              ? "Google Drive"
+              : "Microsoft OneDrive",
+          account: status.accountLabel || "Connected",
+        })),
+    [integrations]
+  );
+
   if (!open) return null;
 
   const activeSource =
@@ -424,23 +441,6 @@ export default function StudioAssetsLibraryModal({
     setSelectedIds({});
     setOpen(false);
   };
-
-  const connectedIntegrationList = useMemo(
-    () =>
-      Object.entries(integrations)
-        .filter(([, v]) => v?.connected)
-        .map(([provider, status]) => ({
-          provider,
-          label:
-            provider === "arcgis_online"
-              ? "ArcGIS Online"
-              : provider === "google_drive"
-              ? "Google Drive"
-              : "Microsoft OneDrive",
-          account: status.accountLabel || "Connected",
-        })),
-    [integrations]
-  );
 
   return (
     <div className="fixed inset-0 z-[12000] flex items-center justify-center">
