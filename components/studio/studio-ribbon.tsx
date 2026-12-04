@@ -33,7 +33,11 @@ import {
   StudioRibbonTab,
   useStudioStore,
 } from "@/stores/use-studio-store";
-import { exportLayerToFile, loadLocalFileToLayer } from "@/lib/studio-geoprocessing";
+import {
+  exportLayerToFile,
+  loadLocalFileToLayer,
+  loadRemoteUrlToLayer,
+} from "@/lib/studio-geoprocessing";
 
 export interface StudioMapActions {
   zoomIn: () => void;
@@ -190,7 +194,62 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
   const hasSelectedVectorLayer = Boolean(
     selectedLayer && selectedLayer.kind === "vector"
   );
+  const hasSelectedTabularOrVector = Boolean(
+    selectedLayer && selectedLayer.kind !== "raster"
+  );
   const hasSelectedLayer = Boolean(selectedLayer);
+
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
+  const [remoteUrl, setRemoteUrl] = useState("");
+  const [remoteName, setRemoteName] = useState("");
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+
+  const handleLoadRemoteUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!remoteUrl.trim() || remoteLoading) return;
+    setRemoteLoading(true);
+    setRemoteError(null);
+    const start = performance.now();
+    try {
+      const layer = await loadRemoteUrlToLayer(
+        remoteUrl,
+        layers.length,
+        remoteName
+      );
+      addLayer(layer);
+      addJob({
+        id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: `Add ${layer.name}`,
+        category: "data",
+        status: "completed",
+        detail: `${layer.featureCount} features loaded from remote URL`,
+        createdAt: new Date().toISOString(),
+        durationMs: Math.max(1, Math.round(performance.now() - start)),
+        outputLayerId: layer.id,
+      });
+      if (layer.bbox) {
+        mapActionsRef.current?.zoomToLayer(layer.bbox);
+      }
+      setRemoteUrl("");
+      setRemoteName("");
+      setRemoteModalOpen(false);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to fetch remote dataset";
+      setRemoteError(msg);
+      addJob({
+        id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: `Add remote URL`,
+        category: "data",
+        status: "failed",
+        detail: msg,
+        createdAt: new Date().toISOString(),
+      });
+    } finally {
+      setRemoteLoading(false);
+    }
+  };
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -261,7 +320,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               From This Computer…
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
-              Shapefiles, geodatabases, GeoTIFF and more. Nothing is uploaded.
+              GeoJSON, zipped Shapefiles, CSV, KML, GPX, GeoTIFF, and ASCII Grid. Processed locally.
             </span>
           </span>
           <MenuCheck visible={false} />
@@ -276,6 +335,23 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
               Analysis outputs, uploads and regions.
+            </span>
+          </span>
+          <MenuCheck visible={false} />
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            setRemoteError(null);
+            setRemoteModalOpen(true);
+          }}
+          className="flex cursor-pointer items-start gap-2.5 rounded-sm px-2 py-1.5 focus:bg-hover"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[13px] leading-5 font-medium">
+              From Remote URL…
+            </span>
+            <span className="text-xs leading-4 text-muted-foreground">
+              Public GeoJSON endpoint or ArcGIS FeatureServer layer URL.
             </span>
           </span>
           <MenuCheck visible={false} />
@@ -535,10 +611,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   <button
                     type="button"
                     data-ribbon-command=""
-                    aria-disabled={!hasSelectedLayer}
-                    aria-pressed={attributeTableOpen && hasSelectedLayer}
+                    aria-disabled={!hasSelectedTabularOrVector}
+                    aria-pressed={attributeTableOpen && hasSelectedTabularOrVector}
                     onClick={() => {
-                      if (hasSelectedLayer) {
+                      if (hasSelectedTabularOrVector) {
                         setAttributeTableOpen(!attributeTableOpen);
                       }
                     }}
@@ -557,8 +633,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   <button
                     type="button"
                     data-ribbon-command=""
-                    aria-disabled={!hasSelectedLayer}
-                    onClick={() => hasSelectedLayer && openToolInDock("filter")}
+                    aria-disabled={!hasSelectedTabularOrVector}
+                    onClick={() =>
+                      hasSelectedTabularOrVector && openToolInDock("filter")
+                    }
                     className={RIBBON_LARGE_BTN}
                   >
                     <StudioFilterRibbonIcon />
@@ -569,9 +647,9 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   <button
                     type="button"
                     data-ribbon-command=""
-                    aria-disabled={!hasSelectedLayer}
+                    aria-disabled={!hasSelectedTabularOrVector}
                     onClick={() =>
-                      hasSelectedLayer && openToolInDock("calculate_field")
+                      hasSelectedTabularOrVector && openToolInDock("calculate_field")
                     }
                     className={RIBBON_LARGE_BTN}
                   >
@@ -604,7 +682,24 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                     data-ribbon-command=""
                     aria-disabled={!hasSelectedLayer}
                     onClick={() => {
-                      if (selectedLayer) exportLayerToFile(selectedLayer);
+                      if (!selectedLayer) return;
+                      try {
+                        exportLayerToFile(selectedLayer);
+                      } catch (err) {
+                        addJob({
+                          id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                          title: `Export ${selectedLayer.name}`,
+                          category: "data",
+                          status: "failed",
+                          detail:
+                            err instanceof Error
+                              ? err.message
+                              : "Failed to export layer",
+                          createdAt: new Date().toISOString(),
+                        });
+                        setDockOpen(true);
+                        setDockTab("jobs");
+                      }
                     }}
                     className={RIBBON_LARGE_BTN}
                   >
@@ -742,6 +837,84 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Remote URL Dataset Modal */}
+      {remoteModalOpen && (
+        <div className="fixed inset-0 z-[13050] flex items-center justify-center bg-black/60 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="studio-remote-url-title"
+            className="w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-xl"
+          >
+            <h3
+              id="studio-remote-url-title"
+              className="text-base font-semibold text-foreground"
+            >
+              Add Layer from Remote URL
+            </h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Paste a public GeoJSON URL or an ArcGIS FeatureServer / MapServer layer URL.
+            </p>
+            <form onSubmit={handleLoadRemoteUrl} className="mt-4 space-y-3">
+              <div>
+                <label
+                  htmlFor="studio-remote-url-input"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Dataset URL
+                </label>
+                <input
+                  id="studio-remote-url-input"
+                  type="url"
+                  required
+                  value={remoteUrl}
+                  onChange={(e) => setRemoteUrl(e.target.value)}
+                  placeholder="https://example.com/data.geojson"
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="studio-remote-name-input"
+                  className="mb-1 block text-xs font-medium text-foreground"
+                >
+                  Layer Name (optional)
+                </label>
+                <input
+                  id="studio-remote-name-input"
+                  type="text"
+                  value={remoteName}
+                  onChange={(e) => setRemoteName(e.target.value)}
+                  placeholder="Auto-detected from URL"
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              {remoteError && (
+                <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {remoteError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRemoteModalOpen(false)}
+                  className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-hover"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={remoteLoading || !remoteUrl.trim()}
+                  className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3.5 text-xs font-medium text-background hover:opacity-90 disabled:opacity-50"
+                >
+                  {remoteLoading ? "Loading..." : "Add Layer"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

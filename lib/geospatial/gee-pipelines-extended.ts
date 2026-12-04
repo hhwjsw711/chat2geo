@@ -11,6 +11,13 @@ import type { AnalysisExecutionOutput } from "./analysis-engine";
 import {
   eeEvaluate,
   eeGetMapId,
+  formatGeeArea,
+  formatGeeAreaVal,
+  formatGeeElevation,
+  formatGeeSmallArea,
+  formatGeeSmallAreaVal,
+  geeAreaUnit,
+  geeSmallAreaUnit,
   type EeClient,
   type EeImage,
   type EeObject,
@@ -27,11 +34,13 @@ function computeTicks(maxVal: number, steps = 4): number[] {
 }
 
 function getGlobalDem30m(ee: EeClient, geometry: EeObject): EeImage {
-  return ee
+  const col = ee
     .ImageCollection("COPERNICUS/DEM/GLO30")
     .filterBounds(geometry)
-    .select("DEM")
+    .select("DEM");
+  return col
     .mosaic()
+    .setDefaultProjection(col.first().projection())
     .rename("elevation")
     .clip(geometry);
 }
@@ -135,71 +144,81 @@ export async function runGeeForestLoss(
     .slice(-8)
     .reverse();
 
+  const areaUnit = geeAreaUnit(ctx.unitSystem);
+  const smallUnit = geeSmallAreaUnit(ctx.unitSystem);
+  const haScale = ctx.unitSystem === "imperial" ? 2.47105 : 1;
+
   const table: DataTableBlock = {
-    headers: ["Forest Metric / Year", "Area (ha)", "Area (km²)", "Share / Context"],
+    headers: ["Forest Metric / Year", `Area (${smallUnit})`, `Area (${areaUnit})`, "Share / Context"],
     rows: [
       [
         "Baseline Tree Canopy (2000, ≥30%)",
-        `${(forestArea2000 * 100).toFixed(1)} ha`,
-        `${forestArea2000.toFixed(2)} km²`,
+        formatGeeSmallArea(forestArea2000 * 100, ctx.unitSystem, 1),
+        formatGeeArea(forestArea2000, ctx.unitSystem, 2),
         `${((forestArea2000 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(1)}% of ROI`,
       ],
       [
         "Cumulative Tree Cover Loss (2001–2024)",
-        `${totalLossHa.toFixed(1)} ha`,
-        `${totalLossKm2.toFixed(3)} km²`,
+        formatGeeSmallArea(totalLossHa, ctx.unitSystem, 1),
+        formatGeeArea(totalLossKm2, ctx.unitSystem, 3),
         `${lossPctOfForest.toFixed(2)}% of 2000 canopy`,
       ],
       [
         "Recent 5-Year Loss (2020–2024)",
-        `${recent5YrLossHa.toFixed(1)} ha`,
-        `${(recent5YrLossHa / 100).toFixed(3)} km²`,
+        formatGeeSmallArea(recent5YrLossHa, ctx.unitSystem, 1),
+        formatGeeArea(recent5YrLossHa / 100, ctx.unitSystem, 3),
         "Recent deforestation pressure",
       ],
       [
         "Tree Cover Gain (2000–2012)",
-        `${(gainArea * 100).toFixed(1)} ha`,
-        `${gainArea.toFixed(3)} km²`,
+        formatGeeSmallArea(gainArea * 100, ctx.unitSystem, 1),
+        formatGeeArea(gainArea, ctx.unitSystem, 3),
         "Hansen confirmed canopy regrowth",
       ],
       ...recentRows.map((r) => [
         `Annual Loss — ${r.year}`,
-        `${r.ha.toFixed(1)} ha`,
-        `${r.km2.toFixed(4)} km²`,
+        formatGeeSmallArea(r.ha, ctx.unitSystem, 1),
+        formatGeeArea(r.km2, ctx.unitSystem, 4),
         r.year === peakYearEntry.year ? "Peak loss year" : "Annual clearance",
       ]),
     ],
   };
 
   const chartSeriesSlice = annualLoss.slice(-15);
-  const maxAnnualHa = chartSeriesSlice.reduce((m, r) => Math.max(m, r.ha), 0);
-  const chartMax = Math.max(5, Math.ceil(maxAnnualHa / 5) * 5);
+  const maxAnnualSmall = chartSeriesSlice.reduce((m, r) => Math.max(m, r.ha * haScale), 0);
+  const chartMax = Math.max(5, Math.ceil(maxAnnualSmall / 5) * 5);
   const chart: InlineChartBlock = {
     id: `chart-gee-forest-${Date.now()}`,
     title: `Annual Tree Cover Loss Trajectory (2010–2024) — ${ctx.regionName}`,
     chartType: "line",
     xAxisLabel: "Observation Year (Hansen GFC v1.12, ≥30% Canopy)",
-    yAxisLabel: "Tree Cover Loss (ha)",
-    unitSuffix: " ha",
+    yAxisLabel: `Tree Cover Loss (${smallUnit})`,
+    unitSuffix: ` ${smallUnit}`,
     minValue: 0,
     maxValue: chartMax,
     ticks: computeTicks(chartMax, 4),
-    bars: chartSeriesSlice.map((r) => ({
-      label: String(r.year),
-      value: r.ha,
-      displayValue: `${r.ha.toFixed(1)} ha`,
-      color: "#DC2626",
-      highlighted: r.year === peakYearEntry.year,
-    })),
+    bars: chartSeriesSlice.map((r) => {
+      const dispVal = Number((r.ha * haScale).toFixed(1));
+      return {
+        label: String(r.year),
+        value: dispVal,
+        displayValue: `${dispVal.toFixed(1)} ${smallUnit}`,
+        color: "#DC2626",
+        highlighted: r.year === peakYearEntry.year,
+      };
+    }),
     series: [
       {
-        label: "Annual Tree Loss (ha)",
+        label: `Annual Tree Loss (${smallUnit})`,
         color: "#DC2626",
-        points: chartSeriesSlice.map((r) => ({
-          x: String(r.year),
-          y: r.ha,
-          displayValue: `${r.year}: ${r.ha.toFixed(1)} ha`,
-        })),
+        points: chartSeriesSlice.map((r) => {
+          const dispVal = Number((r.ha * haScale).toFixed(1));
+          return {
+            x: String(r.year),
+            y: dispVal,
+            displayValue: `${r.year}: ${dispVal.toFixed(1)} ${smallUnit}`,
+          };
+        }),
       },
     ],
     footnote: `Computed live on Google Earth Engine from UMD/hansen/global_forest_change_2024_v1_12 (${scale} m geodesic pixelArea, ≥30% baseline canopy).`,
@@ -229,44 +248,44 @@ export async function runGeeForestLoss(
   const kpis: ReportKpiCard[] = [
     {
       label: "TOTAL FOREST LOSS",
-      value: `${totalLossHa.toFixed(1)}`,
-      unit: "ha",
+      value: formatGeeSmallAreaVal(totalLossHa, ctx.unitSystem, 1),
+      unit: smallUnit,
       description: `${lossPctOfForest.toFixed(2)}% of 2000 canopy`,
       accentColor: "#DC2626",
     },
     {
       label: "2000 BASELINE CANOPY",
-      value: `${forestArea2000.toFixed(2)}`,
-      unit: "km²",
+      value: formatGeeAreaVal(forestArea2000, ctx.unitSystem, 2),
+      unit: areaUnit,
       description: "Canopy density ≥ 30%",
       accentColor: "#397D49",
     },
     {
       label: "PEAK LOSS YEAR",
       value: peakYearEntry.ha > 0 ? String(peakYearEntry.year) : "None",
-      unit: peakYearEntry.ha > 0 ? `${peakYearEntry.ha.toFixed(1)} ha` : "0 ha",
+      unit: peakYearEntry.ha > 0 ? formatGeeSmallArea(peakYearEntry.ha, ctx.unitSystem, 1) : `0 ${smallUnit}`,
       description: "Highest single-year clearance",
       accentColor: "#EA580C",
     },
     {
       label: "RECENT 5-YR LOSS",
-      value: `${recent5YrLossHa.toFixed(1)}`,
-      unit: "ha",
+      value: formatGeeSmallAreaVal(recent5YrLossHa, ctx.unitSystem, 1),
+      unit: smallUnit,
       description: "2020–2024 cumulative",
       accentColor: "#B91C1C",
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine deforestation analysis (UMD Hansen Global Forest Change v1.12, 2001–2024) across ${ctx.regionName} (${ctx.areaSqKm.toFixed(2)} km²) identified ${forestArea2000.toFixed(2)} km² of year-2000 baseline tree canopy (≥30% cover) and ${totalLossHa.toFixed(1)} ha (${totalLossKm2.toFixed(3)} km², ${lossPctOfForest.toFixed(2)}% of baseline canopy) of cumulative tree cover loss${peakYearEntry.ha > 0 ? `, peaking in ${peakYearEntry.year} (${peakYearEntry.ha.toFixed(1)} ha)` : ""}.`;
+  const summaryParagraph = `Live Google Earth Engine deforestation analysis (UMD Hansen Global Forest Change v1.12, 2001–2024) across ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) identified ${formatGeeArea(forestArea2000, ctx.unitSystem, 2)} of year-2000 baseline tree canopy (≥30% cover) and ${formatGeeSmallArea(totalLossHa, ctx.unitSystem, 1)} (${formatGeeArea(totalLossKm2, ctx.unitSystem, 3)}, ${lossPctOfForest.toFixed(2)}% of baseline canopy) of cumulative tree cover loss${peakYearEntry.ha > 0 ? `, peaking in ${peakYearEntry.year} (${formatGeeSmallArea(peakYearEntry.ha, ctx.unitSystem, 1)})` : ""}.`;
 
   const contextBullets = [
     {
       bold: "Satellite Deforestation Dataset:",
-      text: `Evaluated 30 m Landsat-derived UMD/hansen/global_forest_change_2024_v1_12 across ${ctx.areaSqKm.toFixed(2)} km² using latitude-true ee.Image.pixelArea() aggregation masked to ≥30% baseline canopy.`,
+      text: `Evaluated 30 m Landsat-derived UMD/hansen/global_forest_change_2024_v1_12 across ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} using latitude-true ee.Image.pixelArea() aggregation masked to ≥30% baseline canopy.`,
     },
     {
       bold: "Recent Pressure & Regrowth:",
-      text: `Recent 5-year loss (2020–2024) totaled ${recent5YrLossHa.toFixed(1)} ha alongside ${(gainArea * 100).toFixed(1)} ha of confirmed canopy regrowth (2000–2012).`,
+      text: `Recent 5-year loss (2020–2024) totaled ${formatGeeSmallArea(recent5YrLossHa, ctx.unitSystem, 1)} alongside ${formatGeeSmallArea(gainArea * 100, ctx.unitSystem, 1)} of confirmed canopy regrowth (2000–2012).`,
     },
   ];
 
@@ -382,36 +401,42 @@ export async function runGeeRemoteSensingFlood(
   const minElev = typeof elevStats?.elevation_min === "number" ? elevStats.elevation_min : 0;
   const p15Elev = typeof elevStats?.elevation_p15 === "number" ? elevStats.elevation_p15 : minElev;
   const periodLabel = "JRC 1984–2021 + Copernicus GLO-30";
+  const areaUnit = geeAreaUnit(ctx.unitSystem);
+  const areaFactor = ctx.unitSystem === "imperial" ? 0.386102 : 1;
 
   const table: DataTableBlock = {
-    headers: ["Surface Water / Flood Zone", "Area (km²)", "Share of ROI (%)", "Hydrological Regime"],
+    headers: ["Surface Water / Flood Zone", `Area (${areaUnit})`, "Share of ROI (%)", "Hydrological Regime"],
     rows: [
-      ["Permanent Surface Water (≥75% occ.)", `${permKm2.toFixed(3)} km²`, `${((permKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Rivers, lakes & reservoirs"],
-      ["Seasonal Inundation (10–74% occ.)", `${seasonalKm2.toFixed(3)} km²`, `${((seasonalKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Recurring floodplains & wetlands"],
-      ["Episodic Flood Extent (<10% occ.)", `${episodicKm2.toFixed(3)} km²`, `${((episodicKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Historic extreme inundation"],
-      ["Total Historical Water Footprint", `${totalFloodExtentKm2.toFixed(3)} km²`, `${floodSharePct.toFixed(2)}%`, "JRC maximum observed water extent"],
-      ["Terrain Elevation (Min / P15 / Mean)", `${minElev.toFixed(1)} m`, `${p15Elev.toFixed(1)} m (P15)`, `Mean ${meanElev.toFixed(1)} m ASL (GLO-30)`],
+      ["Permanent Surface Water (≥75% occ.)", formatGeeArea(permKm2, ctx.unitSystem, 3), `${((permKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Rivers, lakes & reservoirs"],
+      ["Seasonal Inundation (10–74% occ.)", formatGeeArea(seasonalKm2, ctx.unitSystem, 3), `${((seasonalKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Recurring floodplains & wetlands"],
+      ["Episodic Flood Extent (<10% occ.)", formatGeeArea(episodicKm2, ctx.unitSystem, 3), `${((episodicKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Historic extreme inundation"],
+      ["Total Historical Water Footprint", formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 3), `${floodSharePct.toFixed(2)}%`, "JRC maximum observed water extent"],
+      ["Terrain Elevation (Min / P15 / Mean)", formatGeeElevation(minElev, ctx.unitSystem, 1), `${formatGeeElevation(p15Elev, ctx.unitSystem, 1)} (P15)`, `Mean ${formatGeeElevation(meanElev, ctx.unitSystem, 1)} ASL (GLO-30)`],
     ],
   };
 
+  const permDisp = Number((permKm2 * areaFactor).toFixed(2));
+  const seasDisp = Number((seasonalKm2 * areaFactor).toFixed(2));
+  const episDisp = Number((episodicKm2 * areaFactor).toFixed(2));
+  const totalDisp = Number((totalFloodExtentKm2 * areaFactor).toFixed(2));
   const chartMax = Math.max(
     1,
-    Number((Math.max(permKm2, seasonalKm2, episodicKm2, totalFloodExtentKm2) * 1.2).toFixed(2))
+    Number((Math.max(permDisp, seasDisp, episDisp, totalDisp) * 1.2).toFixed(2))
   );
   const chart: InlineChartBlock = {
     id: `chart-gee-rsflood-${Date.now()}`,
     title: `Satellite Surface Water & Flood Extent — ${ctx.regionName}`,
     chartType: "histogram",
     xAxisLabel: "Inundation Zone Classification",
-    yAxisLabel: "Area (km²)",
-    unitSuffix: " km²",
+    yAxisLabel: `Area (${areaUnit})`,
+    unitSuffix: ` ${areaUnit}`,
     maxValue: chartMax,
     ticks: computeTicks(chartMax, 4),
     bars: [
-      { label: "Permanent", value: permKm2, displayValue: `${permKm2.toFixed(2)} km²`, color: "#1E3A8A" },
-      { label: "Seasonal", value: seasonalKm2, displayValue: `${seasonalKm2.toFixed(2)} km²`, color: "#0284C7", highlighted: true },
-      { label: "Episodic Flood", value: episodicKm2, displayValue: `${episodicKm2.toFixed(2)} km²`, color: "#38BDF8" },
-      { label: "Max Extent", value: totalFloodExtentKm2, displayValue: `${totalFloodExtentKm2.toFixed(2)} km²`, color: "#6366F1" },
+      { label: "Permanent", value: permDisp, displayValue: formatGeeArea(permKm2, ctx.unitSystem, 2), color: "#1E3A8A" },
+      { label: "Seasonal", value: seasDisp, displayValue: formatGeeArea(seasonalKm2, ctx.unitSystem, 2), color: "#0284C7", highlighted: true },
+      { label: "Episodic Flood", value: episDisp, displayValue: formatGeeArea(episodicKm2, ctx.unitSystem, 2), color: "#38BDF8" },
+      { label: "Max Extent", value: totalDisp, displayValue: formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 2), color: "#6366F1" },
     ],
     footnote: `Computed live on Google Earth Engine from JRC Global Surface Water v1.4 (30 m) & Copernicus GLO-30 DEM.`,
   };
@@ -436,17 +461,17 @@ export async function runGeeRemoteSensingFlood(
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "MAX FLOOD EXTENT", value: `${totalFloodExtentKm2.toFixed(2)}`, unit: "km²", description: `${floodSharePct.toFixed(2)}% of ROI`, accentColor: "#0284C7" },
-    { label: "SEASONAL + EPISODIC", value: `${(seasonalKm2 + episodicKm2).toFixed(2)}`, unit: "km²", description: "Dynamic flood zone", accentColor: "#38BDF8" },
-    { label: "PERMANENT WATER", value: `${permKm2.toFixed(2)}`, unit: "km²", description: "≥75% occurrence", accentColor: "#1E3A8A" },
-    { label: "MIN / MEAN ELEV", value: `${minElev.toFixed(0)}m`, unit: `avg ${meanElev.toFixed(0)}m`, description: "Copernicus GLO-30 terrain", accentColor: "#6366F1" },
+    { label: "MAX FLOOD EXTENT", value: formatGeeAreaVal(totalFloodExtentKm2, ctx.unitSystem, 2), unit: areaUnit, description: `${floodSharePct.toFixed(2)}% of ROI`, accentColor: "#0284C7" },
+    { label: "SEASONAL + EPISODIC", value: formatGeeAreaVal(seasonalKm2 + episodicKm2, ctx.unitSystem, 2), unit: areaUnit, description: "Dynamic flood zone", accentColor: "#38BDF8" },
+    { label: "PERMANENT WATER", value: formatGeeAreaVal(permKm2, ctx.unitSystem, 2), unit: areaUnit, description: "≥75% occurrence", accentColor: "#1E3A8A" },
+    { label: "MIN / MEAN ELEV", value: formatGeeElevation(minElev, ctx.unitSystem, 0), unit: `avg ${formatGeeElevation(meanElev, ctx.unitSystem, 0)}`, description: "Copernicus GLO-30 terrain", accentColor: "#6366F1" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine remote sensing flood screening (JRC Global Surface Water v1.4 + Copernicus GLO-30 DEM) over ${ctx.regionName} (${ctx.areaSqKm.toFixed(2)} km²) mapped ${totalFloodExtentKm2.toFixed(3)} km² (${floodSharePct.toFixed(2)}% of ROI) of historical surface water extent, including ${seasonalKm2.toFixed(3)} km² of seasonal floodplain and ${episodicKm2.toFixed(3)} km² of episodic extreme inundation, with terrain elevation ranging from ${minElev.toFixed(1)} m to mean ${meanElev.toFixed(1)} m ASL.`;
+  const summaryParagraph = `Live Google Earth Engine remote sensing flood screening (JRC Global Surface Water v1.4 + Copernicus GLO-30 DEM) over ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) mapped ${formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 3)} (${floodSharePct.toFixed(2)}% of ROI) of historical surface water extent, including ${formatGeeArea(seasonalKm2, ctx.unitSystem, 3)} of seasonal floodplain and ${formatGeeArea(episodicKm2, ctx.unitSystem, 3)} of episodic extreme inundation, with terrain elevation ranging from ${formatGeeElevation(minElev, ctx.unitSystem, 1)} to mean ${formatGeeElevation(meanElev, ctx.unitSystem, 1)} ASL.`;
 
   const contextBullets = [
     { bold: "Multi-Decade Satellite Archive:", text: "Derived from 38 years of Landsat observations in JRC/GSW1_4/GlobalSurfaceWater at 30 m resolution." },
-    { bold: "Topographic Basin Floor:", text: `Lowest 15% of ROI terrain lies at or below ${p15Elev.toFixed(1)} m ASL (minimum ${minElev.toFixed(1)} m, global Copernicus GLO-30 DEM), defining preferential flood accumulation corridors.` },
+    { bold: "Topographic Basin Floor:", text: `Lowest 15% of ROI terrain lies at or below ${formatGeeElevation(p15Elev, ctx.unitSystem, 1)} ASL (minimum ${formatGeeElevation(minElev, ctx.unitSystem, 1)}, global Copernicus GLO-30 DEM), defining preferential flood accumulation corridors.` },
   ];
 
   const closingParagraph = `Inspect the live JRC inundation occurrence raster in Insights Viewer or switch to 3D Terrain view to visualize flood zones against real topography.`;
@@ -560,17 +585,18 @@ export async function runGeePhysicsFloodExposure(
   const totalZone = Math.max(0.01, zExtreme + zHigh + zMod + zLow);
   const highRiskPct = Number((((zExtreme + zHigh) / totalZone) * 100).toFixed(1));
   const periodLabel = "MERIT Hydro HAND 90m + DW 2024";
+  const areaUnit = geeAreaUnit(ctx.unitSystem);
 
   const table: DataTableBlock = {
-    headers: ["HAND Flood Depth Proxy Band", "Area (km²)", "Share (%)", "Risk Tier"],
+    headers: ["HAND Flood Depth Proxy Band", `Area (${areaUnit})`, "Share (%)", "Risk Tier"],
     rows: [
-      ["HAND 0–2 m (Extreme Depth Proxy)", `${zExtreme.toFixed(3)} km²`, `${((zExtreme / totalZone) * 100).toFixed(1)}%`, "Severe fluvial/pluvial inundation"],
-      ["HAND 2–5 m (High Depth Proxy)", `${zHigh.toFixed(3)} km²`, `${((zHigh / totalZone) * 100).toFixed(1)}%`, "100-yr floodplain corridor"],
-      ["HAND 5–10 m (Moderate)", `${zMod.toFixed(3)} km²`, `${((zMod / totalZone) * 100).toFixed(1)}%`, "Low-lying terrace / secondary runoff"],
-      ["HAND ≥10 m (Low / Upland)", `${zLow.toFixed(3)} km²`, `${((zLow / totalZone) * 100).toFixed(1)}%`, "Elevated / minimal fluvial risk"],
+      ["HAND 0–2 m (Extreme Depth Proxy)", formatGeeArea(zExtreme, ctx.unitSystem, 3), `${((zExtreme / totalZone) * 100).toFixed(1)}%`, "Severe fluvial/pluvial inundation"],
+      ["HAND 2–5 m (High Depth Proxy)", formatGeeArea(zHigh, ctx.unitSystem, 3), `${((zHigh / totalZone) * 100).toFixed(1)}%`, "100-yr floodplain corridor"],
+      ["HAND 5–10 m (Moderate)", formatGeeArea(zMod, ctx.unitSystem, 3), `${((zMod / totalZone) * 100).toFixed(1)}%`, "Low-lying terrace / secondary runoff"],
+      ["HAND ≥10 m (Low / Upland)", formatGeeArea(zLow, ctx.unitSystem, 3), `${((zLow / totalZone) * 100).toFixed(1)}%`, "Elevated / minimal fluvial risk"],
       [
         "Exposed Built-Up Assets (HAND <5 m)",
-        dwCount ? `${builtExp.toFixed(3)} km²` : "No DW coverage",
+        dwCount ? formatGeeArea(builtExp, ctx.unitSystem, 3) : "No DW coverage",
         dwCount ? `${((builtExp / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}% of ROI` : "—",
         "Dynamic World Built intersecting high flood zone",
       ],
@@ -616,17 +642,17 @@ export async function runGeePhysicsFloodExposure(
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "HIGH FLOOD ZONE", value: `${highRiskPct.toFixed(1)}%`, unit: `${(zExtreme + zHigh).toFixed(2)} km²`, description: "HAND < 5 m terrain", accentColor: "#DC2626" },
-    { label: "EXPOSED BUILT AREA", value: dwCount ? `${builtExp.toFixed(2)}` : "N/A", unit: "km²", description: "Urban footprint in HAND < 5 m", accentColor: "#7C3AED" },
-    { label: "EXTREME ZONE (<2m)", value: `${zExtreme.toFixed(2)}`, unit: "km²", description: "Immediate drainage floor", accentColor: "#9333EA" },
+    { label: "HIGH FLOOD ZONE", value: `${highRiskPct.toFixed(1)}%`, unit: formatGeeArea(zExtreme + zHigh, ctx.unitSystem, 2), description: "HAND < 5 m terrain", accentColor: "#DC2626" },
+    { label: "EXPOSED BUILT AREA", value: dwCount ? formatGeeAreaVal(builtExp, ctx.unitSystem, 2) : "N/A", unit: areaUnit, description: "Urban footprint in HAND < 5 m", accentColor: "#7C3AED" },
+    { label: "EXTREME ZONE (<2m)", value: formatGeeAreaVal(zExtreme, ctx.unitSystem, 2), unit: areaUnit, description: "Immediate drainage floor", accentColor: "#9333EA" },
     { label: "MODEL SCALE", value: "90 m", unit: "MERIT Hydro", description: "Hydrologically conditioned DEM", accentColor: "#2563EB" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine hydrological flood exposure modeling (MERIT Hydro v1.0.1 HAND + Dynamic World 2024 urban mask) across ${ctx.regionName} (${ctx.areaSqKm.toFixed(2)} km²) shows ${highRiskPct.toFixed(1)}% of terrain (${(zExtreme + zHigh).toFixed(2)} km²) lies within 5 meters of nearest drainage channels (HAND < 5 m)${dwCount ? `, intersecting ${builtExp.toFixed(3)} km² of built-up urban infrastructure` : ""}.`;
+  const summaryParagraph = `Live Google Earth Engine hydrological flood exposure modeling (MERIT Hydro v1.0.1 HAND + Dynamic World 2024 urban mask) across ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) shows ${highRiskPct.toFixed(1)}% of terrain (${formatGeeArea(zExtreme + zHigh, ctx.unitSystem, 2)}) lies within 5 meters of nearest drainage channels (HAND < 5 m)${dwCount ? `, intersecting ${formatGeeArea(builtExp, ctx.unitSystem, 3)} of built-up urban infrastructure` : ""}.`;
 
   const contextBullets = [
     { bold: "Physics-Based HAND Proxy:", text: "Height Above Nearest Drainage (MERIT Hydro v1.0.1) normalizes terrain elevation relative to local river networks to delineate flood depth hazard zones without artificial radial grids." },
-    { bold: "Built-Up Asset Exposure:", text: dwCount ? `Cross-tabulating HAND < 5 m against 2024 Dynamic World Built Area identifies ${builtExp.toFixed(3)} km² of potentially exposed urban structures and transport corridors.` : "Dynamic World 2024 coverage was unavailable for this high-latitude/cloud-obscured ROI; terrain HAND zones remain fully computed." },
+    { bold: "Built-Up Asset Exposure:", text: dwCount ? `Cross-tabulating HAND < 5 m against 2024 Dynamic World Built Area identifies ${formatGeeArea(builtExp, ctx.unitSystem, 3)} of potentially exposed urban structures and transport corridors.` : "Dynamic World 2024 coverage was unavailable for this high-latitude/cloud-obscured ROI; terrain HAND zones remain fully computed." },
   ];
 
   const closingParagraph = `Overlay the MERIT Hydro HAND raster with 3D Terrain mode in Insights Viewer to inspect vulnerable valley floors and built-up corridors.`;
@@ -909,7 +935,15 @@ export async function runGeeVegetationMonitoring(
 
   const maskS2 = (img: EeImage): EeImage => {
     const scl = img.select("SCL");
-    const clear = scl.neq(3).and(scl.neq(8)).and(scl.neq(9)).and(scl.neq(10));
+    // Mask No Data (0), Saturated/Defective (1), Cloud Shadows (3), Cloud Med/High (8,9), Thin Cirrus (10), Snow/Ice (11)
+    const clear = scl
+      .neq(0)
+      .and(scl.neq(1))
+      .and(scl.neq(3))
+      .and(scl.neq(8))
+      .and(scl.neq(9))
+      .and(scl.neq(10))
+      .and(scl.neq(11));
     return img.updateMask(clear);
   };
 
@@ -985,7 +1019,7 @@ export async function runGeeVegetationMonitoring(
       ...(meanNdmi !== null
         ? [["Mean Canopy Moisture (NDMI)", meanNdmi.toFixed(3), meanNdmi < 0 ? "Dry / water-stressed foliage" : "Adequate foliar moisture"]]
         : []),
-      ...tiers.map((t) => [t.label, `${t.pct.toFixed(1)}%`, `${((t.pct / 100) * ctx.areaSqKm).toFixed(2)} km²`]),
+      ...tiers.map((t) => [t.label, `${t.pct.toFixed(1)}%`, formatGeeArea((t.pct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)]),
     ],
   };
 
@@ -1005,7 +1039,7 @@ export async function runGeeVegetationMonitoring(
       { label: "Moderate .4–.6", value: tiers[1].pct, displayValue: `${tiers[1].pct}%`, color: "#22C55E" },
       { label: "Dense ≥0.6", value: tiers[0].pct, displayValue: `${tiers[0].pct}%`, color: "#14532D", highlighted: true },
     ],
-    footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud-masked Copernicus Sentinel-2 SR scenes (${scale} m).`,
+    footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud/snow-masked Copernicus Sentinel-2 SR scenes (${scale} m).`,
   };
 
   const layer: AnalysisMapLayer = {
@@ -1024,15 +1058,15 @@ export async function runGeeVegetationMonitoring(
 
   const kpis: ReportKpiCard[] = [
     { label: "MEAN NDVI", value: meanNdvi.toFixed(3), unit: "Sentinel-2", description: `${sceneCount} clear scenes`, accentColor: "#22C55E" },
-    { label: "DENSE CANOPY", value: `${tiers[0].pct.toFixed(1)}%`, unit: "NDVI ≥ 0.6", description: `${((tiers[0].pct / 100) * ctx.areaSqKm).toFixed(2)} km²`, accentColor: "#14532D" },
+    { label: "DENSE CANOPY", value: `${tiers[0].pct.toFixed(1)}%`, unit: "NDVI ≥ 0.6", description: formatGeeArea((tiers[0].pct / 100) * ctx.areaSqKm, ctx.unitSystem, 2), accentColor: "#14532D" },
     { label: "MEAN NDMI", value: meanNdmi !== null ? meanNdmi.toFixed(3) : "N/A", unit: "Moisture", description: meanNdmi !== null && meanNdmi < 0 ? "Dry stress signal" : "Healthy water status", accentColor: "#0284C7" },
     { label: "STRESSED SHARE", value: `${tiers[2].pct.toFixed(1)}%`, unit: "0.2–0.4 NDVI", description: "Priority monitoring area", accentColor: "#EAB308" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine vegetation monitoring (Copernicus Sentinel-2 SR, ${sceneCount} cloud-masked scenes, ${periodLabel}) over ${ctx.regionName} measured a mean NDVI of ${meanNdvi.toFixed(3)}${meanNdmi !== null ? ` and canopy moisture index (NDMI) of ${meanNdmi.toFixed(3)}` : ""}, with ${tiers[0].pct.toFixed(1)}% dense healthy canopy (NDVI ≥ 0.6) and ${tiers[2].pct.toFixed(1)}% sparse or potentially stressed vegetation (0.2–0.4).`;
+  const summaryParagraph = `Live Google Earth Engine vegetation monitoring (Copernicus Sentinel-2 SR, ${sceneCount} cloud/snow-masked scenes, ${periodLabel}) over ${ctx.regionName} measured a mean NDVI of ${meanNdvi.toFixed(3)}${meanNdmi !== null ? ` and canopy moisture index (NDMI) of ${meanNdmi.toFixed(3)}` : ""}, with ${tiers[0].pct.toFixed(1)}% dense healthy canopy (NDVI ≥ 0.6) and ${tiers[2].pct.toFixed(1)}% sparse or potentially stressed vegetation (0.2–0.4).`;
 
   const contextBullets = [
-    { bold: "SCL Cloud-Masked Optical Composite:", text: `Evaluated ${sceneCount} Sentinel-2 L2A scenes with Scene Classification Layer masking for cloud shadows, cirrus, and high-probability clouds.` },
+    { bold: "SCL Cloud-Masked Optical Composite:", text: `Evaluated ${sceneCount} Sentinel-2 L2A scenes with Scene Classification Layer masking for no-data, saturated pixels, cloud shadows, cirrus, clouds, and snow/ice.` },
     { bold: "Canopy Moisture Coupling:", text: meanNdmi !== null ? `Normalized Difference Moisture Index (B8/B11) averaged ${meanNdmi.toFixed(3)}, enabling early drought and foliar stress detection.` : `NDVI spans from ${p10Ndvi.toFixed(3)} (10th percentile) to ${p90Ndvi.toFixed(3)} (90th percentile).` },
   ];
 
@@ -1103,7 +1137,15 @@ export async function runGeeWildfireSusceptibility(
 
   const maskS2 = (img: EeImage): EeImage => {
     const scl = img.select("SCL");
-    const clear = scl.neq(3).and(scl.neq(8)).and(scl.neq(9)).and(scl.neq(10));
+    // Mask No Data (0), Saturated/Defective (1), Cloud Shadows (3), Cloud Med/High (8,9), Thin Cirrus (10), Snow/Ice (11)
+    const clear = scl
+      .neq(0)
+      .and(scl.neq(1))
+      .and(scl.neq(3))
+      .and(scl.neq(8))
+      .and(scl.neq(9))
+      .and(scl.neq(10))
+      .and(scl.neq(11));
     return img.updateMask(clear);
   };
 
@@ -1112,11 +1154,19 @@ export async function runGeeWildfireSusceptibility(
   const ndmi = comp.normalizedDifference(["B8", "B11"]);
   const slope = ee.Terrain.slope(getGlobalDem30m(ee, geometry)).clip(geometry);
 
-  // Live FIRMS thermal anomalies over the last 3 years inside ROI (count actual hotspot pixels, not global daily image count)
+  // Live FIRMS thermal anomalies over a valid 3-year lookback ending at ctx.endDate (safe for pre-2022 queries)
+  const firmsEnd =
+    ctx.endDate && /^\d{4}-\d{2}-\d{2}$/.test(ctx.endDate) && ctx.endDate >= "2001-01-01"
+      ? ctx.endDate
+      : "2024-12-31";
+  const firmsEndYear = Math.max(2001, Number(firmsEnd.slice(0, 4)) || 2024);
+  const firmsStart = `${Math.max(2001, firmsEndYear - 2)}-01-01`;
+  const firmsWindowLabel = `${firmsStart.slice(0, 4)}–${firmsEnd.slice(0, 4)}`;
+
   const firmsCol = ee
     .ImageCollection("FIRMS")
     .filterBounds(geometry)
-    .filterDate("2022-01-01", ctx.endDate || "2024-12-31")
+    .filterDate(firmsStart, firmsEnd)
     .select("T21");
   const firmsSceneCount = await eeEvaluate<number>(firmsCol.size(), 12000).catch(() => 0);
 
@@ -1217,10 +1267,10 @@ export async function runGeeWildfireSusceptibility(
     rows: [
       ["Mean Susceptibility Index (0–100)", `${meanRisk.toFixed(1)} / 100`, `${severity} composite fire hazard`],
       ["90th Percentile Hotspot Index", `${p90Risk.toFixed(1)} / 100`, `Peak ${maxRisk.toFixed(1)} / 100`],
-      ["High + Extreme Risk Area (≥55)", `${highPlusExtPct.toFixed(1)}%`, `${((highPlusExtPct / 100) * ctx.areaSqKm).toFixed(2)} km²`],
-      ["Moderate Risk Area (30–55)", `${modPct.toFixed(1)}%`, `${((modPct / 100) * ctx.areaSqKm).toFixed(2)} km²`],
-      ["Low Risk Area (<30)", `${lowPct.toFixed(1)}%`, `${((lowPct / 100) * ctx.areaSqKm).toFixed(2)} km²`],
-      ["NASA FIRMS Hotspot Detections (1 km, 2022+)", `${activeFireCells} cells`, activeFireCells > 0 ? "Historical thermal anomalies inside ROI" : "No active thermal anomalies >300 K in ROI"],
+      ["High + Extreme Risk Area (≥55)", `${highPlusExtPct.toFixed(1)}%`, formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
+      ["Moderate Risk Area (30–55)", `${modPct.toFixed(1)}%`, formatGeeArea((modPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
+      ["Low Risk Area (<30)", `${lowPct.toFixed(1)}%`, formatGeeArea((lowPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
+      [`NASA FIRMS Hotspot Detections (1 km, ${firmsWindowLabel})`, `${activeFireCells} cells`, activeFireCells > 0 ? "Historical thermal anomalies inside ROI" : "No active thermal anomalies >300 K in ROI"],
     ],
   };
 
@@ -1240,7 +1290,7 @@ export async function runGeeWildfireSusceptibility(
       { label: "High (55–75)", value: highPct, displayValue: `${highPct}%`, color: "#F97316", highlighted: highPct >= extPct },
       { label: "Extreme (≥75)", value: extPct, displayValue: `${extPct}%`, color: "#DC2626", highlighted: extPct > highPct },
     ],
-    footnote: `Live Google Earth Engine model combining SCL cloud-masked Sentinel-2 fuel load & NDMI dryness (${s2Count} scenes) + Copernicus GLO-30 slope + NASA FIRMS.`,
+    footnote: `Live Google Earth Engine model combining SCL cloud/snow-masked Sentinel-2 fuel load & NDMI dryness (${s2Count} scenes) + Copernicus GLO-30 slope + NASA FIRMS.`,
   };
 
   const layer: AnalysisMapLayer = {
@@ -1264,12 +1314,12 @@ export async function runGeeWildfireSusceptibility(
 
   const kpis: ReportKpiCard[] = [
     { label: "MEAN FIRE INDEX", value: `${meanRisk.toFixed(1)}`, unit: "/ 100", description: `${severity} risk tier`, accentColor: "#F97316" },
-    { label: "HIGH / EXTREME SHARE", value: `${highPlusExtPct.toFixed(1)}%`, unit: `${((highPlusExtPct / 100) * ctx.areaSqKm).toFixed(2)} km²`, description: "Priority fuel-break zones", accentColor: "#DC2626" },
+    { label: "HIGH / EXTREME SHARE", value: `${highPlusExtPct.toFixed(1)}%`, unit: formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2), description: "Priority fuel-break zones", accentColor: "#DC2626" },
     { label: "P90 HOTSPOTS", value: `${p90Risk.toFixed(1)}`, unit: "/ 100", description: "Steepest / driest fuels", accentColor: "#B91C1C" },
-    { label: "FIRMS HOTSPOTS", value: String(activeFireCells), unit: "1 km cells", description: "T21 > 300 K detections (2022+)", accentColor: "#22C55E" },
+    { label: "FIRMS HOTSPOTS", value: String(activeFireCells), unit: "1 km cells", description: `T21 > 300 K detections (${firmsWindowLabel})`, accentColor: "#22C55E" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine wildfire susceptibility screening (SCL cloud-masked Sentinel-2 fuel load & NDVI-gated NDMI dryness + Copernicus GLO-30 slope + NASA FIRMS, ${periodLabel}) across ${ctx.regionName} computed a mean susceptibility index of ${meanRisk.toFixed(1)}/100 (${severity}), with ${highPlusExtPct.toFixed(1)}% of the ROI (${((highPlusExtPct / 100) * ctx.areaSqKm).toFixed(2)} km²) classified in High or Extreme risk bands (P90 index ${p90Risk.toFixed(1)}/100; ${activeFireCells} historical FIRMS 1 km hotspot cells).`;
+  const summaryParagraph = `Live Google Earth Engine wildfire susceptibility screening (SCL cloud/snow-masked Sentinel-2 fuel load & NDVI-gated NDMI dryness + Copernicus GLO-30 slope + NASA FIRMS, ${periodLabel}) across ${ctx.regionName} computed a mean susceptibility index of ${meanRisk.toFixed(1)}/100 (${severity}), with ${highPlusExtPct.toFixed(1)}% of the ROI (${formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)}) classified in High or Extreme risk bands (P90 index ${p90Risk.toFixed(1)}/100; ${activeFireCells} historical FIRMS 1 km hotspot cells).`;
 
   const contextBullets = [
     { bold: "Multi-Factor Satellite Model:", text: "Combines SCL cloud-masked Sentinel-2 vegetation fuel density (NDVI), fuel-gated foliar moisture deficit (NDMI where NDVI > 0.15), and Copernicus GLO-30 terrain slope at 30–60 m resolution." },
@@ -1471,7 +1521,7 @@ export async function runGeePhysicalRiskScreening(
 
   const contextBullets = [
     { bold: "TCFD / Physical Climate Screening:", text: "Integrates hydrological inundation proximity, QC-filtered thermal loading, and global Copernicus GLO-30 terrain steepness into a spatially explicit 0–100 physical hazard raster." },
-    { bold: "Hotspot Localization:", text: `90th-percentile compound hazard pockets reach ${p90Comp.toFixed(1)}/100 inside the ${ctx.areaSqKm.toFixed(2)} km² study boundary.` },
+    { bold: "Hotspot Localization:", text: `90th-percentile compound hazard pockets reach ${p90Comp.toFixed(1)}/100 inside the ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} study boundary.` },
   ];
 
   const closingParagraph = `Review the composite multi-hazard raster in Insights Viewer or drill down into individual flood, heat, or wildfire layers for asset-level due diligence.`;

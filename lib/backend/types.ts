@@ -47,7 +47,7 @@ export interface BackendChatSession {
   projectName: string;
   title: string;
   roiName?: string;
-  roiPolygon?: GeoJSON.Polygon;
+  roiPolygon?: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   messages: RichChatMessage[];
   layers: AnalysisMapLayer[];
   reports: GeoRetinaReport[];

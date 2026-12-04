@@ -109,7 +109,8 @@ function renderChartSvg(chart?: InlineChartBlock): string {
     const plotH = height - padT - padB;
     const vals = chart.series.flatMap((s) => s.points.map((p) => p.y));
     const minV = chart.minValue ?? Math.min(0, ...vals);
-    const maxV = Math.max(chart.maxValue ?? Math.max(...vals), minV + 1);
+    const rawMax = chart.maxValue ?? Math.max(...vals);
+    const maxV = rawMax > minV ? rawMax : minV + 1e-3;
     const polyLines = chart.series
       .map((s) => {
         const coords = s.points
@@ -136,10 +137,21 @@ function renderChartSvg(chart?: InlineChartBlock): string {
 
   const bars = chart.bars ?? [];
   if (bars.length === 0) return "";
-  const maxVal = Math.max(chart.maxValue || 0, ...bars.map((b) => Math.abs(b.value)), 1);
+  const hasNeg = bars.some((b) => b.value < 0) || (chart.minValue ?? 0) < 0;
+  const maxAbs = Math.max(
+    Math.abs(chart.maxValue || 0),
+    Math.abs(chart.minValue || 0),
+    ...bars.map((b) => Math.abs(b.value)),
+    1e-6
+  );
   const rows = bars
     .map((b) => {
-      const pct = Math.min(100, Math.max(0, (Math.abs(b.value) / maxVal) * 100));
+      if (hasNeg) {
+        const halfPct = Math.min(50, (Math.abs(b.value) / maxAbs) * 50);
+        const leftPct = b.value >= 0 ? 50 : 50 - halfPct;
+        return `<div class="bar-row"><div class="bar-lbl">${escapeHtml(b.label)}</div><div class="bar-track" style="position:relative"><div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:#94a3b8"></div><div class="bar-fill" style="position:absolute;left:${leftPct.toFixed(1)}%;width:${halfPct.toFixed(1)}%;background:${safeCssColor(b.color)}"></div></div><div class="bar-val">${escapeHtml(b.displayValue)}</div></div>`;
+      }
+      const pct = Math.min(100, Math.max(0, (Math.abs(b.value) / maxAbs) * 100));
       return `<div class="bar-row"><div class="bar-lbl">${escapeHtml(b.label)}</div><div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${safeCssColor(b.color)}"></div></div><div class="bar-val">${escapeHtml(b.displayValue)}</div></div>`;
     })
     .join("");

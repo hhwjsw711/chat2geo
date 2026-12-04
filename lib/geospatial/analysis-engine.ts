@@ -144,7 +144,7 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "Remote Sensing Flood Extent & Surface Water",
     category: "Flood & Hydrology",
     description:
-      "Maps permanent water, seasonal floodplains, and historic extreme inundation using JRC Global Surface Water v1.4 (30 m) + NASA SRTM DEM.",
+      "Maps permanent water, seasonal floodplains, and historic extreme inundation using JRC Global Surface Water v1.4 (30 m) + Copernicus GLO-30 DEM.",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -166,7 +166,7 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
     name: "Wildfire Susceptibility & Fuel Dryness",
     category: "Wildfire & Hazard Risk",
     description:
-      "Combines Sentinel-2 fuel load & NDMI dryness, SRTM terrain slope, and NASA FIRMS detections (or Open-Meteo fire-weather dryness) to score wildfire risk.",
+      "Combines Sentinel-2 fuel load & NDMI dryness, Copernicus GLO-30 terrain slope, and NASA FIRMS detections (or Open-Meteo fire-weather dryness) to score wildfire risk.",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-09-30" },
     supportsGee: true,
@@ -221,7 +221,7 @@ export interface AnalysisExecutionOutput {
   title: string;
   regionName: string;
   periodLabel: string;
-  roiPolygon: GeoJSON.Polygon;
+  roiPolygon: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   areaSqKm: number;
   perimeterKm: number;
   center: [number, number];
@@ -239,23 +239,20 @@ export interface AnalysisExecutionOutput {
   report: GeoRetinaReport;
 }
 
-function toPolygon(geom?: GeoJSON.Geometry): GeoJSON.Polygon | null {
+function toAreaGeometry(geom?: GeoJSON.Geometry): GeoJSON.Polygon | GeoJSON.MultiPolygon | null {
   if (!geom) return null;
-  if (geom.type === "Polygon") return geom;
-  if (geom.type === "MultiPolygon" && geom.coordinates[0]) {
-    return { type: "Polygon", coordinates: geom.coordinates[0] };
-  }
+  if (geom.type === "Polygon" || geom.type === "MultiPolygon") return geom;
   return null;
 }
 
-function computePolygonMetrics(polygon: GeoJSON.Polygon): {
+function computePolygonMetrics(polygon: GeoJSON.Polygon | GeoJSON.MultiPolygon): {
   areaSqKm: number;
   perimeterKm: number;
   center: [number, number];
   bounds: [[number, number], [number, number]];
   zoom: number;
 } {
-  const feature = turf.polygon(polygon.coordinates);
+  const feature = turf.feature(polygon);
   const areaSqKm = Math.max(0.01, turf.area(feature) / 1_000_000);
   const perimeterKm = Math.max(
     0.1,
@@ -299,7 +296,7 @@ function buildTicks(maxVal: number, steps = 4): number[] {
   for (let i = 0; i <= steps; i++) {
     ticks.push(Math.round((safe * i) / steps));
   }
-  return ticks;
+  return Array.from(new Set(ticks));
 }
 
 function formatAreaLabel(sqKm: number, unitSystem?: "metric" | "imperial"): string {
@@ -317,7 +314,7 @@ function formatTempLabel(tempC: number, unitSystem?: "metric" | "imperial"): str
 }
 
 function buildRoiFootprintGeoJson(
-  polygon: GeoJSON.Polygon,
+  polygon: GeoJSON.Polygon | GeoJSON.MultiPolygon,
   properties: Record<string, string | number>
 ): GeoJSON.FeatureCollection {
   return {
@@ -334,10 +331,10 @@ function buildRoiFootprintGeoJson(
 
 async function resolveRoi(input: AnalysisExecutionInput): Promise<{
   regionName: string;
-  polygon: GeoJSON.Polygon;
+  polygon: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   place?: GeocodedPlace;
 }> {
-  const providedPoly = toPolygon(input.roiGeometry);
+  const providedPoly = toAreaGeometry(input.roiGeometry);
   if (providedPoly) {
     return {
       regionName: input.roiName || input.locationQuery || "Selected Region of Interest",
@@ -525,21 +522,52 @@ async function fetchOpenMeteoForecast(
     };
     const d = json.daily;
     if (!d?.time?.length) return null;
-    const toNums = (arr?: Array<number | null>) =>
-      d.time!.map((_, idx) => {
-        const v = arr?.[idx];
-        return typeof v === "number" && Number.isFinite(v) ? v : 0;
-      });
+    const dates: string[] = [];
+    const tempMax: number[] = [];
+    const tempMin: number[] = [];
+    const precipSum: number[] = [];
+    const precipProb: number[] = [];
+    const windMax: number[] = [];
+    const uvMax: number[] = [];
+    const weatherCode: number[] = [];
+
+    for (let idx = 0; idx < d.time.length; idx++) {
+      const tMax = d.temperature_2m_max?.[idx];
+      const tMin = d.temperature_2m_min?.[idx];
+      if (
+        typeof tMax !== "number" ||
+        !Number.isFinite(tMax) ||
+        typeof tMin !== "number" ||
+        !Number.isFinite(tMin)
+      ) {
+        continue;
+      }
+      dates.push(d.time[idx]);
+      tempMax.push(tMax);
+      tempMin.push(tMin);
+      const pr = d.precipitation_sum?.[idx];
+      precipSum.push(typeof pr === "number" && Number.isFinite(pr) ? pr : 0);
+      const prob = d.precipitation_probability_max?.[idx];
+      precipProb.push(typeof prob === "number" && Number.isFinite(prob) ? prob : 0);
+      const w = d.wind_speed_10m_max?.[idx];
+      windMax.push(typeof w === "number" && Number.isFinite(w) ? w : 0);
+      const uv = d.uv_index_max?.[idx];
+      uvMax.push(typeof uv === "number" && Number.isFinite(uv) ? uv : 0);
+      const wc = d.weather_code?.[idx];
+      weatherCode.push(typeof wc === "number" && Number.isFinite(wc) ? wc : 0);
+    }
+
+    if (dates.length === 0) return null;
     return {
       timezone: json.timezone || "UTC",
-      dates: d.time,
-      tempMax: toNums(d.temperature_2m_max),
-      tempMin: toNums(d.temperature_2m_min),
-      precipSum: toNums(d.precipitation_sum),
-      precipProb: toNums(d.precipitation_probability_max),
-      windMax: toNums(d.wind_speed_10m_max),
-      uvMax: toNums(d.uv_index_max),
-      weatherCode: toNums(d.weather_code),
+      dates,
+      tempMax,
+      tempMin,
+      precipSum,
+      precipProb,
+      windMax,
+      uvMax,
+      weatherCode,
     };
   } catch {
     return null;
@@ -670,7 +698,7 @@ function classifyOsmTags(tags: Record<string, string>): string {
 async function fetchOsmLandCover(
   bounds: [[number, number], [number, number]],
   roiAreaSqKm: number,
-  roiPolygon: GeoJSON.Polygon
+  roiPolygon: GeoJSON.Polygon | GeoJSON.MultiPolygon
 ): Promise<{
   features: GeoJSON.Feature[];
   areaByClass: Record<string, number>;
@@ -720,7 +748,7 @@ async function fetchOsmLandCover(
       "Bare Ground": 0,
     };
     const features: GeoJSON.Feature[] = [];
-    const roiFeature = turf.polygon(roiPolygon.coordinates);
+    const roiFeature = turf.feature(roiPolygon);
 
     for (const el of elements) {
       if (!el.geometry || el.geometry.length < 4 || !el.tags) continue;
@@ -833,6 +861,14 @@ export async function executeGeospatialAnalysis(
       );
     }
 
+    const isImperial = input.unitSystem === "imperial";
+    const tempUnit = isImperial ? "°F" : "°C";
+    const toDispTemp = (c: number) => (isImperial ? c * 1.8 + 32 : c);
+    const windUnit = isImperial ? "mph" : "km/h";
+    const toDispWind = (kmh: number) => (isImperial ? kmh * 0.621371 : kmh);
+    const rainUnit = isImperial ? "in" : "mm";
+    const toDispRain = (mm: number) => (isImperial ? mm / 25.4 : mm);
+
     const peakHigh = safeMax(fc.tempMax, 0);
     const lowestMin = safeMin(fc.tempMin, 0);
     const totalRain = Number(fc.precipSum.reduce((a, b) => a + b, 0).toFixed(1));
@@ -846,48 +882,59 @@ export async function executeGeospatialAnalysis(
         dt,
         WMO_WEATHER_LABELS[fc.weatherCode[i]] ?? `WMO ${fc.weatherCode[i]}`,
         `${formatTempLabel(fc.tempMax[i], input.unitSystem)} / ${formatTempLabel(fc.tempMin[i], input.unitSystem)}`,
-        `${fc.precipSum[i].toFixed(1)} mm (${Math.round(fc.precipProb[i])}%)`,
-        `${fc.windMax[i].toFixed(1)} km/h`,
+        `${toDispRain(fc.precipSum[i]).toFixed(isImperial ? 2 : 1)} ${rainUnit} (${Math.round(fc.precipProb[i])}%)`,
+        `${toDispWind(fc.windMax[i]).toFixed(1)} ${windUnit}`,
       ]),
     };
 
-    const yMin = Math.floor(Math.min(0, lowestMin) / 5) * 5;
-    const yMax = Math.max(yMin + 10, Math.ceil((peakHigh + 3) / 5) * 5);
+    const dispPeakHigh = toDispTemp(peakHigh);
+    const dispLowestMin = toDispTemp(lowestMin);
+    const yMin = Math.floor(Math.min(isImperial ? 32 : 0, dispLowestMin) / 5) * 5;
+    const yMax = Math.max(yMin + 10, Math.ceil((dispPeakHigh + 3) / 5) * 5);
     const step = (yMax - yMin) / 4;
     const chart: InlineChartBlock = {
       id: `chart-weather-${Date.now()}`,
       title: `7-Day Temperature Forecast — ${regionName} (${fcPeriod})`,
       chartType: "line",
       xAxisLabel: `Forecast Date (${fc.timezone})`,
-      yAxisLabel: "Temperature (°C)",
-      unitSuffix: "°C",
+      yAxisLabel: `Temperature (${tempUnit})`,
+      unitSuffix: tempUnit,
       minValue: yMin,
       maxValue: yMax,
-      ticks: [0, 1, 2, 3, 4].map((k) => Number((yMin + k * step).toFixed(0))),
-      bars: fc.dates.map((dt, i) => ({
-        label: dt.slice(5),
-        value: Number(fc.tempMax[i].toFixed(1)),
-        displayValue: `${fc.tempMax[i].toFixed(1)}°C`,
-        color: "#EA580C",
-      })),
+      ticks: Array.from(new Set([0, 1, 2, 3, 4].map((k) => Number((yMin + k * step).toFixed(0))))),
+      bars: fc.dates.map((dt, i) => {
+        const val = Number(toDispTemp(fc.tempMax[i]).toFixed(1));
+        return {
+          label: dt.slice(5),
+          value: val,
+          displayValue: `${val.toFixed(1)}${tempUnit}`,
+          color: "#EA580C",
+        };
+      }),
       series: [
         {
-          label: "Daily High (°C)",
+          label: `Daily High (${tempUnit})`,
           color: "#EA580C",
-          points: fc.dates.map((dt, i) => ({
-            x: dt.slice(5),
-            y: Number(fc.tempMax[i].toFixed(1)),
-            displayValue: `High ${fc.tempMax[i].toFixed(1)}°C`,
-          })),
+          points: fc.dates.map((dt, i) => {
+            const val = Number(toDispTemp(fc.tempMax[i]).toFixed(1));
+            return {
+              x: dt.slice(5),
+              y: val,
+              displayValue: `High ${val.toFixed(1)}${tempUnit}`,
+            };
+          }),
         },
         {
-          label: "Daily Low (°C)",
+          label: `Daily Low (${tempUnit})`,
           color: "#2563EB",
-          points: fc.dates.map((dt, i) => ({
-            x: dt.slice(5),
-            y: Number(fc.tempMin[i].toFixed(1)),
-            displayValue: `Low ${fc.tempMin[i].toFixed(1)}°C`,
-          })),
+          points: fc.dates.map((dt, i) => {
+            const val = Number(toDispTemp(fc.tempMin[i]).toFixed(1));
+            return {
+              x: dt.slice(5),
+              y: val,
+              displayValue: `Low ${val.toFixed(1)}${tempUnit}`,
+            };
+          }),
         },
       ],
       footnote: `Live Open-Meteo NWP Forecast (${fc.dates.length} daily steps at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
@@ -906,7 +953,7 @@ export async function executeGeospatialAnalysis(
       legend: [
         { label: `Peak High: ${formatTempLabel(peakHigh, input.unitSystem)}`, color: "#EA580C" },
         { label: `Lowest Min: ${formatTempLabel(lowestMin, input.unitSystem)}`, color: "#2563EB" },
-        { label: `7-Day Rain: ${totalRain.toFixed(1)} mm`, color: "#0284C7" },
+        { label: `7-Day Rain: ${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)} ${rainUnit}`, color: "#0284C7" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
         className: WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Forecast ROI",
@@ -921,19 +968,19 @@ export async function executeGeospatialAnalysis(
     const kpis: ReportKpiCard[] = [
       { label: "PEAK HIGH", value: formatTempLabel(peakHigh, input.unitSystem), description: `7-day daytime peak (${fcPeriod})`, accentColor: "#EA580C" },
       { label: "LOWEST MIN", value: formatTempLabel(lowestMin, input.unitSystem), description: "Overnight minimum", accentColor: "#2563EB" },
-      { label: "7-DAY RAINFALL", value: `${totalRain.toFixed(1)}`, unit: "mm", description: `Peak wind ${maxWind.toFixed(0)} km/h`, accentColor: "#0284C7" },
+      { label: "7-DAY RAINFALL", value: `${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)}`, unit: rainUnit, description: `Peak wind ${toDispWind(maxWind).toFixed(0)} ${windUnit}`, accentColor: "#0284C7" },
       { label: "PEAK UV INDEX", value: maxUv.toFixed(1), description: `Timezone: ${fc.timezone}`, accentColor: "#F59E0B" },
     ];
 
-    const summaryParagraph = `Live 7-day operational weather forecast for ${regionName} (${fcPeriod}, ${fc.timezone}) projects daytime highs up to ${formatTempLabel(peakHigh, input.unitSystem)} and overnight lows down to ${formatTempLabel(lowestMin, input.unitSystem)}, with ${totalRain.toFixed(1)} mm of cumulative precipitation and peak wind gusts reaching ${maxWind.toFixed(1)} km/h.`;
+    const summaryParagraph = `Live 7-day operational weather forecast for ${regionName} (${fcPeriod}, ${fc.timezone}) projects daytime highs up to ${formatTempLabel(peakHigh, input.unitSystem)} and overnight lows down to ${formatTempLabel(lowestMin, input.unitSystem)}, with ${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)} ${rainUnit} of cumulative precipitation and peak wind gusts reaching ${toDispWind(maxWind).toFixed(1)} ${windUnit}.`;
     const contextBullets = [
       {
         bold: "Near-Term Outlook:",
-        text: `Today (${fc.dates[0]}): ${WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Fair"}, ${formatTempLabel(fc.tempMax[0], input.unitSystem)} / ${formatTempLabel(fc.tempMin[0], input.unitSystem)}, ${fc.precipSum[0].toFixed(1)} mm rain (${Math.round(fc.precipProb[0])}% chance).`,
+        text: `Today (${fc.dates[0]}): ${WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Fair"}, ${formatTempLabel(fc.tempMax[0], input.unitSystem)} / ${formatTempLabel(fc.tempMin[0], input.unitSystem)}, ${toDispRain(fc.precipSum[0]).toFixed(isImperial ? 2 : 1)} ${rainUnit} rain (${Math.round(fc.precipProb[0])}% chance).`,
       },
       {
         bold: "Field Operations & Solar:",
-        text: `Peak UV index reaches ${maxUv.toFixed(1)} with maximum gusts of ${maxWind.toFixed(1)} km/h across the ${areaLabel} ROI.`,
+        text: `Peak UV index reaches ${maxUv.toFixed(1)} with maximum gusts of ${toDispWind(maxWind).toFixed(1)} ${windUnit} across the ${areaLabel} ROI.`,
       },
     ];
     const closingParagraph = `Review the 7-day temperature trajectory chart above or schedule recurring forecast checks under Tasks.`;
@@ -991,6 +1038,13 @@ export async function executeGeospatialAnalysis(
         `Unable to retrieve live thermal data from Google Earth Engine or Open-Meteo ERA5 for ${regionName} (${periodLabel}). Please verify the date range or retry shortly.`
       );
     }
+    const isImperial = input.unitSystem === "imperial";
+    const tempUnit = isImperial ? "°F" : "°C";
+    const toDispTemp = (c: number) => (isImperial ? c * 1.8 + 32 : c);
+    const toDispDelta = (dC: number) => (isImperial ? dC * 1.8 : dC);
+    const hotThreshLabel = isImperial ? "86°F" : "30°C";
+    const extThreshLabel = isImperial ? "95°F" : "35°C";
+
     const meanTemp = avg(era5.tempMean);
     const peakMax = safeMax(era5.tempMax);
     const meanMax = avg(era5.tempMax);
@@ -1007,27 +1061,47 @@ export async function executeGeospatialAnalysis(
         ["Mean Daily Maximum Temp", formatTempLabel(meanMax, input.unitSystem), "Daytime thermal load"],
         ["Mean Daily Temperature", formatTempLabel(meanTemp, input.unitSystem), "24-hour average"],
         ["Mean Nighttime Minimum", formatTempLabel(meanMin, input.unitSystem), "Nocturnal heat retention"],
-        ["Hot Days (≥ 30°C)", `${hotDays} days`, `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of period`],
-        ["Extreme Heat Days (≥ 35°C)", `${extremeDays} days`, "High thermal stress threshold"],
+        [`Hot Days (≥ ${hotThreshLabel})`, `${hotDays} days`, `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of period`],
+        [`Extreme Heat Days (≥ ${extThreshLabel})`, `${extremeDays} days`, "High thermal stress threshold"],
         ["Mean Solar Radiation", `${meanRad.toFixed(1)} MJ/m²`, "Daily shortwave insolation"],
       ],
     };
 
-    const chartMax = Math.max(30, Math.ceil(Math.max(peakMax, 0) / 10) * 10);
+    const dispBars = [
+      { label: "Peak Daily Max", val: Number(toDispTemp(peakMax).toFixed(1)), color: "#DC2626", highlighted: true },
+      { label: "Mean Daily Max", val: Number(toDispTemp(meanMax).toFixed(1)), color: "#EA580C" },
+      { label: "Mean 24h Temp", val: Number(toDispTemp(meanTemp).toFixed(1)), color: "#F59E0B" },
+      { label: "Mean Night Min", val: Number(toDispTemp(meanMin).toFixed(1)), color: "#2563EB" },
+    ];
+    const minDispVal = Math.min(...dispBars.map((b) => b.val));
+    const maxDispVal = Math.max(...dispBars.map((b) => b.val));
+    const chartMin = minDispVal < 0 ? Math.floor(minDispVal / 10) * 10 : 0;
+    const chartMax = Math.max(chartMin + 20, Math.ceil(Math.max(maxDispVal, chartMin + 10) / 10) * 10);
+    const chartSpan = chartMax - chartMin;
     const chart: InlineChartBlock = {
       id: `chart-uhi-${Date.now()}`,
       title: `ERA5 Thermal Stress Profile — ${regionName} (${periodLabel})`,
       chartType: "bar",
-      xAxisLabel: "Air Temperature (°C)",
-      unitSuffix: "°C",
+      xAxisLabel: `Air Temperature (${tempUnit})`,
+      unitSuffix: tempUnit,
+      minValue: chartMin,
       maxValue: chartMax,
-      ticks: buildTicks(chartMax, 4),
-      bars: [
-        { label: "Peak Daily Max", value: Math.max(0, Number(peakMax.toFixed(1))), displayValue: `${peakMax.toFixed(1)}°C`, color: "#DC2626", highlighted: true },
-        { label: "Mean Daily Max", value: Math.max(0, Number(meanMax.toFixed(1))), displayValue: `${meanMax.toFixed(1)}°C`, color: "#EA580C" },
-        { label: "Mean 24h Temp", value: Math.max(0, Number(meanTemp.toFixed(1))), displayValue: `${meanTemp.toFixed(1)}°C`, color: "#F59E0B" },
-        { label: "Mean Night Min", value: Math.max(0, Number(meanMin.toFixed(1))), displayValue: `${meanMin.toFixed(1)}°C`, color: "#2563EB" },
-      ],
+      ticks: Array.from(
+        new Set([
+          chartMin,
+          Math.round(chartMin + chartSpan * 0.25),
+          Math.round(chartMin + chartSpan * 0.5),
+          Math.round(chartMin + chartSpan * 0.75),
+          chartMax,
+        ])
+      ),
+      bars: dispBars.map((b) => ({
+        label: b.label,
+        value: b.val,
+        displayValue: `${b.val.toFixed(1)}${tempUnit}`,
+        color: b.color,
+        highlighted: b.highlighted,
+      })),
       footnote: `Live Open-Meteo ERA5 Reanalysis (${daysAnalyzed} daily records at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
     };
 
@@ -1042,9 +1116,9 @@ export async function executeGeospatialAnalysis(
       zoom: metrics.zoom,
       bounds: metrics.bounds,
       legend: [
-        { label: `Peak: ${peakMax.toFixed(1)}°C`, color: "#DC2626" },
-        { label: `Mean Max: ${meanMax.toFixed(1)}°C`, color: "#EA580C" },
-        { label: `Mean Min: ${meanMin.toFixed(1)}°C`, color: "#2563EB" },
+        { label: `Peak: ${formatTempLabel(peakMax, input.unitSystem)}`, color: "#DC2626" },
+        { label: `Mean Max: ${formatTempLabel(meanMax, input.unitSystem)}`, color: "#EA580C" },
+        { label: `Mean Min: ${formatTempLabel(meanMin, input.unitSystem)}`, color: "#2563EB" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
         className: peakMax >= 35 ? "Extreme Thermal Load" : peakMax >= 30 ? "Warm Thermal Load" : "Moderate Thermal Load",
@@ -1055,9 +1129,9 @@ export async function executeGeospatialAnalysis(
       }),
     };
 
-    const summaryParagraph = `Live Open-Meteo ERA5 Reanalysis for ${regionName} (${areaLabel} ROI, ${startDate} to ${endDate}, ${daysAnalyzed} days) recorded daily maximum temperatures averaging ${formatTempLabel(meanMax, input.unitSystem)} and peaking at ${formatTempLabel(peakMax, input.unitSystem)}, with ${hotDays} hot days ≥30°C (${extremeDays} days ≥35°C).`;
+    const summaryParagraph = `Live Open-Meteo ERA5 Reanalysis for ${regionName} (${areaLabel} ROI, ${startDate} to ${endDate}, ${daysAnalyzed} days) recorded daily maximum temperatures averaging ${formatTempLabel(meanMax, input.unitSystem)} and peaking at ${formatTempLabel(peakMax, input.unitSystem)}, with ${hotDays} hot days ≥${hotThreshLabel} (${extremeDays} days ≥${extThreshLabel}).`;
     const contextBullets = [
-      { bold: "Nocturnal Heat Retention:", text: `Overnight minimums averaged ${formatTempLabel(meanMin, input.unitSystem)} with a ${(meanMax - meanMin).toFixed(1)}°C diurnal range.` },
+      { bold: "Nocturnal Heat Retention:", text: `Overnight minimums averaged ${formatTempLabel(meanMin, input.unitSystem)} with a ${toDispDelta(meanMax - meanMin).toFixed(1)}${tempUnit} diurnal range.` },
       { bold: "Radiative Forcing:", text: `Mean shortwave insolation reached ${meanRad.toFixed(1)} MJ/m²/day across ${daysAnalyzed} ERA5 daily records.` },
     ];
     const closingParagraph = `The ROI thermal boundary is loaded in Insights Viewer. Run /compose_insights to generate an executive thermal risk report.`;
@@ -1065,8 +1139,8 @@ export async function executeGeospatialAnalysis(
 
     const kpis: ReportKpiCard[] = [
       { label: "Peak Daily Max", value: formatTempLabel(peakMax, input.unitSystem), description: `Highest daily temperature in ${periodLabel}.`, accentColor: "#DC2626" },
-      { label: "Hot Days (≥30°C)", value: `${hotDays}`, unit: "days", description: `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of analyzed period.`, accentColor: "#EA580C" },
-      { label: "ROI Footprint", value: areaLabel, description: `Center ${lat.toFixed(3)}°, ${lng.toFixed(3)}° · Perimeter ${metrics.perimeterKm} km.` },
+      { label: `Hot Days (≥${hotThreshLabel})`, value: `${hotDays}`, unit: "days", description: `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of analyzed period.`, accentColor: "#EA580C" },
+      { label: "ROI Footprint", value: areaLabel, description: `Center ${lat.toFixed(3)}°, ${lng.toFixed(3)}° · Perimeter ${isImperial ? `${(metrics.perimeterKm * 0.621371).toFixed(2)} mi` : `${metrics.perimeterKm} km`}.` },
     ];
 
     const report = composeGeoRetinaReport({

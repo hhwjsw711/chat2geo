@@ -53,6 +53,8 @@ export interface EeImage extends EeComputedObject {
   unmask: (value?: number) => EeImage;
   updateMask: (mask: EeImage) => EeImage;
   rename: (name: string | string[]) => EeImage;
+  projection: () => EeObject;
+  setDefaultProjection: (proj: EeObject) => EeImage;
   normalizedDifference: (bands: [string, string]) => EeImage;
   expression: (expr: string, map: Record<string, EeImage>) => EeImage;
   reduceRegion: (params: Record<string, unknown>) => EeComputedObject & {
@@ -71,6 +73,7 @@ export interface EeImageCollection extends EeComputedObject {
   select: (bands: string | string[]) => EeImageCollection;
   map: (fn: (img: EeImage) => EeImage) => EeImageCollection;
   merge: (other: EeImageCollection) => EeImageCollection;
+  first: () => EeImage;
   mosaic: () => EeImage;
   size: () => EeComputedObject;
   mode: () => EeImage;
@@ -104,6 +107,7 @@ export interface EeClient {
   ) => void;
   Geometry: {
     Polygon: (coords: GeoJSON.Position[][]) => EeObject;
+    MultiPolygon: (coords: GeoJSON.Position[][][]) => EeObject;
   };
   Image: {
     (idOrValue: string | number): EeImage;
@@ -324,10 +328,74 @@ export function eeGetMapId(
   );
 }
 
+export function geeAreaUnit(unitSystem?: "metric" | "imperial"): string {
+  return unitSystem === "imperial" ? "sq mi" : "km²";
+}
+
+export function geeSmallAreaUnit(unitSystem?: "metric" | "imperial"): string {
+  return unitSystem === "imperial" ? "ac" : "ha";
+}
+
+export function formatGeeAreaVal(
+  sqKm: number,
+  unitSystem?: "metric" | "imperial",
+  decimals = 2
+): string {
+  const val = unitSystem === "imperial" ? sqKm * 0.386102 : sqKm;
+  return val.toFixed(decimals);
+}
+
+export function formatGeeArea(
+  sqKm: number,
+  unitSystem?: "metric" | "imperial",
+  decimals = 2
+): string {
+  return `${formatGeeAreaVal(sqKm, unitSystem, decimals)} ${geeAreaUnit(unitSystem)}`;
+}
+
+export function formatGeeSmallAreaVal(
+  ha: number,
+  unitSystem?: "metric" | "imperial",
+  decimals = 1
+): string {
+  const val = unitSystem === "imperial" ? ha * 2.47105 : ha;
+  return val.toFixed(decimals);
+}
+
+export function formatGeeSmallArea(
+  ha: number,
+  unitSystem?: "metric" | "imperial",
+  decimals = 1
+): string {
+  return `${formatGeeSmallAreaVal(ha, unitSystem, decimals)} ${geeSmallAreaUnit(unitSystem)}`;
+}
+
+export function formatGeeLength(
+  km: number,
+  unitSystem?: "metric" | "imperial",
+  decimals = 2
+): string {
+  if (unitSystem === "imperial") {
+    return `${(km * 0.621371).toFixed(decimals)} mi`;
+  }
+  return `${km.toFixed(decimals)} km`;
+}
+
+export function formatGeeElevation(
+  meters: number,
+  unitSystem?: "metric" | "imperial",
+  decimals = 1
+): string {
+  if (unitSystem === "imperial") {
+    return `${(meters * 3.28084).toFixed(decimals)} ft`;
+  }
+  return `${meters.toFixed(decimals)} m`;
+}
+
 export interface GeeRunContext {
   analysisType: AnalysisTypeId;
   regionName: string;
-  roiPolygon: GeoJSON.Polygon;
+  roiPolygon: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   bounds: [[number, number], [number, number]];
   center: [number, number];
   zoom: number;
@@ -368,7 +436,10 @@ export async function tryExecuteGeeAnalysis(
   try {
     await withRetry(() => withTimeout(ensureGeeInitialized(), 35000, "GEE auth"), 1);
     const ee = lazyEe() as unknown as EeClient;
-    const geometry = ee.Geometry.Polygon(ctx.roiPolygon.coordinates);
+    const geometry =
+      ctx.roiPolygon.type === "MultiPolygon"
+        ? ee.Geometry.MultiPolygon(ctx.roiPolygon.coordinates)
+        : ee.Geometry.Polygon(ctx.roiPolygon.coordinates);
 
     switch (ctx.analysisType) {
       case "lulc_dynamic_world":
@@ -470,13 +541,14 @@ async function runGeeDynamicWorld(
   const built = classes.find((c) => c.label === "Built Area");
   const water = classes.find((c) => c.label === "Water");
   const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
+  const areaUnit = geeAreaUnit(ctx.unitSystem);
 
   const table: DataTableBlock = {
-    headers: ["Land Cover Class", "Share (%)", "Est. Area (km²)", `Valid Pixels (${scale} m)`],
+    headers: ["Land Cover Class", "Share (%)", `Est. Area (${areaUnit})`, `Valid Pixels (${scale} m)`],
     rows: classes.map((c) => [
       c.label,
       `${c.pct.toFixed(2)}%`,
-      `${c.sqKm.toFixed(2)} km²`,
+      formatGeeArea(c.sqKm, ctx.unitSystem, 2),
       c.pixels.toLocaleString(),
     ]),
   };
@@ -524,20 +596,20 @@ async function runGeeDynamicWorld(
       label: "DOMINANT CLASS",
       value: `${dominant.pct.toFixed(1)}%`,
       unit: dominant.label,
-      description: `${dominant.sqKm.toFixed(2)} km² across ROI`,
+      description: `${formatGeeArea(dominant.sqKm, ctx.unitSystem, 2)} across ROI`,
       accentColor: dominant.color,
     },
     {
       label: "TREE CANOPY",
       value: `${(trees?.pct ?? 0).toFixed(2)}%`,
-      unit: `${(trees?.sqKm ?? 0).toFixed(2)} km²`,
+      unit: formatGeeArea(trees?.sqKm ?? 0, ctx.unitSystem, 2),
       description: `${(trees?.pixels ?? 0).toLocaleString()} valid pixels`,
       accentColor: "#397D49",
     },
     {
       label: "BUILT AREA",
       value: `${(built?.pct ?? 0).toFixed(2)}%`,
-      unit: `${(built?.sqKm ?? 0).toFixed(2)} km²`,
+      unit: formatGeeArea(built?.sqKm ?? 0, ctx.unitSystem, 2),
       description: "Impervious & urban footprint",
       accentColor: "#C4281B",
     },
@@ -550,7 +622,7 @@ async function runGeeDynamicWorld(
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine analysis (Google Dynamic World V1, ${imageCount} Sentinel-2 scenes, ${periodLabel}) over ${ctx.regionName} (${ctx.areaSqKm.toFixed(2)} km²) shows ${dominant.label} is the dominant land cover class at ${dominant.pct.toFixed(2)}% (${dominant.sqKm.toFixed(2)} km²), with Tree Canopy covering ${(trees?.pct ?? 0).toFixed(2)}%, Built Area at ${(built?.pct ?? 0).toFixed(2)}%, and Water at ${(water?.pct ?? 0).toFixed(2)}%.`;
+  const summaryParagraph = `Live Google Earth Engine analysis (Google Dynamic World V1, ${imageCount} Sentinel-2 scenes, ${periodLabel}) over ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) shows ${dominant.label} is the dominant land cover class at ${dominant.pct.toFixed(2)}% (${formatGeeArea(dominant.sqKm, ctx.unitSystem, 2)}), with Tree Canopy covering ${(trees?.pct ?? 0).toFixed(2)}%, Built Area at ${(built?.pct ?? 0).toFixed(2)}%, and Water at ${(water?.pct ?? 0).toFixed(2)}%.`;
 
   const contextBullets = [
     {
@@ -563,7 +635,7 @@ async function runGeeDynamicWorld(
     },
     {
       bold: "ROI Geometry Footprint:",
-      text: `Bounding ROI covers ${ctx.areaSqKm.toFixed(2)} km² (perimeter ${ctx.perimeterKm.toFixed(2)} km) centered at ${ctx.center[1].toFixed(4)}°N, ${ctx.center[0].toFixed(4)}°E.`,
+      text: `Bounding ROI covers ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} (perimeter ${formatGeeLength(ctx.perimeterKm, ctx.unitSystem, 2)}) centered at ${ctx.center[1].toFixed(4)}°N, ${ctx.center[0].toFixed(4)}°E.`,
     },
   ];
 
@@ -702,18 +774,23 @@ async function runGeeLandCoverChange(
   };
 
   const maxAbsDelta = diffs.reduce((m, d) => Math.max(m, Math.abs(d.delta)), 0);
-  const chartMax = Math.max(10, Math.ceil(maxAbsDelta / 5) * 5);
+  const chartLimit = Math.max(10, Math.ceil(maxAbsDelta / 5) * 5);
+  const hasNegDelta = diffs.slice(0, 6).some((d) => d.delta < 0);
+  const chartMinDelta = hasNegDelta ? -chartLimit : 0;
   const chart: InlineChartBlock = {
     id: `chart-gee-change-${Date.now()}`,
-    title: `Bi-Temporal Land Cover Shift (Absolute pp) — ${ctx.regionName}`,
+    title: `Bi-Temporal Land Cover Shift (pp) — ${ctx.regionName}`,
     chartType: "bar",
-    xAxisLabel: "Absolute Shift (percentage points)",
+    xAxisLabel: "Net Shift (percentage points)",
     unitSuffix: " pp",
-    maxValue: chartMax,
-    ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
+    minValue: chartMinDelta,
+    maxValue: chartLimit,
+    ticks: hasNegDelta
+      ? [-chartLimit, -Math.round(chartLimit / 2), 0, Math.round(chartLimit / 2), chartLimit]
+      : [0, Math.round(chartLimit * 0.25), Math.round(chartLimit * 0.5), Math.round(chartLimit * 0.75), chartLimit],
     bars: diffs.slice(0, 6).map((d, i) => ({
       label: d.label,
-      value: Math.abs(d.delta),
+      value: d.delta,
       displayValue: `${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(2)} pp`,
       color: d.color,
       highlighted: i === 0,
@@ -778,7 +855,7 @@ async function runGeeLandCoverChange(
     },
     {
       bold: "Study Area Footprint:",
-      text: `Evaluated across ${ctx.areaSqKm.toFixed(2)} km² at ${scale} m spatial scale.`,
+      text: `Evaluated across ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} at ${scale} m spatial scale.`,
     },
   ];
 
@@ -1045,50 +1122,54 @@ async function runGeeLandsatUhi(
     tileUrl: mapMeta.urlFormat,
   };
 
+  const suhiiDisplay = suhii !== null ? toDisplayDelta(suhii) : null;
   const kpis: ReportKpiCard[] = [
     {
       label: "MEAN LST",
-      value: `${meanLst.toFixed(1)}°C`,
+      value: `${toDisplayTemp(meanLst).toFixed(1)}${tempUnit}`,
       unit: "Landsat 30m",
       description: `${sceneCount} cloud-masked scenes`,
       accentColor: "#EA580C",
     },
     {
       label: "P90 HOTSPOTS",
-      value: `${(p90Lst ?? maxLst).toFixed(1)}°C`,
-      unit: `Max ${maxLst.toFixed(1)}°C`,
+      value: `${toDisplayTemp(p90Lst ?? maxLst).toFixed(1)}${tempUnit}`,
+      unit: `Max ${toDisplayTemp(maxLst).toFixed(1)}${tempUnit}`,
       description: "Peak thermal loading",
       accentColor: "#DC2626",
     },
     {
       label: "SUHII INDEX",
-      value: suhii !== null ? `${suhii >= 0 ? "+" : ""}${suhii.toFixed(2)}°C` : "N/A",
+      value:
+        suhiiDisplay !== null
+          ? `${suhiiDisplay >= 0 ? "+" : ""}${suhiiDisplay.toFixed(2)}${tempUnit}`
+          : "N/A",
       unit: "Built vs Non-Built",
       description: canUseDynamicWorld ? "Dynamic World stratified" : "Pre-2016 thermal window",
       accentColor: "#F59E0B",
     },
     {
       label: "ROI AREA",
-      value: `${ctx.areaSqKm.toFixed(1)}`,
-      unit: "km²",
+      value: formatGeeAreaVal(ctx.areaSqKm, ctx.unitSystem, 1),
+      unit: geeAreaUnit(ctx.unitSystem),
       description: "Thermal footprint",
       accentColor: "#2563EB",
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine thermal analysis (Landsat 8/9 Collection 2 Level-2 ST_B10, ${sceneCount} cloud-masked scenes, ${periodLabel}) over ${ctx.regionName} measured a mean Land Surface Temperature (LST) of ${meanLst.toFixed(1)}°C, with 90th-percentile urban hotspots reaching ${(p90Lst ?? maxLst).toFixed(1)}°C (peak ${maxLst.toFixed(1)}°C)${suhii !== null ? ` and a Surface Urban Heat Island Intensity (SUHII) of ${suhii >= 0 ? "+" : ""}${suhii.toFixed(2)}°C between built-up and vegetated/water pixels` : ""}.`;
+  const summaryParagraph = `Live Google Earth Engine thermal analysis (Landsat 8/9 Collection 2 Level-2 ST_B10, ${sceneCount} cloud-masked scenes, ${periodLabel}) over ${ctx.regionName} measured a mean Land Surface Temperature (LST) of ${fmtT(meanLst)}, with 90th-percentile urban hotspots reaching ${fmtT(p90Lst ?? maxLst)} (peak ${fmtT(maxLst)})${suhiiDisplay !== null ? ` and a Surface Urban Heat Island Intensity (SUHII) of ${suhiiDisplay >= 0 ? "+" : ""}${suhiiDisplay.toFixed(2)} ${tempUnit} between built-up and vegetated/water pixels` : ""}.`;
 
   const contextBullets = [
     {
       bold: "Satellite Thermal Derivation:",
-      text: "Derived from 30 m Landsat 8/9 Band ST_B10 calibrated to Celsius with QA_PIXEL cloud and cloud-shadow masking.",
+      text: `Derived from 30 m Landsat 8/9 Band ST_B10 calibrated to ${isImperial ? "Fahrenheit" : "Celsius"} with QA_PIXEL cloud, cloud-shadow, and snow masking.`,
     },
     {
       bold: "Urban vs. Vegetated Contrast:",
       text:
         typeof urbanMean === "number" && typeof nonUrbanMean === "number"
-          ? `Built-up areas averaged ${urbanMean.toFixed(1)}°C compared to ${nonUrbanMean.toFixed(1)}°C across non-built surfaces.`
-          : `Surface temperatures ranged from ${minLst.toFixed(1)}°C (coolest water/canopy) to ${maxLst.toFixed(1)}°C (peak impervious surfaces).`,
+          ? `Built-up areas averaged ${fmtT(urbanMean)} compared to ${fmtT(nonUrbanMean)} across non-built surfaces.`
+          : `Surface temperatures ranged from ${fmtT(minLst)} (coolest water/canopy) to ${fmtT(maxLst)} (peak impervious surfaces).`,
     },
   ];
 

@@ -145,7 +145,7 @@ export interface ChatAnalysisSession {
   layers: AnalysisMapLayer[];
   reports: GeoRetinaReport[];
   roiName?: string;
-  roiPolygon?: GeoJSON.Polygon;
+  roiPolygon?: GeoJSON.Polygon | GeoJSON.MultiPolygon;
 }
 
 export const CENTRAL_PARK_CHAT_ID = "2848faad-b73e-4aa1-a0d7-2df2d366ba94";
@@ -460,7 +460,7 @@ interface ChatAnalysisStoreState {
   setFocusedLayerId: (layerId: string | null) => void;
   setActiveStreamingChatId: (chatId: string | null) => void;
   setSessionTitle: (chatId: string, title: string) => void;
-  setSessionRoi: (chatId: string, roiName: string, roiPolygon: GeoJSON.Polygon) => void;
+  setSessionRoi: (chatId: string, roiName: string, roiPolygon: GeoJSON.Polygon | GeoJSON.MultiPolygon) => void;
   replaceSession: (session: ChatAnalysisSession) => void;
   removeSession: (chatId: string) => void;
 }

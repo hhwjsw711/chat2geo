@@ -797,7 +797,7 @@ function upsertChatSessionInStore(
     projectId?: string;
     projectName?: string;
     roiName?: string;
-    roiPolygon?: GeoJSON.Polygon;
+    roiPolygon?: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   }
 ): BackendChatSession {
   const fallbackProj = ensureUserDefaultProject(store, userId, false);
@@ -858,7 +858,7 @@ export function upsertChatSession(
     projectId?: string;
     projectName?: string;
     roiName?: string;
-    roiPolygon?: GeoJSON.Polygon;
+    roiPolygon?: GeoJSON.Polygon | GeoJSON.MultiPolygon;
   }
 ): BackendChatSession {
   const store = loadStore();

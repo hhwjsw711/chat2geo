@@ -844,7 +844,7 @@ const ChatResponseBox = ({
             text?: string;
             layer?: Parameters<typeof addLayerToSession>[1];
             roiName?: string;
-            roiPolygon?: GeoJSON.Polygon;
+            roiPolygon?: GeoJSON.Polygon | GeoJSON.MultiPolygon;
             report?: Parameters<typeof addReportToSession>[1];
             message?: RichChatMessage;
             error?: string;

@@ -1250,7 +1250,7 @@ export async function fetchUserDataFromSupabase(
         "My Project",
       title: String(c.chatTitle ?? "Untitled Chat"),
       roiName: typeof meta.roiName === "string" ? meta.roiName : undefined,
-      roiPolygon: (meta.roiPolygon as GeoJSON.Polygon | undefined) ?? undefined,
+      roiPolygon: (meta.roiPolygon as GeoJSON.Polygon | GeoJSON.MultiPolygon | undefined) ?? undefined,
       messages: messagesByChat.get(cid) ?? [],
       layers: Array.isArray(meta.layers) ? (meta.layers as AnalysisMapLayer[]) : [],
       reports: reportsByChat.get(cid) ?? [],

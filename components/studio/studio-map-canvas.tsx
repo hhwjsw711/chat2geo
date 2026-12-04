@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import { useStudioStore } from "@/stores/use-studio-store";
 import type { StudioMapActions } from "./studio-ribbon";
@@ -118,6 +118,7 @@ export default function StudioMapCanvas({
 
     map.on("load", () => {
       setMapReady(true);
+      map.resize();
       updateScale();
     });
 
@@ -298,7 +299,29 @@ export default function StudioMapCanvas({
     map.getCanvas().style.cursor = mapTool === "identify" ? "crosshair" : "";
   }, [mapTool]);
 
-  // Sync user vector AND raster layers to MapLibre in drawing order
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+
+  const structuralLayerKey = useMemo(
+    () =>
+      layers
+        .map((l) =>
+          [
+            l.id,
+            l.kind,
+            l.color,
+            l.raster?.tileUrl ?? "",
+            l.raster?.dataUrl ? `${l.raster.dataUrl.length}:${l.raster.dataUrl.slice(-16)}` : "",
+            l.raster?.bbox?.join(",") ?? "",
+            l.geojson ? `${l.geojson.features.length}` : "",
+            l.bbox?.join(",") ?? "",
+          ].join("|")
+        )
+        .join("::"),
+    [layers]
+  );
+
+  // 1) Structural sync: rebuild MapLibre sources & layers ONLY when layer topology, order, color, or data changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -319,7 +342,7 @@ export default function StudioMapCanvas({
 
       const nextLayerIds: string[] = [];
       // Draw bottom-to-top so layers[0] renders on top
-      const ordered = [...layers].reverse();
+      const ordered = [...layersRef.current].reverse();
       for (const layer of ordered) {
         const visibility = layer.visible ? "visible" : "none";
         const opacity = layer.opacity ?? 0.85;
@@ -425,6 +448,41 @@ export default function StudioMapCanvas({
       syncedLayerIdsRef.current = nextLayerIds;
     } catch {
       // style hydrating
+    }
+  }, [mapReady, structuralLayerKey]);
+
+  // 2) In-place visibility & opacity updates without tearing down sources or refetching tiles
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    try {
+      for (const layer of layers) {
+        const visibility = layer.visible ? "visible" : "none";
+        const opacity = layer.opacity ?? 0.85;
+
+        const rasterId = `${layer.id}-raster`;
+        if (map.getLayer(rasterId)) {
+          map.setLayoutProperty(rasterId, "visibility", visibility);
+          map.setPaintProperty(rasterId, "raster-opacity", opacity);
+        }
+        const fillId = `${layer.id}-fill`;
+        if (map.getLayer(fillId)) {
+          map.setLayoutProperty(fillId, "visibility", visibility);
+          map.setPaintProperty(fillId, "fill-opacity", Math.min(0.65, opacity * 0.55));
+        }
+        const lineId = `${layer.id}-line`;
+        if (map.getLayer(lineId)) {
+          map.setLayoutProperty(lineId, "visibility", visibility);
+          map.setPaintProperty(lineId, "line-opacity", opacity);
+        }
+        const circleId = `${layer.id}-circle`;
+        if (map.getLayer(circleId)) {
+          map.setLayoutProperty(circleId, "visibility", visibility);
+          map.setPaintProperty(circleId, "circle-opacity", opacity);
+        }
+      }
+    } catch {
+      // style transitioning
     }
   }, [layers, mapReady]);
 

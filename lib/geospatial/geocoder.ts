@@ -8,16 +8,32 @@ export interface GeocodedPlace {
   source: "tianditu" | "nominatim" | "curated";
 }
 
+function clampLng(v: number): number {
+  return Math.max(-180, Math.min(180, v));
+}
+
+function clampLat(v: number): number {
+  return Math.max(-90, Math.min(90, v));
+}
+
 function squarePolygonFromCenter(
   lng: number,
   lat: number,
   halfDegLng = 0.035,
   halfDegLat = 0.025
 ): { bounds: [[number, number], [number, number]]; polygon: GeoJSON.Polygon } {
-  const west = Number((lng - halfDegLng).toFixed(5));
-  const east = Number((lng + halfDegLng).toFixed(5));
-  const south = Number((lat - halfDegLat).toFixed(5));
-  const north = Number((lat + halfDegLat).toFixed(5));
+  let west = Number(clampLng(lng - halfDegLng).toFixed(5));
+  let east = Number(clampLng(lng + halfDegLng).toFixed(5));
+  let south = Number(clampLat(lat - halfDegLat).toFixed(5));
+  let north = Number(clampLat(lat + halfDegLat).toFixed(5));
+  if (west >= east) {
+    west = Number(Math.max(-180, east - 0.01).toFixed(5));
+    east = Number(Math.min(180, west + 0.01).toFixed(5));
+  }
+  if (south >= north) {
+    south = Number(Math.max(-90, north - 0.01).toFixed(5));
+    north = Number(Math.min(90, south + 0.01).toFixed(5));
+  }
   return {
     bounds: [
       [west, south],
@@ -47,28 +63,40 @@ function clampBoundingBox(
   anchorLng?: number,
   anchorLat?: number
 ): { bounds: [[number, number], [number, number]]; polygon: GeoJSON.Polygon } {
-  const centerLng = typeof anchorLng === "number" && Number.isFinite(anchorLng) ? anchorLng : (west + east) / 2;
-  const centerLat = typeof anchorLat === "number" && Number.isFinite(anchorLat) ? anchorLat : (south + north) / 2;
-  let w = west;
-  let e = east;
-  let s = south;
-  let n = north;
+  const centerLng = clampLng(
+    typeof anchorLng === "number" && Number.isFinite(anchorLng) ? anchorLng : (west + east) / 2
+  );
+  const centerLat = clampLat(
+    typeof anchorLat === "number" && Number.isFinite(anchorLat) ? anchorLat : (south + north) / 2
+  );
+  let w = clampLng(west);
+  let e = clampLng(east);
+  let s = clampLat(south);
+  let n = clampLat(north);
 
   if (e - w > maxSpanDeg) {
-    w = centerLng - maxSpanDeg / 2;
-    e = centerLng + maxSpanDeg / 2;
+    w = clampLng(centerLng - maxSpanDeg / 2);
+    e = clampLng(centerLng + maxSpanDeg / 2);
   }
   if (n - s > maxSpanDeg) {
-    s = centerLat - maxSpanDeg / 2;
-    n = centerLat + maxSpanDeg / 2;
+    s = clampLat(centerLat - maxSpanDeg / 2);
+    n = clampLat(centerLat + maxSpanDeg / 2);
   }
   if (e - w < 0.015) {
-    w = centerLng - 0.015;
-    e = centerLng + 0.015;
+    w = clampLng(centerLng - 0.015);
+    e = clampLng(centerLng + 0.015);
   }
   if (n - s < 0.012) {
-    s = centerLat - 0.012;
-    n = centerLat + 0.012;
+    s = clampLat(centerLat - 0.012);
+    n = clampLat(centerLat + 0.012);
+  }
+  if (w >= e) {
+    w = Math.max(-180, e - 0.015);
+    e = Math.min(180, w + 0.015);
+  }
+  if (s >= n) {
+    s = Math.max(-90, n - 0.012);
+    n = Math.min(90, s + 0.012);
   }
 
   return {
@@ -284,9 +312,11 @@ export async function geocodeLocation(
     return cached.data;
   }
 
-  // 1. Tianditu Geocoder when TIANDITU_KEY is configured
   const tiandituKey = process.env.TIANDITU_KEY;
-  if (tiandituKey) {
+  const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
+
+  const queryTianditu = async (): Promise<GeocodedPlace[] | null> => {
+    if (!tiandituKey) return null;
     try {
       const ds = JSON.stringify({ keyWord: trimmed });
       const url = `https://api.tianditu.gov.cn/geocoder?ds=${encodeURIComponent(
@@ -315,7 +345,7 @@ export async function geocodeLocation(
         const lat = parseFloat(String(data.location?.lat ?? ""));
         if (ok && Number.isFinite(lon) && Number.isFinite(lat)) {
           const box = squarePolygonFromCenter(lon, lat);
-          const result: GeocodedPlace[] = [
+          return [
             {
               name: data.location?.keyWord || trimmed,
               displayName: data.location?.address || data.location?.keyWord || trimmed,
@@ -326,16 +356,24 @@ export async function geocodeLocation(
               source: "tianditu",
             },
           ];
-          setGeocodeCache(cacheKey, result);
-          return result;
         }
       }
     } catch {
-      // Fall through to OpenStreetMap Nominatim
+      // Fall through
+    }
+    return null;
+  };
+
+  // 1. Tianditu Geocoder first for CJK / Chinese place queries
+  if (tiandituKey && hasCjk) {
+    const tdtRes = await queryTianditu();
+    if (tdtRes && tdtRes.length > 0) {
+      setGeocodeCache(cacheKey, tdtRes);
+      return tdtRes;
     }
   }
 
-  // 2. Live OpenStreetMap Nominatim (free, zero API key, global, rate-limited 1 req/s)
+  // 2. Live OpenStreetMap Nominatim (free, zero API key, global, real administrative bboxes, rate-limited 1 req/s)
   try {
     await throttleNominatim();
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${limit}&q=${encodeURIComponent(
@@ -396,7 +434,16 @@ export async function geocodeLocation(
       }
     }
   } catch {
-    // Fall through to curated offline fallback
+    // Fall through to secondary / curated fallback
+  }
+
+  // 2b. Secondary Tianditu fallback for non-CJK queries if Nominatim returned empty
+  if (tiandituKey && !hasCjk) {
+    const tdtFallback = await queryTianditu();
+    if (tdtFallback && tdtFallback.length > 0) {
+      setGeocodeCache(cacheKey, tdtFallback);
+      return tdtFallback;
+    }
   }
 
   // 3. Curated offline fallback (reject short <3-char substring false positives)

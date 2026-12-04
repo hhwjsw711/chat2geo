@@ -197,15 +197,15 @@ export const useStudioStore = create<StudioState>((set) => ({
   setDockWidthPct: (pct) =>
     set({ dockWidthPct: Math.max(16, Math.min(48, pct)) }),
   resetLayout: (mode = "full") =>
-    set({
+    set((s) => ({
       ribbonCollapsed: false,
-      contentsOpen: mode === "full",
+      contentsOpen: mode === "full" || s.layers.length > 0,
       dockOpen: true,
       dockTab: "geoprocessing",
       attributeTableOpen: false,
-      contentsWidthPct: 18,
-      dockWidthPct: mode === "embedded" ? 47 : 25,
-    }),
+      contentsWidthPct: mode === "embedded" ? 22 : 18,
+      dockWidthPct: mode === "embedded" ? (s.layers.length > 0 ? 34 : 47) : 25,
+    })),
 
   setBasemap: (basemap) => set({ basemap }),
   setBasemapVisible: (basemapVisible) => set({ basemapVisible }),

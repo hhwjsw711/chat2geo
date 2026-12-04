@@ -15,6 +15,7 @@ import {
   Trash2,
   Mountain,
   RotateCcw,
+  X,
 } from "lucide-react";
 import {
   AttributeTableIcon,
@@ -396,12 +397,23 @@ export default function InsightsViewer({
 
   // 3D Terrain Exaggeration State
   const [terrainExaggeration, setTerrainExaggeration] = useState<number>(1.5);
+  const is3DModeRef = useRef(insightsTab === "3d");
+  is3DModeRef.current = insightsTab === "3d";
+
+  // Map click Identify state
+  const [identifiedMapFeature, setIdentifiedMapFeature] = useState<{
+    lngLat: [number, number];
+    layerName: string;
+    properties: Record<string, unknown>;
+  } | null>(null);
 
   // Real Draw ROI State
   const [roiDrawShape, setRoiDrawShape] = useState<"rectangle" | "polygon">(
     "rectangle"
   );
   const [roiVertices, setRoiVertices] = useState<[number, number][]>([]);
+  const roiVerticesRef = useRef<[number, number][]>([]);
+  roiVerticesRef.current = roiVertices;
   const [roiHoverPoint, setRoiHoverPoint] = useState<[number, number] | null>(
     null
   );
@@ -766,7 +778,7 @@ export default function InsightsViewer({
     [combinedLayers]
   );
 
-  // 1) Structural sync: add/remove/reorder sources & layers ONLY when layer topology or 2D/3D mode changes
+  // 1) Structural sync: add/remove/reorder sources & layers ONLY when layer topology changes (never on 2D/3D switch or opacity/eye edits)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
@@ -788,6 +800,7 @@ export default function InsightsViewer({
 
       // Render bottom-to-top so combinedLayers[0] appears on top
       const ordered = [...combinedLayersRef.current].reverse();
+      const currently3D = is3DModeRef.current;
 
       for (const layer of ordered) {
         const vis = layer.visible ? "visible" : "none";
@@ -834,49 +847,50 @@ export default function InsightsViewer({
             });
             nextSourceIds.push(vSrc);
 
-            if (is3DMode) {
-              map.addLayer(
-                {
-                  id: vExt,
-                  type: "fill-extrusion",
-                  source: vSrc,
-                  filter: ["==", ["geometry-type"], "Polygon"],
-                  layout: { visibility: vis },
-                  paint: {
-                    "fill-extrusion-color": [
-                      "coalesce",
-                      ["get", "color"],
-                      "#397D49",
-                    ],
-                    "fill-extrusion-height": [
-                      "coalesce",
-                      ["get", "height"],
-                      28,
-                    ],
-                    "fill-extrusion-base": 0,
-                    "fill-extrusion-opacity": Math.min(0.88, layer.opacity),
-                  },
+            // Add BOTH 2D fill and 3D fill-extrusion once so toggling 2D <-> 3D only flips layout visibility in-place
+            map.addLayer(
+              {
+                id: vFill,
+                type: "fill",
+                source: vSrc,
+                filter: ["==", ["geometry-type"], "Polygon"],
+                layout: {
+                  visibility: layer.visible && !currently3D ? "visible" : "none",
                 },
-                anchorLayerId
-              );
-              nextLayerIds.push(vExt);
-            } else {
-              map.addLayer(
-                {
-                  id: vFill,
-                  type: "fill",
-                  source: vSrc,
-                  filter: ["==", ["geometry-type"], "Polygon"],
-                  layout: { visibility: vis },
-                  paint: {
-                    "fill-color": ["coalesce", ["get", "color"], "#397D49"],
-                    "fill-opacity": layer.opacity,
-                  },
+                paint: {
+                  "fill-color": ["coalesce", ["get", "color"], "#397D49"],
+                  "fill-opacity": layer.opacity,
                 },
-                anchorLayerId
-              );
-              nextLayerIds.push(vFill);
-            }
+              },
+              anchorLayerId
+            );
+            map.addLayer(
+              {
+                id: vExt,
+                type: "fill-extrusion",
+                source: vSrc,
+                filter: ["==", ["geometry-type"], "Polygon"],
+                layout: {
+                  visibility: layer.visible && currently3D ? "visible" : "none",
+                },
+                paint: {
+                  "fill-extrusion-color": [
+                    "coalesce",
+                    ["get", "color"],
+                    "#397D49",
+                  ],
+                  "fill-extrusion-height": [
+                    "coalesce",
+                    ["get", "height"],
+                    28,
+                  ],
+                  "fill-extrusion-base": 0,
+                  "fill-extrusion-opacity": Math.min(0.88, layer.opacity),
+                },
+              },
+              anchorLayerId
+            );
+            nextLayerIds.push(vFill, vExt);
 
             map.addLayer(
               {
@@ -969,9 +983,9 @@ export default function InsightsViewer({
     } catch {
       // style transitioning
     }
-  }, [mapReady, structuralLayerKey, is3DMode]);
+  }, [mapReady, structuralLayerKey]);
 
-  // 2) In-place opacity & visibility sync (never tears down raster tile sources on slider drag or eye toggle)
+  // 2) In-place opacity, visibility & 2D/3D polygon mode sync (never tears down raster tile sources)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
@@ -986,12 +1000,20 @@ export default function InsightsViewer({
         }
         const vFill = `dyn-vec-fill-${safeId}`;
         if (map.getLayer(vFill)) {
-          map.setLayoutProperty(vFill, "visibility", vis);
+          map.setLayoutProperty(
+            vFill,
+            "visibility",
+            layer.visible && !is3DMode ? "visible" : "none"
+          );
           map.setPaintProperty(vFill, "fill-opacity", layer.opacity);
         }
         const vExt = `dyn-vec-ext-${safeId}`;
         if (map.getLayer(vExt)) {
-          map.setLayoutProperty(vExt, "visibility", vis);
+          map.setLayoutProperty(
+            vExt,
+            "visibility",
+            layer.visible && is3DMode ? "visible" : "none"
+          );
           map.setPaintProperty(
             vExt,
             "fill-extrusion-opacity",
@@ -1036,16 +1058,35 @@ export default function InsightsViewer({
     src.setData({ type: "FeatureCollection", features });
   }, [roiGeometries, mapReady]);
 
-  // Fly to focused or top analysis layer ONLY when focus or top layer identity changes (not on opacity/visibility edits)
+  // Fly ONLY when focusedLayerId explicitly changes or a genuinely NEW analysis layer is added (never on reorder/delete/opacity)
   const sessionLayersRef = useRef(sessionLayers);
   sessionLayersRef.current = sessionLayers;
-  const topLayerKey = `${focusedLayerId ?? ""}:${sessionLayers[0]?.id ?? ""}:${sessionLayers.length}`;
+  const seenLayerIdsRef = useRef<Set<string>>(new Set());
+  const prevFocusedLayerIdRef = useRef<string | null>(null);
+  const layerIdsSignature = useMemo(
+    () => sessionLayers.map((l) => l.id).join(","),
+    [sessionLayers]
+  );
+
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
     const layersSnapshot = sessionLayersRef.current;
-    const target =
-      layersSnapshot.find((l) => l.id === focusedLayerId) ?? layersSnapshot[0];
+    const newlyAdded = layersSnapshot.find(
+      (l) => !seenLayerIdsRef.current.has(l.id)
+    );
+    // Sync seen set with current IDs (keep history of existing IDs so reorder/delete doesn't re-trigger)
+    for (const l of layersSnapshot) {
+      seenLayerIdsRef.current.add(l.id);
+    }
+
+    const focusChanged =
+      Boolean(focusedLayerId) && focusedLayerId !== prevFocusedLayerIdRef.current;
+    prevFocusedLayerIdRef.current = focusedLayerId;
+
+    const target = focusChanged
+      ? layersSnapshot.find((l) => l.id === focusedLayerId)
+      : newlyAdded;
     if (!target) return;
     try {
       map.flyTo({
@@ -1056,10 +1097,11 @@ export default function InsightsViewer({
     } catch {
       // ignore
     }
-  }, [mapReady, focusedLayerId, topLayerKey]);
+  }, [mapReady, focusedLayerId, layerIdsSignature]);
 
   // Real Interactive Draw ROI Map Event Handlers
   const cancelRoiDrawing = useCallback(() => {
+    roiVerticesRef.current = [];
     setRoiVertices([]);
     setRoiHoverPoint(null);
     setPendingRoiPolygon(null);
@@ -1115,40 +1157,126 @@ export default function InsightsViewer({
 
       if (isROIDrawingActive && !pendingRoiPolygon) {
         if (roiDrawShape === "rectangle") {
-          setRoiVertices((prev) => {
-            if (prev.length === 0) {
-              return [pt];
-            }
+          const prev = roiVerticesRef.current;
+          if (prev.length === 0) {
+            roiVerticesRef.current = [pt];
+            setRoiVertices([pt]);
+          } else {
             const ring = buildRectangleRing(prev[0], pt);
+            const next = [prev[0], pt];
+            roiVerticesRef.current = next;
+            setRoiVertices(next);
             setPendingRoiPolygon({ type: "Polygon", coordinates: [ring] });
             setPendingRoiName(`ROI ${roiGeometries.length + 1}`);
             setRoiHoverPoint(null);
-            return [prev[0], pt];
-          });
+          }
         } else {
-          setRoiVertices((prev) => {
-            const last = prev[prev.length - 1];
-            if (
-              last &&
-              Math.abs(last[0] - pt[0]) < 1e-6 &&
-              Math.abs(last[1] - pt[1]) < 1e-6
-            ) {
-              return prev;
-            }
-            return [...prev, pt];
-          });
+          const prev = roiVerticesRef.current;
+          const last = prev[prev.length - 1];
+          if (
+            !last ||
+            Math.abs(last[0] - pt[0]) >= 1e-6 ||
+            Math.abs(last[1] - pt[1]) >= 1e-6
+          ) {
+            const next = [...prev, pt];
+            roiVerticesRef.current = next;
+            setRoiVertices(next);
+          }
         }
         return;
       }
 
       if (measureMode !== "off") {
         setMeasurePoints((prev) => [...prev, pt]);
+        return;
       }
+
+      // Normal Explore mode: Identify clicked vector feature, saved ROI, or active analysis raster layer
+      const queryLayerIds = [
+        ...syncedDynamicLayerIdsRef.current.filter(
+          (lid) =>
+            !lid.startsWith("dyn-raster-lyr-") &&
+            !lid.startsWith("dyn-box-lyr-") &&
+            Boolean(map.getLayer(lid))
+        ),
+        ...(map.getLayer("georetina-saved-rois-fill")
+          ? ["georetina-saved-rois-fill"]
+          : []),
+      ];
+
+      if (queryLayerIds.length > 0) {
+        const hits = map.queryRenderedFeatures(e.point, {
+          layers: queryLayerIds,
+        });
+        if (hits.length > 0) {
+          const hit = hits[0];
+          const hitLayerId = hit.layer.id || "";
+          let layerName = "Map Feature";
+          if (hitLayerId === "georetina-saved-rois-fill") {
+            layerName = `Saved ROI: ${String(hit.properties?.name ?? "ROI")}`;
+          } else {
+            const safeSuffix = hitLayerId.replace(
+              /^dyn-vec-(fill|ext|line|circle)-/,
+              ""
+            );
+            const matched = combinedLayersRef.current.find(
+              (l) => l.id.replace(/[^a-zA-Z0-9_-]/g, "_") === safeSuffix
+            );
+            layerName = matched?.name ?? layerName;
+          }
+          setIdentifiedMapFeature({
+            lngLat: [e.lngLat.lng, e.lngLat.lat],
+            layerName,
+            properties: (hit.properties as Record<string, unknown>) ?? {},
+          });
+          return;
+        }
+      }
+
+      // Check visible raster analysis layers whose bounding box contains clicked coordinates
+      for (const layer of combinedLayersRef.current) {
+        if (!layer.visible || !layer.bounds) continue;
+        const [[w, s], [east, n]] = layer.bounds;
+        if (
+          e.lngLat.lng >= w &&
+          e.lngLat.lng <= east &&
+          e.lngLat.lat >= s &&
+          e.lngLat.lat <= n
+        ) {
+          const props: Record<string, unknown> = {
+            "Layer Type": layer.kind,
+            Latitude: Number(e.lngLat.lat.toFixed(5)),
+            Longitude: Number(e.lngLat.lng.toFixed(5)),
+            Opacity: `${Math.round(layer.opacity * 100)}%`,
+          };
+          if (layer.tileUrl) {
+            props.Source = "Google Earth Engine tile overlay";
+          }
+          if (layer.legend && layer.legend.length > 0) {
+            props["Legend Classes"] = layer.legend
+              .slice(0, 4)
+              .map((l) => (l.share ? `${l.label} (${l.share})` : l.label))
+              .join(", ");
+          }
+          setIdentifiedMapFeature({
+            lngLat: [e.lngLat.lng, e.lngLat.lat],
+            layerName: layer.name,
+            properties: props,
+          });
+          return;
+        }
+      }
+
+      setIdentifiedMapFeature(null);
     };
 
     const onMouseMove = (e: maplibregl.MapMouseEvent) => {
       const pt: [number, number] = [e.lngLat.lng, e.lngLat.lat];
-      if (isROIDrawingActive && !pendingRoiPolygon && roiVertices.length > 0) {
+      if (
+        isROIDrawingActive &&
+        !pendingRoiPolygon &&
+        roiVerticesRef.current.length > 0
+      ) {
         setRoiHoverPoint(pt);
       } else if (measureMode !== "off" && measurePoints.length > 0) {
         setMeasureHoverPoint(pt);
@@ -1156,14 +1284,15 @@ export default function InsightsViewer({
     };
 
     const onDblClick = (e: maplibregl.MapMouseEvent) => {
+      const currentVertices = roiVerticesRef.current;
       if (
         isROIDrawingActive &&
         !pendingRoiPolygon &&
         roiDrawShape === "polygon" &&
-        roiVertices.length >= 3
+        currentVertices.length >= 3
       ) {
         e.preventDefault();
-        finishPolygonRoi(roiVertices);
+        finishPolygonRoi(currentVertices);
       }
     };
 
@@ -1174,13 +1303,18 @@ export default function InsightsViewer({
       map.off("click", onClick);
       map.off("mousemove", onMouseMove);
       map.off("dblclick", onDblClick);
+      try {
+        map.getCanvas().style.cursor = "";
+        map.doubleClickZoom.enable();
+      } catch {
+        // map already disposed on unmount
+      }
     };
   }, [
     mapReady,
     isROIDrawingActive,
     pendingRoiPolygon,
     roiDrawShape,
-    roiVertices,
     roiGeometries.length,
     measureMode,
     measurePoints.length,
@@ -1457,14 +1591,19 @@ export default function InsightsViewer({
       setLiveAddressResults([]);
       return;
     }
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch("/api/services/google-maps/geocode", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ address: q, limit: 5 }),
+          signal: controller.signal,
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setLiveAddressResults([]);
+          return;
+        }
         const data = (await res.json()) as {
           results?: Array<{
             name?: string;
@@ -1486,12 +1625,19 @@ export default function InsightsViewer({
                 zoom: 12.2,
               }))
           );
+        } else {
+          setLiveAddressResults([]);
         }
-      } catch {
-        // Keep curated suggestions on network error
+      } catch (err) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          setLiveAddressResults([]);
+        }
       }
     }, 280);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [addressQuery]);
 
   // Escape key exits ROI mode, Measure mode, or popovers
@@ -1506,6 +1652,7 @@ export default function InsightsViewer({
         }
         if (addressSearchOpen) setAddressSearchOpen(false);
         if (basemapPickerOpen) setBasemapPickerOpen(false);
+        setIdentifiedMapFeature(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1758,11 +1905,15 @@ export default function InsightsViewer({
       count += 1;
       addStudioLayer(converted);
     }
+    if (sessionLayers.length > 0 || count > 0) {
+      useStudioStore.getState().setContentsOpen(true);
+    }
     setIsStudioLayout(true);
   };
 
   return (
     <div
+      data-tour="insights-panel"
       className={`h-full w-full shadow-xl flex flex-col transition-colors ${
         isMaximized ? "fixed inset-0 z-[5000]" : ""
       }`}
@@ -1792,52 +1943,58 @@ export default function InsightsViewer({
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {/* Map | 3D Segmented Pill */}
-            <div
-              className="relative flex h-8 items-center rounded-full border border-border/70 bg-background/60 p-0.5 shadow-sm backdrop-blur"
-              role="tablist"
-              aria-label="Insights view"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-foreground shadow-sm transition-transform duration-300 ease-out"
-                style={{
-                  width: "calc(50% - 2px)",
-                  transform:
+            {isStudioLayout ? (
+              <span className="text-xs font-semibold tracking-tight text-foreground">
+                GeoRetina Studio
+              </span>
+            ) : (
+              /* Map | 3D Segmented Pill */
+              <div
+                className="relative flex h-8 items-center rounded-full border border-border/70 bg-background/60 p-0.5 shadow-sm backdrop-blur"
+                role="tablist"
+                aria-label="Insights view"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-foreground shadow-sm transition-transform duration-300 ease-out"
+                  style={{
+                    width: "calc(50% - 2px)",
+                    transform:
+                      insightsTab === "3d"
+                        ? "translateX(100%)"
+                        : "translateX(0%)",
+                  }}
+                />
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightsTab === "map"}
+                  onClick={() => setInsightsTab("map")}
+                  className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                    insightsTab === "map"
+                      ? "text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <MapPinTabIcon size={14} strokeWidth={1.8} />
+                  Map
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={insightsTab === "3d"}
+                  onClick={() => setInsightsTab("3d")}
+                  className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
                     insightsTab === "3d"
-                      ? "translateX(100%)"
-                      : "translateX(0%)",
-                }}
-              />
-              <button
-                type="button"
-                role="tab"
-                aria-selected={insightsTab === "map"}
-                onClick={() => setInsightsTab("map")}
-                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
-                  insightsTab === "map"
-                    ? "text-background"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <MapPinTabIcon size={14} strokeWidth={1.8} />
-                Map
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={insightsTab === "3d"}
-                onClick={() => setInsightsTab("3d")}
-                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
-                  insightsTab === "3d"
-                    ? "text-background"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Cube3DIcon size={14} strokeWidth={1.8} />
-                3D
-              </button>
-            </div>
+                      ? "text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Cube3DIcon size={14} strokeWidth={1.8} />
+                  3D
+                </button>
+              </div>
+            )}
 
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
 
@@ -1951,6 +2108,51 @@ export default function InsightsViewer({
             >
               <MaximizeMapIcon size={21} strokeWidth={1.5} />
             </button>
+
+            {/* Identify Feature / Layer Popup Card */}
+            {identifiedMapFeature && !isROIDrawingActive && measureMode === "off" && (
+              <div className="absolute top-12 left-2 z-30 w-72 max-w-[calc(100%-1rem)] rounded-lg border border-border bg-background/95 shadow-lg backdrop-blur-md">
+                <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-foreground">
+                      {identifiedMapFeature.layerName}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
+                      {identifiedMapFeature.lngLat[1].toFixed(4)}°,{" "}
+                      {identifiedMapFeature.lngLat[0].toFixed(4)}°
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIdentifiedMapFeature(null)}
+                    aria-label="Close identify"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="max-h-52 overflow-y-auto p-2 text-xs">
+                  {Object.keys(identifiedMapFeature.properties).length === 0 ? (
+                    <p className="py-2 text-center text-muted-foreground">
+                      No feature attributes
+                    </p>
+                  ) : (
+                    <dl className="divide-y divide-border/60">
+                      {Object.entries(identifiedMapFeature.properties).map(([k, v]) => (
+                        <div key={k} className="flex justify-between gap-3 py-1">
+                          <dt className="truncate font-medium text-muted-foreground">
+                            {k}
+                          </dt>
+                          <dd className="max-w-[60%] truncate text-right text-foreground">
+                            {String(v ?? "")}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Top-center Active Layer Status Pill */}
             {!isROIDrawingActive &&

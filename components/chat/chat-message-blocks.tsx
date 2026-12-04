@@ -602,7 +602,14 @@ export function HorizontalShareChart({
   const chartAreaHeight = chart.bars.length * rowHeight;
   const axisY = topPad + chartAreaHeight + 6;
   const svgHeight = axisY + (expanded ? 86 : 62);
-  const safeMax = Math.max(1e-6, chart.maxValue);
+  const allBarVals = chart.bars.map((b) => b.value);
+  const domainMin = Math.min(0, chart.minValue ?? 0, ...allBarVals);
+  const domainMax = Math.max(0, chart.maxValue, ...allBarVals);
+  const domainSpan = Math.max(1e-6, domainMax - domainMin);
+  const hasNegative = domainMin < 0;
+  const valueToX = (val: number) =>
+    leftPad + ((val - domainMin) / domainSpan) * plotWidth;
+  const zeroX = valueToX(0);
 
   return (
     <div
@@ -618,7 +625,7 @@ export function HorizontalShareChart({
       >
         {/* Vertical Grid Lines */}
         {chart.ticks.map((tick) => {
-          const x = leftPad + (tick / safeMax) * plotWidth;
+          const x = valueToX(tick);
           return (
             <g key={tick}>
               <line
@@ -627,8 +634,8 @@ export function HorizontalShareChart({
                 x2={x}
                 y2={axisY}
                 stroke="currentColor"
-                strokeOpacity={0.14}
-                strokeWidth={1}
+                strokeOpacity={tick === 0 && hasNegative ? 0.42 : 0.14}
+                strokeWidth={tick === 0 && hasNegative ? 1.4 : 1}
               />
               <line
                 x1={x}
@@ -654,6 +661,19 @@ export function HorizontalShareChart({
           );
         })}
 
+        {/* Zero reference axis when chart spans negative and positive values */}
+        {hasNegative && !chart.ticks.includes(0) && (
+          <line
+            x1={zeroX}
+            y1={topPad - 6}
+            x2={zeroX}
+            y2={axisY}
+            stroke="currentColor"
+            strokeOpacity={0.42}
+            strokeWidth={1.4}
+          />
+        )}
+
         {/* Baseline X-axis */}
         <line
           x1={leftPad}
@@ -669,8 +689,14 @@ export function HorizontalShareChart({
         {chart.bars.map((bar, idx) => {
           const rowY = topPad + idx * rowHeight;
           const barY = rowY + (rowHeight - barHeight) / 2;
-          const rawWidth = (bar.value / safeMax) * plotWidth;
-          const barW = Math.max(bar.value > 0 ? 3 : 0, Math.min(plotWidth, rawWidth));
+          const targetX = valueToX(Math.max(domainMin, Math.min(domainMax, bar.value)));
+          const isNeg = bar.value < 0;
+          const barW =
+            bar.value === 0
+              ? 0
+              : Math.max(3, Math.abs(targetX - zeroX));
+          const barX = isNeg ? Math.max(leftPad, zeroX - barW) : zeroX;
+          const labelX = isNeg ? zeroX + 10 : barX + barW + 10;
           const isHovered = hoveredLabel === bar.label;
 
           return (
@@ -711,7 +737,7 @@ export function HorizontalShareChart({
 
               {/* Colored Bar */}
               <rect
-                x={leftPad}
+                x={barX}
                 y={barY}
                 width={barW}
                 height={barHeight}
@@ -722,7 +748,7 @@ export function HorizontalShareChart({
 
               {/* Value Label */}
               <text
-                x={leftPad + barW + 10}
+                x={labelX}
                 y={rowY + rowHeight / 2 + (expanded ? 5 : 4)}
                 textAnchor="start"
                 fill="currentColor"

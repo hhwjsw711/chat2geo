@@ -15,6 +15,7 @@ import {
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import {
   convertAnalysisLayerToStudioLayer,
+  parseCsvText,
   safeBbox,
 } from "@/lib/studio-geoprocessing";
 import {
@@ -36,7 +37,7 @@ interface LibraryAssetItem {
   projectId?: string;
   projectName?: string;
   createdAt?: string;
-  toStudioLayer: (existingCount: number) => StudioLayer;
+  toStudioLayer: (existingCount: number) => StudioLayer | Promise<StudioLayer>;
 }
 
 interface RemoteRoiRecord {
@@ -125,6 +126,165 @@ function roiGeometryToStudioLayer(
   };
 }
 
+async function kbDocToStudioLayer(
+  doc: RemoteKbDoc,
+  existingCount: number
+): Promise<StudioLayer> {
+  const baseName = doc.name.replace(/\.[^.]+$/, "");
+  const ext = doc.name.split(".").pop()?.toLowerCase() ?? "";
+  const now = new Date().toISOString();
+
+  // Fetch full document text from KB document endpoint for accurate GeoJSON / CSV parsing
+  let fullText = doc.content ?? "";
+  if (!fullText) {
+    try {
+      const res = await fetch(`/api/knowledge-base/documents/${encodeURIComponent(doc.id)}`);
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          document?: { content?: string; text?: string };
+          content?: string;
+        };
+        fullText =
+          payload.document?.content ??
+          payload.document?.text ??
+          payload.content ??
+          "";
+      }
+    } catch {
+      // fall back to preview below
+    }
+  }
+  const textToParse =
+    fullText || doc.preview || doc.contentPreview || doc.excerpt || "";
+
+  if (
+    ext === "geojson" ||
+    ext === "json" ||
+    (doc.mimeType?.includes("geo+json") ?? false)
+  ) {
+    try {
+      const parsed = JSON.parse(textToParse) as
+        | GeoJSON.FeatureCollection
+        | GeoJSON.Feature
+        | GeoJSON.Geometry;
+      let fc: GeoJSON.FeatureCollection | null = null;
+      if (parsed && parsed.type === "FeatureCollection" && Array.isArray(parsed.features)) {
+        fc = parsed;
+      } else if (parsed && parsed.type === "Feature" && parsed.geometry) {
+        fc = { type: "FeatureCollection", features: [parsed] };
+      } else if (parsed && "coordinates" in parsed) {
+        fc = {
+          type: "FeatureCollection",
+          features: [{ type: "Feature", geometry: parsed, properties: {} }],
+        };
+      }
+      if (fc && fc.features.length > 0) {
+        const fieldsSet = new Set<string>();
+        fc.features.slice(0, 200).forEach((f) => {
+          if (f.properties) Object.keys(f.properties).forEach((k) => fieldsSet.add(k));
+        });
+        return {
+          id: `studio-doc-${doc.id}`,
+          name: baseName,
+          kind: "vector",
+          visible: true,
+          opacity: 0.85,
+          color: nextLayerColor(existingCount),
+          featureCount: fc.features.length,
+          geometryType: fc.features[0]?.geometry?.type ?? "Geometry",
+          geojson: fc,
+          fields: Array.from(fieldsSet),
+          bbox: safeBbox(fc),
+          crs: "EPSG:4326",
+          sourceName: "Knowledge Base",
+          addedAt: now,
+        };
+      }
+    } catch {
+      // fall through to table representation
+    }
+  }
+
+  if (ext === "csv" || (doc.mimeType?.includes("csv") ?? false)) {
+    const { headers, rows } = parseCsvText(textToParse);
+    if (headers.length > 0 && rows.length > 0) {
+      const latKey = headers.find((h) => /^(lat|latitude|y)$/i.test(h));
+      const lngKey = headers.find((h) => /^(lon|lng|longitude|x)$/i.test(h));
+      if (latKey && lngKey) {
+        const features: GeoJSON.Feature[] = rows
+          .filter(
+            (r) => typeof r[latKey] === "number" && typeof r[lngKey] === "number"
+          )
+          .map((r) => ({
+            type: "Feature",
+            geometry: {
+              type: "Point",
+              coordinates: [r[lngKey] as number, r[latKey] as number],
+            },
+            properties: { ...r },
+          }));
+        if (features.length > 0) {
+          const fc: GeoJSON.FeatureCollection = {
+            type: "FeatureCollection",
+            features,
+          };
+          return {
+            id: `studio-doc-${doc.id}`,
+            name: baseName,
+            kind: "vector",
+            visible: true,
+            opacity: 0.9,
+            color: nextLayerColor(existingCount),
+            featureCount: features.length,
+            geometryType: "Point",
+            geojson: fc,
+            rows,
+            fields: headers,
+            bbox: safeBbox(fc),
+            crs: "EPSG:4326",
+            sourceName: "Knowledge Base",
+            addedAt: now,
+          };
+        }
+      }
+      return {
+        id: `studio-doc-${doc.id}`,
+        name: baseName,
+        kind: "table",
+        visible: true,
+        color: nextLayerColor(existingCount),
+        featureCount: rows.length,
+        rows,
+        fields: headers,
+        crs: "Tabular",
+        sourceName: "Knowledge Base",
+        addedAt: now,
+      };
+    }
+  }
+
+  return {
+    id: `studio-doc-${doc.id}`,
+    name: baseName,
+    kind: "table",
+    visible: true,
+    color: nextLayerColor(existingCount),
+    featureCount: 1,
+    rows: [
+      {
+        document: doc.name,
+        type: doc.mimeType ?? "text/plain",
+        size_bytes: doc.sizeBytes ?? 0,
+        content: textToParse.slice(0, 2000),
+      },
+    ],
+    fields: ["document", "type", "size_bytes", "content"],
+    crs: "Tabular",
+    sourceName: "Knowledge Base",
+    addedAt: now,
+  };
+}
+
 export default function StudioAssetsLibraryModal({
   mapActionsRef,
 }: {
@@ -150,6 +310,7 @@ export default function StudioAssetsLibraryModal({
   const [remoteRois, setRemoteRois] = useState<RemoteRoiRecord[]>([]);
   const [remoteDocs, setRemoteDocs] = useState<RemoteKbDoc[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
+  const [addingAssets, setAddingAssets] = useState(false);
 
   // Hydrate ROIs and Knowledge Base uploads from backend when opened
   useEffect(() => {
@@ -253,6 +414,13 @@ export default function StudioAssetsLibraryModal({
     });
 
     remoteDocs.forEach((doc) => {
+      const ext = doc.name.split(".").pop()?.toLowerCase() ?? "";
+      const badge =
+        ext === "geojson" || ext === "json"
+          ? "GeoJSON"
+          : ext === "csv"
+          ? "CSV"
+          : "Document";
       items.push({
         id: `upl-doc-${doc.id}`,
         source: "uploads",
@@ -260,33 +428,8 @@ export default function StudioAssetsLibraryModal({
         subtitle: `Knowledge Base · ${doc.mimeType || "Document"}${
           doc.sizeBytes ? ` · ${Math.max(1, Math.round(doc.sizeBytes / 1024))} KB` : ""
         }`,
-        badge: "Table",
-        toStudioLayer: (count) => ({
-          id: `studio-doc-${doc.id}`,
-          name: doc.name.replace(/\.[^.]+$/, ""),
-          kind: "table",
-          visible: true,
-          color: nextLayerColor(count),
-          featureCount: 1,
-          rows: [
-            {
-              document: doc.name,
-              type: doc.mimeType ?? "text/plain",
-              size_bytes: doc.sizeBytes ?? 0,
-              excerpt: (
-                doc.preview ??
-                doc.contentPreview ??
-                doc.excerpt ??
-                doc.content ??
-                ""
-              ).slice(0, 240),
-            },
-          ],
-          fields: ["document", "type", "size_bytes", "excerpt"],
-          crs: "Tabular",
-          sourceName: "Knowledge Base",
-          addedAt: new Date().toISOString(),
-        }),
+        badge,
+        toStudioLayer: (count) => kbDocToStudioLayer(doc, count),
       });
     });
 
@@ -332,9 +475,6 @@ export default function StudioAssetsLibraryModal({
       });
     });
 
-    // 4. Connected accounts: external cloud file browsing requires live OAuth provider tokens;
-    // do not synthesize fake raster/vector layers here.
-
     return items;
   }, [sessions, localRois, remoteRois, remoteDocs]);
 
@@ -356,8 +496,8 @@ export default function StudioAssetsLibraryModal({
     return allAssets.filter((item) => {
       if (item.source !== sourceTab) return false;
       if (
+        sourceTab === "outputs" &&
         projectFilter !== "all" &&
-        item.projectId &&
         item.projectId !== projectFilter
       ) {
         return false;
@@ -406,40 +546,56 @@ export default function StudioAssetsLibraryModal({
     setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleAddSelected = () => {
-    if (selectedItems.length === 0) return;
+  const handleAddSelected = async () => {
+    if (selectedItems.length === 0 || addingAssets) return;
+    setAddingAssets(true);
     let count = studioLayers.length;
     let lastBbox: [number, number, number, number] | undefined;
 
-    for (const item of selectedItems) {
-      const start = performance.now();
-      const layer = item.toStudioLayer(count);
-      count += 1;
-      addLayer(layer);
-      if (layer.bbox) lastBbox = layer.bbox;
-      addJob({
-        id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: `Add ${item.name}`,
-        category: "data",
-        status: "completed",
-        detail: `Loaded from Assets Library (${layer.featureCount.toLocaleString("en-US")} ${
-          layer.kind === "table"
-            ? "rows"
-            : layer.kind === "raster"
-            ? "cells"
-            : "features"
-        })`,
-        createdAt: new Date().toISOString(),
-        durationMs: Math.max(1, Math.round(performance.now() - start)),
-        outputLayerId: layer.id,
-      });
-    }
+    try {
+      for (const item of selectedItems) {
+        const start = performance.now();
+        try {
+          const layer = await item.toStudioLayer(count);
+          count += 1;
+          addLayer(layer);
+          if (layer.bbox) lastBbox = layer.bbox;
+          addJob({
+            id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            title: `Add ${item.name}`,
+            category: "data",
+            status: "completed",
+            detail: `Loaded from Assets Library (${layer.featureCount.toLocaleString("en-US")} ${
+              layer.kind === "table"
+                ? "rows"
+                : layer.kind === "raster"
+                ? "cells"
+                : "features"
+            })`,
+            createdAt: new Date().toISOString(),
+            durationMs: Math.max(1, Math.round(performance.now() - start)),
+            outputLayerId: layer.id,
+          });
+        } catch (err) {
+          addJob({
+            id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            title: `Add ${item.name}`,
+            category: "data",
+            status: "failed",
+            detail: err instanceof Error ? err.message : "Failed to load asset",
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
 
-    if (lastBbox) {
-      mapActionsRef?.current?.zoomToLayer(lastBbox);
+      if (lastBbox) {
+        mapActionsRef?.current?.zoomToLayer(lastBbox);
+      }
+      setSelectedIds({});
+      setOpen(false);
+    } finally {
+      setAddingAssets(false);
     }
-    setSelectedIds({});
-    setOpen(false);
   };
 
   return (
@@ -528,66 +684,68 @@ export default function StudioAssetsLibraryModal({
                 />
               </div>
 
-              <div className="relative w-56 shrink-0">
-                <button
-                  type="button"
-                  role="combobox"
-                  aria-expanded={projectMenuOpen}
-                  aria-controls="studio-assets-project-listbox"
-                  aria-label="Project"
-                  onClick={() => setProjectMenuOpen(!projectMenuOpen)}
-                  className="flex h-10 w-full cursor-pointer items-center justify-between rounded-md border border-input bg-input-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <FolderIcon
-                      size={16}
-                      className="shrink-0 text-muted-foreground"
-                    />
-                    <span className="truncate">{selectedProjectLabel}</span>
-                  </div>
-                  <ChevronDownIcon size={16} className="opacity-50" />
-                </button>
-
-                {projectMenuOpen && (
-                  <div
-                    id="studio-assets-project-listbox"
-                    role="listbox"
-                    className="absolute right-0 top-full z-20 mt-1 w-full rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+              {sourceTab === "outputs" && (
+                <div className="relative w-56 shrink-0">
+                  <button
+                    type="button"
+                    role="combobox"
+                    aria-expanded={projectMenuOpen}
+                    aria-controls="studio-assets-project-listbox"
+                    aria-label="Project"
+                    onClick={() => setProjectMenuOpen(!projectMenuOpen)}
+                    className="flex h-10 w-full cursor-pointer items-center justify-between rounded-md border border-input bg-input-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                   >
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={projectFilter === "all"}
-                      onClick={() => {
-                        setProjectFilter("all");
-                        setProjectMenuOpen(false);
-                      }}
-                      className={`flex w-full cursor-pointer items-center rounded-sm px-2.5 py-1.5 text-left text-sm hover:bg-hover ${
-                        projectFilter === "all" ? "font-medium bg-hover" : ""
-                      }`}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <FolderIcon
+                        size={16}
+                        className="shrink-0 text-muted-foreground"
+                      />
+                      <span className="truncate">{selectedProjectLabel}</span>
+                    </div>
+                    <ChevronDownIcon size={16} className="opacity-50" />
+                  </button>
+
+                  {projectMenuOpen && (
+                    <div
+                      id="studio-assets-project-listbox"
+                      role="listbox"
+                      className="absolute right-0 top-full z-20 mt-1 w-full rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
                     >
-                      All projects
-                    </button>
-                    {projects.map((p) => (
                       <button
-                        key={p.id}
                         type="button"
                         role="option"
-                        aria-selected={projectFilter === p.id}
+                        aria-selected={projectFilter === "all"}
                         onClick={() => {
-                          setProjectFilter(p.id);
+                          setProjectFilter("all");
                           setProjectMenuOpen(false);
                         }}
                         className={`flex w-full cursor-pointer items-center rounded-sm px-2.5 py-1.5 text-left text-sm hover:bg-hover ${
-                          projectFilter === p.id ? "font-medium bg-hover" : ""
+                          projectFilter === "all" ? "font-medium bg-hover" : ""
                         }`}
                       >
-                        <span className="truncate">{p.name}</span>
+                        All projects
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      {projects.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="option"
+                          aria-selected={projectFilter === p.id}
+                          onClick={() => {
+                            setProjectFilter(p.id);
+                            setProjectMenuOpen(false);
+                          }}
+                          className={`flex w-full cursor-pointer items-center rounded-sm px-2.5 py-1.5 text-left text-sm hover:bg-hover ${
+                            projectFilter === p.id ? "font-medium bg-hover" : ""
+                          }`}
+                        >
+                          <span className="truncate">{p.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto border-t border-[hsl(var(--sidebar-border))]">
@@ -704,11 +862,13 @@ export default function StudioAssetsLibraryModal({
           </button>
           <button
             type="button"
-            disabled={selectedItems.length === 0}
+            disabled={selectedItems.length === 0 || addingAssets}
             onClick={handleAddSelected}
             className="btn-gradient inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium whitespace-nowrap text-background transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Add{selectedItems.length > 0 ? ` (${selectedItems.length})` : ""}
+            {addingAssets
+              ? "Adding..."
+              : `Add${selectedItems.length > 0 ? ` (${selectedItems.length})` : ""}`}
           </button>
         </div>
 
