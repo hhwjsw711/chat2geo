@@ -21,22 +21,31 @@ const MAX_TEXTS_PER_BATCH = 24;
 const MAX_CHARS_PER_CHUNK = 4000;
 const REQUEST_TIMEOUT_MS = 12_000;
 
+function isRealSecretKey(value?: string): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (trimmed.length < 8) return false;
+  return !/^(placeholder|sk-placeholder|your[-_]|changeme|none|null|xxx|test|dummy|fake)/i.test(
+    trimmed
+  );
+}
+
 export function getEmbeddingProviderInfo(): EmbeddingProviderInfo | null {
-  if (process.env.SILICONFLOW_API_KEY?.trim()) {
+  if (isRealSecretKey(process.env.SILICONFLOW_API_KEY)) {
     return {
       provider: "siliconflow",
       model:
         process.env.SILICONFLOW_EMBEDDING_MODEL?.trim() || "BAAI/bge-m3",
     };
   }
-  if (process.env.OPENAI_API_KEY?.trim()) {
+  if (isRealSecretKey(process.env.OPENAI_API_KEY)) {
     return {
       provider: "openai",
       model:
         process.env.OPENAI_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
     };
   }
-  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()) {
+  if (isRealSecretKey(process.env.GOOGLE_GENERATIVE_AI_API_KEY)) {
     return {
       provider: "google",
       model:
