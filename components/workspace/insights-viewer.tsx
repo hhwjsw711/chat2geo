@@ -2185,17 +2185,16 @@ export default function InsightsViewer({
     <div
       data-tour="insights-panel"
       className={`h-full shadow-xl flex flex-col transition-colors ${
-        isMaximized ? "fixed inset-y-0 right-0 z-[5000]" : "w-full"
+        isMaximized
+          ? `fixed inset-y-0 right-0 z-[5000] ${
+              isSidebarCollapsed
+                ? "left-[var(--sidebar-collapsed-width)]"
+                : "left-[var(--sidebar-expanded-width)]"
+            } print:left-0`
+          : "w-full"
       }`}
       style={{
         backgroundColor: "hsl(var(--muted))",
-        ...(isMaximized
-          ? {
-              left: isSidebarCollapsed
-                ? "var(--sidebar-collapsed-width)"
-                : "var(--sidebar-expanded-width)",
-            }
-          : {}),
       }}
     >
       {/* Top Toolbar */}

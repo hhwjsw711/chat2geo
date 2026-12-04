@@ -162,6 +162,7 @@ export default function MainSidebar() {
   >(null);
   const dragActiveRef = useRef(false);
   const renameCancelledRef = useRef(false);
+  const lastAutoExpandedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -179,11 +180,20 @@ export default function MainSidebar() {
   }, [projects]);
 
   useEffect(() => {
-    if (!pathname?.startsWith("/chat/")) return;
+    if (!pathname?.startsWith("/chat/")) {
+      lastAutoExpandedKeyRef.current = null;
+      return;
+    }
     const chatId = pathname.slice("/chat/".length).split("/")[0];
-    if (!chatId) return;
+    if (!chatId) {
+      lastAutoExpandedKeyRef.current = null;
+      return;
+    }
     const owner = projects.find((p) => p.chats.some((c) => c.id === chatId));
     if (!owner) return;
+    const expandKey = `${chatId}:${owner.id}`;
+    if (lastAutoExpandedKeyRef.current === expandKey) return;
+    lastAutoExpandedKeyRef.current = expandKey;
     setExpandedProjectIds((prev) =>
       prev[owner.id] ? prev : { ...prev, [owner.id]: true }
     );
