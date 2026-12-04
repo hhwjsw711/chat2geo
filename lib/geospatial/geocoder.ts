@@ -192,6 +192,7 @@ const CURATED_PLACES: Array<{
 const GEOCODE_CACHE_TTL_MS = 15 * 60 * 1000;
 const GEOCODE_CACHE_MAX = 256;
 const geocodeCache = new Map<string, { expiresAt: number; data: GeocodedPlace[] }>();
+let nominatimQueue: Promise<void> = Promise.resolve();
 let lastNominatimRequestAt = 0;
 
 function sanitizeOrigin(raw?: string): string {
@@ -251,13 +252,16 @@ function setGeocodeCache(key: string, data: GeocodedPlace[]): void {
   });
 }
 
-async function throttleNominatim(): Promise<void> {
-  const now = Date.now();
-  const elapsed = now - lastNominatimRequestAt;
-  if (elapsed < 1050) {
-    await new Promise((resolve) => setTimeout(resolve, 1050 - elapsed));
-  }
-  lastNominatimRequestAt = Date.now();
+function throttleNominatim(): Promise<void> {
+  const next = nominatimQueue.then(async () => {
+    const waitMs = Math.max(0, 1050 - (Date.now() - lastNominatimRequestAt));
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    lastNominatimRequestAt = Date.now();
+  });
+  nominatimQueue = next.catch(() => {});
+  return next;
 }
 
 export async function geocodeLocation(

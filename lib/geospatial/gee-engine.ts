@@ -43,6 +43,7 @@ export interface EeImage extends EeComputedObject {
   and: (other: EeImage) => EeImage;
   or: (other: EeImage) => EeImage;
   add: (other: EeImage | number) => EeImage;
+  addBands: (other: EeImage) => EeImage;
   subtract: (other: EeImage | number) => EeImage;
   multiply: (other: EeImage | number) => EeImage;
   divide: (other: EeImage | number) => EeImage;
@@ -70,6 +71,7 @@ export interface EeImageCollection extends EeComputedObject {
   select: (bands: string | string[]) => EeImageCollection;
   map: (fn: (img: EeImage) => EeImage) => EeImageCollection;
   merge: (other: EeImageCollection) => EeImageCollection;
+  mosaic: () => EeImage;
   size: () => EeComputedObject;
   mode: () => EeImage;
   mean: () => EeImage;
@@ -83,6 +85,7 @@ export type EeObject = Record<string, unknown>;
 
 export interface EeReducer {
   combine: (params: { reducer2: EeReducer; sharedInputs: boolean }) => EeReducer;
+  group: (params: { groupField: number; groupName: string }) => EeReducer;
 }
 
 export interface EeClient {
@@ -105,6 +108,7 @@ export interface EeClient {
   Image: {
     (idOrValue: string | number): EeImage;
     pixelArea: () => EeImage;
+    cat: (images: EeImage[]) => EeImage;
   };
   ImageCollection: (id: string) => EeImageCollection;
   Terrain: {
@@ -153,11 +157,13 @@ const GEE_TOKEN_TTL_MS = 45 * 60 * 1000;
 
 const globalGeeState = globalThis as typeof globalThis & {
   __chat2geoGeeInitPromise?: Promise<void> | null;
+  __chat2geoGeeInitInFlight?: boolean;
   __chat2geoGeeInitAt?: number;
 };
 
 export function invalidateGeeSession(): void {
   globalGeeState.__chat2geoGeeInitPromise = null;
+  globalGeeState.__chat2geoGeeInitInFlight = false;
   globalGeeState.__chat2geoGeeInitAt = 0;
 }
 
@@ -176,13 +182,18 @@ export async function ensureGeeInitialized(): Promise<void> {
   if (!hasGeeCredentials()) {
     throw new Error("GCP_SERVICE_ACCOUNT_KEY is not configured");
   }
+  // If an auth+init attempt is already in flight, share it across concurrent callers
+  if (globalGeeState.__chat2geoGeeInitInFlight && globalGeeState.__chat2geoGeeInitPromise) {
+    return globalGeeState.__chat2geoGeeInitPromise;
+  }
+
   const now = Date.now();
   const isExpired =
     !globalGeeState.__chat2geoGeeInitAt ||
     now - globalGeeState.__chat2geoGeeInitAt > GEE_TOKEN_TTL_MS;
 
   if (!globalGeeState.__chat2geoGeeInitPromise || isExpired) {
-    globalGeeState.__chat2geoGeeInitAt = now;
+    globalGeeState.__chat2geoGeeInitInFlight = true;
     globalGeeState.__chat2geoGeeInitPromise = new Promise<void>((resolve, reject) => {
       try {
         const ee = lazyEe() as unknown as EeClient;
@@ -195,6 +206,7 @@ export async function ensureGeeInitialized(): Promise<void> {
               null,
               () => {
                 globalGeeState.__chat2geoGeeInitAt = Date.now();
+                globalGeeState.__chat2geoGeeInitInFlight = false;
                 resolve();
               },
               (initErr: unknown) => {
@@ -239,7 +251,9 @@ function isAuthError(err: unknown): boolean {
 
 function isTransientSocketError(err: unknown): boolean {
   const msg = String(err instanceof Error ? err.message : err);
-  return /aborted|ECONNRESET|ETIMEDOUT|socket hang up|Invalid JSON/i.test(msg);
+  return /aborted|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|fetch failed|Invalid JSON|Computation timed out|\b(?:429|500|502|503|504)\b/i.test(
+    msg
+  );
 }
 
 async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
@@ -323,6 +337,7 @@ export interface GeeRunContext {
   endDate: string;
   startDate2?: string;
   endDate2?: string;
+  unitSystem?: "metric" | "imperial";
 }
 
 const GEE_SUPPORTED_TYPES: ReadonlySet<AnalysisTypeId> = new Set<AnalysisTypeId>([
@@ -605,15 +620,17 @@ async function runGeeLandCoverChange(
   geometry: EeObject,
   ctx: GeeRunContext
 ): Promise<AnalysisExecutionOutput | null> {
-  // Properly derive non-overlapping Period 1 and Period 2 windows
+  // Properly derive non-overlapping Period 1 and Period 2 windows, honoring explicit month/day dates
   const start1Year = Math.max(2016, Math.min(2024, Number(ctx.startDate?.slice(0, 4)) || 2020));
   const rawEnd2Year = Number((ctx.endDate2 || ctx.endDate)?.slice(0, 4)) || 2024;
   const end2Year = Math.max(start1Year + 1, Math.min(2025, rawEnd2Year));
 
-  const start1 = `${start1Year}-06-01`;
-  const end1 = `${start1Year}-08-31`;
   const start2 = ctx.startDate2 || `${end2Year}-06-01`;
   const end2 = ctx.endDate2 || `${end2Year}-08-31`;
+  const hasExplicitNonOverlappingP1 =
+    Boolean(ctx.startDate && ctx.endDate) && ctx.endDate < start2;
+  const start1 = hasExplicitNonOverlappingP1 ? ctx.startDate : `${start1Year}-06-01`;
+  const end1 = hasExplicitNonOverlappingP1 ? ctx.endDate : `${start1Year}-08-31`;
   const scale = ctx.areaSqKm > 80 ? 30 : 20;
 
   const col1 = ee.ImageCollection("GOOGLE/DYNAMICWORLD/V1").filterBounds(geometry).filterDate(start1, end1);
@@ -629,32 +646,19 @@ async function runGeeLandCoverChange(
   const mode2 = col2.select("label").mode().clip(geometry);
   const changedMask = mode1.neq(mode2).selfMask();
 
-  const [hist1, hist2, mapMeta] = await Promise.all([
-    eeEvaluate<Record<string, number> | null>(
-      mode1
-        .reduceRegion({
-          reducer: ee.Reducer.frequencyHistogram(),
-          geometry,
-          scale,
-          tileScale: 8,
-          maxPixels: 1e9,
-          bestEffort: true,
-        })
-        .get("label"),
-      25000
-    ),
-    eeEvaluate<Record<string, number> | null>(
-      mode2
-        .reduceRegion({
-          reducer: ee.Reducer.frequencyHistogram(),
-          geometry,
-          scale,
-          tileScale: 8,
-          maxPixels: 1e9,
-          bestEffort: true,
-        })
-        .get("label"),
-      25000
+  const combinedModes = ee.Image.cat([mode1.rename("p1"), mode2.rename("p2")]);
+
+  const [combinedHist, mapMeta] = await Promise.all([
+    eeEvaluate<{ p1?: Record<string, number> | null; p2?: Record<string, number> | null } | null>(
+      combinedModes.reduceRegion({
+        reducer: ee.Reducer.frequencyHistogram(),
+        geometry,
+        scale,
+        tileScale: 8,
+        maxPixels: 1e9,
+        bestEffort: true,
+      }),
+      28000
     ),
     eeGetMapId(
       mode2.updateMask(changedMask),
@@ -663,6 +667,8 @@ async function runGeeLandCoverChange(
     ),
   ]);
 
+  const hist1 = combinedHist?.p1 ?? null;
+  const hist2 = combinedHist?.p2 ?? null;
   if (!hist1 || !hist2) return null;
 
   const total1 = Object.values(hist1).reduce((s, v) => s + Number(v || 0), 0);
@@ -831,16 +837,16 @@ async function runGeeLandsatUhi(
 ): Promise<AnalysisExecutionOutput | null> {
   const maskAndScaleLst = (img: EeImage): EeImage => {
     const qa = img.select("QA_PIXEL");
-    const cloudBit = 1 << 3;
-    const cloudShadowBit = 1 << 4;
-    const clearMask = qa.bitwiseAnd(cloudBit).eq(0).and(qa.bitwiseAnd(cloudShadowBit).eq(0));
-    const lstC = img
-      .select("ST_B10")
+    // Mask bits 0..5: Fill (0), Dilated Cloud (1), Cirrus (2), Cloud (3), Cloud Shadow (4), Snow (5)
+    const qaClear = qa.bitwiseAnd(0b111111).eq(0);
+    const rawSt = img.select("ST_B10");
+    const validSt = rawSt.gt(0);
+    const lstC = rawSt
       .multiply(0.00341802)
       .add(149.0)
       .subtract(273.15)
       .rename("LST_C");
-    return lstC.updateMask(clearMask);
+    return lstC.updateMask(qaClear.and(validSt));
   };
 
   const l8 = ee
@@ -893,24 +899,27 @@ async function runGeeLandsatUhi(
       const builtMask = dwMode.eq(6);
       const nonBuiltMask = dwMode.neq(6);
 
-      const urbanMeanExpr = lstImage
-        .updateMask(builtMask)
-        .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 30, maxPixels: 1e9, bestEffort: true })
-        .get("LST_C");
+      const uhiBands = ee.Image.cat([
+        lstImage.updateMask(builtMask).rename("urban"),
+        lstImage.updateMask(nonBuiltMask).rename("rural"),
+      ]);
+      const uhiSplitExpr = uhiBands.reduceRegion({
+        reducer: ee.Reducer.mean(),
+        geometry,
+        scale: 30,
+        maxPixels: 1e9,
+        bestEffort: true,
+      });
 
-      const ruralMeanExpr = lstImage
-        .updateMask(nonBuiltMask)
-        .reduceRegion({ reducer: ee.Reducer.mean(), geometry, scale: 30, maxPixels: 1e9, bestEffort: true })
-        .get("LST_C");
-
-      const [evalStats, evalUrban, evalRural] = await Promise.all([
+      const [evalStats, evalSplit] = await Promise.all([
         eeEvaluate<Record<string, number | null>>(statsExpr, 26000),
-        eeEvaluate<number | null>(urbanMeanExpr, 26000).catch(() => null),
-        eeEvaluate<number | null>(ruralMeanExpr, 26000).catch(() => null),
+        eeEvaluate<{ urban?: number | null; rural?: number | null } | null>(uhiSplitExpr, 26000).catch(
+          () => null
+        ),
       ]);
       stats = evalStats;
-      urbanMean = evalUrban;
-      nonUrbanMean = evalRural;
+      urbanMean = typeof evalSplit?.urban === "number" ? evalSplit.urban : null;
+      nonUrbanMean = typeof evalSplit?.rural === "number" ? evalSplit.rural : null;
     } else {
       stats = await eeEvaluate<Record<string, number | null>>(statsExpr, 26000);
     }
@@ -936,56 +945,90 @@ async function runGeeLandsatUhi(
       ? Number((urbanMean - nonUrbanMean).toFixed(2))
       : null;
 
+  const isImperial = ctx.unitSystem === "imperial";
+  const tempUnit = isImperial ? "°F" : "°C";
+  const toDisplayTemp = (c: number) => (isImperial ? c * 1.8 + 32 : c);
+  const toDisplayDelta = (deltaC: number) => (isImperial ? deltaC * 1.8 : deltaC);
+  const fmtT = (c: number) => `${toDisplayTemp(c).toFixed(1)} ${tempUnit}`;
+
   const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
 
   const table: DataTableBlock = {
     headers: ["Thermal Indicator (Landsat ST_B10)", "Value", "Context"],
     rows: [
-      ["Mean Land Surface Temp (LST)", `${meanLst.toFixed(1)} °C`, `Median of ${sceneCount} Landsat 8/9 scenes`],
-      ["90th Percentile Hotspots", `${(p90Lst ?? maxLst).toFixed(1)} °C`, "Peak urban surface heat zones"],
-      ["Maximum Surface Temp", `${maxLst.toFixed(1)} °C`, "ROI thermal maximum"],
-      ["Minimum Surface Temp", `${minLst.toFixed(1)} °C`, "Coolest canopy / water pixels"],
+      ["Mean Land Surface Temp (LST)", fmtT(meanLst), `Median of ${sceneCount} Landsat 8/9 scenes`],
+      ["90th Percentile Hotspots", fmtT(p90Lst ?? maxLst), "Peak urban surface heat zones"],
+      ["Maximum Surface Temp", fmtT(maxLst), "ROI thermal maximum"],
+      ["Minimum Surface Temp", fmtT(minLst), "Coolest canopy / water pixels"],
       ...(typeof urbanMean === "number"
-        ? [["Built-Up Surface Mean LST", `${urbanMean.toFixed(1)} °C`, "Dynamic World Built class"]]
+        ? [["Built-Up Surface Mean LST", fmtT(urbanMean), "Dynamic World Built class"]]
         : []),
       ...(typeof nonUrbanMean === "number"
-        ? [["Non-Built Surface Mean LST", `${nonUrbanMean.toFixed(1)} °C`, "Vegetation / water / open land"]]
+        ? [["Non-Built Surface Mean LST", fmtT(nonUrbanMean), "Vegetation / water / open land"]]
         : []),
       ...(suhii !== null
-        ? [["Surface UHI Intensity (SUHII)", `${suhii >= 0 ? "+" : ""}${suhii.toFixed(2)} °C`, "Built minus Non-Built LST"]]
+        ? [
+            [
+              "Surface UHI Intensity (SUHII)",
+              `${toDisplayDelta(suhii) >= 0 ? "+" : ""}${toDisplayDelta(suhii).toFixed(2)} ${tempUnit}`,
+              "Built minus Non-Built LST",
+            ],
+          ]
         : []),
     ],
   };
 
-  const chartMax = Math.max(20, Math.ceil(Math.max(maxLst, 0) / 10) * 10);
+  const barsRaw = [
+    { label: "Peak LST", rawC: maxLst, color: "#DC2626", highlighted: true },
+    { label: "P90 Hotspots", rawC: p90Lst ?? maxLst, color: "#EA580C" },
+    ...(typeof urbanMean === "number"
+      ? [{ label: "Built-Up Mean", rawC: urbanMean, color: "#F59E0B" }]
+      : []),
+    { label: "ROI Mean LST", rawC: meanLst, color: "#10B981" },
+    ...(typeof nonUrbanMean === "number"
+      ? [{ label: "Non-Built Mean", rawC: nonUrbanMean, color: "#2563EB" }]
+      : []),
+  ];
+  const barDisplayVals = barsRaw.map((b) => Number(toDisplayTemp(b.rawC).toFixed(1)));
+  const minBarVal = Math.min(...barDisplayVals);
+  const maxBarVal = Math.max(...barDisplayVals);
+  const chartMin = minBarVal < 0 ? Math.floor(minBarVal / 10) * 10 : 0;
+  const chartMax = Math.max(chartMin + 20, Math.ceil(Math.max(maxBarVal, chartMin + 10) / 10) * 10);
+  const chartSpan = chartMax - chartMin;
+
   const chart: InlineChartBlock = {
     id: `chart-gee-uhi-${Date.now()}`,
     title: `Landsat 8/9 Land Surface Temperature — ${ctx.regionName} (${periodLabel})`,
     chartType: "bar",
-    xAxisLabel: "Surface Temperature (°C)",
-    unitSuffix: "°C",
+    xAxisLabel: `Surface Temperature (${tempUnit})`,
+    unitSuffix: tempUnit,
+    minValue: chartMin,
     maxValue: chartMax,
-    ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
-    bars: [
-      { label: "Peak LST", value: Math.max(0, Number(maxLst.toFixed(1))), displayValue: `${maxLst.toFixed(1)}°C`, color: "#DC2626", highlighted: true },
-      { label: "P90 Hotspots", value: Math.max(0, Number((p90Lst ?? maxLst).toFixed(1))), displayValue: `${(p90Lst ?? maxLst).toFixed(1)}°C`, color: "#EA580C" },
-      ...(typeof urbanMean === "number"
-        ? [{ label: "Built-Up Mean", value: Math.max(0, Number(urbanMean.toFixed(1))), displayValue: `${urbanMean.toFixed(1)}°C`, color: "#F59E0B" }]
-        : []),
-      { label: "ROI Mean LST", value: Math.max(0, Number(meanLst.toFixed(1))), displayValue: `${meanLst.toFixed(1)}°C`, color: "#10B981" },
-      ...(typeof nonUrbanMean === "number"
-        ? [{ label: "Non-Built Mean", value: Math.max(0, Number(nonUrbanMean.toFixed(1))), displayValue: `${nonUrbanMean.toFixed(1)}°C`, color: "#2563EB" }]
-        : []),
-    ],
-    footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud-masked Landsat 8/9 Collection 2 Level-2 thermal scenes (30 m).`,
+    ticks: Array.from(
+      new Set([
+        chartMin,
+        Math.round(chartMin + chartSpan * 0.25),
+        Math.round(chartMin + chartSpan * 0.5),
+        Math.round(chartMin + chartSpan * 0.75),
+        chartMax,
+      ])
+    ),
+    bars: barsRaw.map((b, i) => ({
+      label: b.label,
+      value: barDisplayVals[i],
+      displayValue: `${barDisplayVals[i].toFixed(1)}${tempUnit}`,
+      color: b.color,
+      highlighted: b.highlighted,
+    })),
+    footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud/snow-masked Landsat 8/9 Collection 2 Level-2 thermal scenes (30 m).`,
   };
 
   const legend: LayerLegendEntry[] = [
-    { label: `Cool (${visMin}°C)`, color: "#2563EB" },
+    { label: `Cool (${toDisplayTemp(visMin).toFixed(0)}${tempUnit})`, color: "#2563EB" },
     { label: "Moderate", color: "#10B981" },
     { label: "Warm", color: "#F59E0B" },
     { label: "Hot", color: "#EA580C" },
-    { label: `Extreme (${visMax}°C+)`, color: "#DC2626" },
+    { label: `Extreme (${toDisplayTemp(visMax).toFixed(0)}${tempUnit}+)`, color: "#DC2626" },
   ];
 
   const layer: AnalysisMapLayer = {

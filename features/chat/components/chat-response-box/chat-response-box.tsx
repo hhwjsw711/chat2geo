@@ -821,7 +821,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           });
 
           if (!response.ok || !response.body) {
-            throw new Error(`Analysis request failed (HTTP ${response.status})`);
+            let errMessage = `Analysis request failed (HTTP ${response.status})`;
+            try {
+              const errJson = (await response.json()) as { error?: string };
+              if (errJson?.error) errMessage = errJson.error;
+            } catch {
+              // ignore non-JSON error body
+            }
+            throw new Error(errMessage);
           }
 
           const reader = response.body.getReader();
@@ -856,8 +863,14 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                       ...m.narrative,
                       plan: data.plan ?? m.narrative.plan,
                       tools: data.tools ?? m.narrative.tools,
+                      commentary: data.commentary ?? m.narrative.commentary,
                     }
                   : undefined,
+              }));
+            } else if (eventName === "delta" && typeof data.text === "string") {
+              updateRichMessage(chatId, assistantMsgId, (m) => ({
+                ...m,
+                introParagraph: `${m.introParagraph || ""}${data.text}`,
               }));
             } else if (eventName === "layer" && data.layer) {
               addLayerToSession(chatId, data.layer);
@@ -894,18 +907,24 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
               let eventName = "message";
               let dataStr = "";
               for (const line of lines) {
-                if (line.startsWith("event:")) {
+                if (line.startsWith(":")) {
+                  // SSE keepalive comment (e.g. ": ping")
+                  continue;
+                } else if (line.startsWith("event:")) {
                   eventName = line.slice(6).trim();
                 } else if (line.startsWith("data:")) {
                   dataStr += line.slice(5).trim();
                 }
               }
               if (dataStr) {
+                let parsed: unknown;
                 try {
-                  handleSseEvent(eventName, JSON.parse(dataStr));
+                  parsed = JSON.parse(dataStr);
                 } catch {
-                  // ignore partial JSON chunk
+                  continue;
                 }
+                // Intentionally outside JSON.parse try/catch so SSE `event: error` propagates
+                handleSseEvent(eventName, parsed);
               }
             }
           }
@@ -913,6 +932,10 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
           if (controller.signal.aborted) {
             return;
           }
+          const errMessage =
+            err instanceof Error
+              ? err.message
+              : "Analysis encountered an unexpected error.";
           const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
           updateRichMessage(chatId, assistantMsgId, (m) => ({
             ...m,
@@ -925,11 +948,9 @@ const ChatResponseBox = ({ chatId, initialMessages }: ChatResponseBoxProps) => {
                   workedLabel: `Failed after ${secs}s`,
                 }
               : undefined,
-            introParagraph:
-              err instanceof Error
-                ? `Analysis encountered an error: ${err.message}`
-                : "Analysis encountered an unexpected error.",
+            introParagraph: `Analysis encountered an error: ${errMessage}`,
           }));
+          useToastMessageStore.getState().setToastMessage(errMessage);
         } finally {
           if (elapsedIntervalRef.current !== null) {
             window.clearInterval(elapsedIntervalRef.current);

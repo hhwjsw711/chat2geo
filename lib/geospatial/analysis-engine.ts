@@ -362,31 +362,10 @@ async function resolveRoi(input: AnalysisExecutionInput): Promise<{
     );
   }
 
-  // Only default to Central Park when no location or geometry was provided at all
-  const defaultPlace = await geocodeLocation("Central Park, New York", { limit: 1 });
-  if (defaultPlace.length > 0) {
-    return {
-      regionName: defaultPlace[0].name,
-      polygon: defaultPlace[0].polygon,
-      place: defaultPlace[0],
-    };
-  }
-
-  return {
-    regionName: "Central Park, New York",
-    polygon: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [-73.9895, 40.7615],
-          [-73.9425, 40.7615],
-          [-73.9425, 40.8035],
-          [-73.9895, 40.8035],
-          [-73.9895, 40.7615],
-        ],
-      ],
-    },
-  };
+  // Honest fail: NEVER silently substitute Central Park when no location or geometry was provided
+  throw new Error(
+    "No study location or ROI polygon was specified. Please provide a city/region name, coordinates (e.g. \"40.78, -73.96\"), or draw an ROI on the map."
+  );
 }
 
 // ============================================================================
@@ -439,20 +418,40 @@ async function fetchOpenMeteoEra5(
     };
     const d = json.daily;
     if (!d?.time?.length) return null;
-    const clean = (arr?: Array<number | null>) =>
-      (arr ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-    const tempMax = clean(d.temperature_2m_max);
-    if (!tempMax.length) return null;
-    return {
-      time: d.time,
-      tempMax,
-      tempMean: clean(d.temperature_2m_mean),
-      tempMin: clean(d.temperature_2m_min),
-      precip: clean(d.precipitation_sum),
-      windMax: clean(d.wind_speed_10m_max),
-      radiation: clean(d.shortwave_radiation_sum),
-      et0: clean(d.et0_fao_evapotranspiration),
-    };
+
+    // Filter synchronously by day index so all daily series stay strictly aligned
+    const time: string[] = [];
+    const tempMax: number[] = [];
+    const tempMean: number[] = [];
+    const tempMin: number[] = [];
+    const precip: number[] = [];
+    const windMax: number[] = [];
+    const radiation: number[] = [];
+    const et0: number[] = [];
+
+    const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+    for (let i = 0; i < d.time.length; i++) {
+      const tMax = d.temperature_2m_max?.[i];
+      const tMean = d.temperature_2m_mean?.[i];
+      const tMin = d.temperature_2m_min?.[i];
+      const pr = d.precipitation_sum?.[i];
+      const wn = d.wind_speed_10m_max?.[i];
+      if (!isNum(tMax) || !isNum(tMean) || !isNum(tMin)) continue;
+      time.push(d.time[i]);
+      tempMax.push(tMax);
+      tempMean.push(tMean);
+      tempMin.push(tMin);
+      precip.push(isNum(pr) ? pr : 0);
+      windMax.push(isNum(wn) ? wn : 0);
+      const rad = d.shortwave_radiation_sum?.[i];
+      const evap = d.et0_fao_evapotranspiration?.[i];
+      radiation.push(isNum(rad) ? rad : 0);
+      et0.push(isNum(evap) ? evap : 0);
+    }
+
+    if (time.length === 0) return null;
+    return { time, tempMax, tempMean, tempMin, precip, windMax, radiation, et0 };
   } catch {
     return null;
   }
@@ -606,6 +605,7 @@ const OSM_CLASS_COLORS: Record<string, string> = {
   Trees: "#397D49",
   Water: "#419BDF",
   Grass: "#88B053",
+  "Shrub & Scrub": "#DFC35A",
   Crops: "#E49635",
   "Bare Ground": "#A59B8F",
   "Unmapped / Other": "#64748B",
@@ -615,15 +615,27 @@ function classifyOsmTags(tags: Record<string, string>): string {
   const lu = (tags.landuse || "").toLowerCase();
   const nat = (tags.natural || "").toLowerCase();
   const lei = (tags.leisure || "").toLowerCase();
-  if (nat === "water" || tags.waterway || lu === "reservoir" || lu === "basin") {
+  if (
+    nat === "water" ||
+    nat === "wetland" ||
+    nat === "marsh" ||
+    tags.waterway ||
+    lu === "reservoir" ||
+    lu === "basin"
+  ) {
     return "Water";
   }
   if (lu === "forest" || nat === "wood" || nat === "tree_row" || lei === "nature_reserve") {
     return "Trees";
   }
+  if (nat === "scrub" || nat === "heath" || nat === "moor") {
+    return "Shrub & Scrub";
+  }
   if (
     lu === "grass" ||
     lu === "meadow" ||
+    lu === "village_green" ||
+    lu === "recreation_ground" ||
     lei === "park" ||
     lei === "pitch" ||
     lei === "garden" ||
@@ -637,12 +649,28 @@ function classifyOsmTags(tags: Record<string, string>): string {
   if (nat === "sand" || nat === "bare_rock" || nat === "scree" || lu === "quarry") {
     return "Bare Ground";
   }
-  return "Built Area";
+  if (
+    tags.building ||
+    lu === "residential" ||
+    lu === "commercial" ||
+    lu === "industrial" ||
+    lu === "retail" ||
+    lu === "construction" ||
+    lu === "railway" ||
+    lu === "garages" ||
+    lu === "institutional" ||
+    lu === "education" ||
+    lu === "military"
+  ) {
+    return "Built Area";
+  }
+  return "Unmapped / Other";
 }
 
 async function fetchOsmLandCover(
   bounds: [[number, number], [number, number]],
-  roiAreaSqKm: number
+  roiAreaSqKm: number,
+  roiPolygon: GeoJSON.Polygon
 ): Promise<{
   features: GeoJSON.Feature[];
   areaByClass: Record<string, number>;
@@ -660,7 +688,7 @@ async function fetchOsmLandCover(
     const n = (cLat + halfH).toFixed(5);
     const e = (cLng + halfW).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:6];(way["landuse"](${s},${w},${n},${e});way["natural"~"water|wood|grassland|sand|scrub"](${s},${w},${n},${e});way["leisure"~"park|garden|nature_reserve|pitch"](${s},${w},${n},${e}););out body geom 140;`;
+    const overpassQuery = `[out:json][timeout:6];(way["landuse"](${s},${w},${n},${e});way["natural"~"water|wood|grassland|sand|scrub|heath|wetland"](${s},${w},${n},${e});way["leisure"~"park|garden|nature_reserve|pitch"](${s},${w},${n},${e}););out body geom 140;`;
 
     const res = await fetch("https://overpass-api.de/api/interpreter", {
       method: "POST",
@@ -687,10 +715,12 @@ async function fetchOsmLandCover(
       Trees: 0,
       Water: 0,
       Grass: 0,
+      "Shrub & Scrub": 0,
       Crops: 0,
       "Bare Ground": 0,
     };
     const features: GeoJSON.Feature[] = [];
+    const roiFeature = turf.polygon(roiPolygon.coordinates);
 
     for (const el of elements) {
       if (!el.geometry || el.geometry.length < 4 || !el.tags) continue;
@@ -704,18 +734,28 @@ async function fetchOsmLandCover(
       const cls = classifyOsmTags(el.tags);
       try {
         const poly = turf.polygon([ring]);
-        const sqKm = turf.area(poly) / 1_000_000;
+        let clipped: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon> | null = poly;
+        try {
+          const inter = turf.intersect(turf.featureCollection([poly, roiFeature]));
+          if (!inter) continue;
+          clipped = inter;
+        } catch {
+          // If topology intersection throws on self-intersecting OSM ring, clamp area below ROI
+          clipped = poly;
+        }
+        const rawSqKm = turf.area(clipped) / 1_000_000;
+        const sqKm = Math.min(rawSqKm, roiAreaSqKm);
         if (!Number.isFinite(sqKm) || sqKm <= 0) continue;
         areaByClass[cls] = (areaByClass[cls] || 0) + sqKm;
         features.push({
           type: "Feature",
           properties: {
             className: cls,
-            color: OSM_CLASS_COLORS[cls] || "#C4281B",
+            color: OSM_CLASS_COLORS[cls] || "#64748B",
             name: el.tags.name || el.tags.landuse || el.tags.natural || el.tags.leisure || cls,
             areaSqKm: Number(sqKm.toFixed(4)),
           },
-          geometry: poly.geometry,
+          geometry: clipped.geometry,
         });
       } catch {
         // skip invalid polygon ring
@@ -728,7 +768,8 @@ async function fetchOsmLandCover(
     const mappedCoveragePct = Math.min(100, Number(((mappedSum / Math.max(0.01, roiAreaSqKm)) * 100).toFixed(1)));
     // Honestly classify unmapped ROI remainder as "Unmapped / Other" instead of distorting Built Area
     if (mappedSum < roiAreaSqKm * 0.92) {
-      areaByClass["Unmapped / Other"] = Math.max(0, roiAreaSqKm - mappedSum);
+      areaByClass["Unmapped / Other"] =
+        (areaByClass["Unmapped / Other"] || 0) + Math.max(0, roiAreaSqKm - mappedSum);
     }
 
     return {
@@ -775,6 +816,7 @@ export async function executeGeospatialAnalysis(
     endDate,
     startDate2: input.startDate2,
     endDate2: input.endDate2,
+    unitSystem: input.unitSystem,
   });
   if (geeResult) {
     return geeResult;
@@ -1254,9 +1296,14 @@ export async function executeGeospatialAnalysis(
       ],
     };
 
+    const isGeeMeteorologicalProxy = input.analysisType !== "climate_risk";
+    const era5DisplayName = isGeeMeteorologicalProxy
+      ? `${catalogMeta.name} (ERA5 Meteorological Proxy)`
+      : catalogMeta.name;
+
     const chart: InlineChartBlock = {
       id: `chart-climate-${Date.now()}`,
-      title: `${catalogMeta.name} (ERA5) — ${regionName} (${periodLabel})`,
+      title: `${era5DisplayName} — ${regionName} (${periodLabel})`,
       chartType: "histogram",
       xAxisLabel: "ERA5 Observed Hazard Magnitude",
       unitSuffix: "",
@@ -1268,12 +1315,14 @@ export async function executeGeospatialAnalysis(
         { label: "Heat ≥30°C", value: heatDays, displayValue: `${heatDays} d`, color: "#EA580C" },
         { label: "Rain ≥20mm", value: heavyRainDays, displayValue: `${heavyRainDays} d`, color: "#0891B2" },
       ],
-      footnote: `Live Open-Meteo ERA5 Historical Reanalysis (${daysAnalyzed} daily observations at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
+      footnote: isGeeMeteorologicalProxy
+        ? `Fallback meteorological proxy via Open-Meteo ERA5 (${daysAnalyzed} days at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°) because Google Earth Engine satellite imagery was unavailable for this window.`
+        : `Live Open-Meteo ERA5 Historical Reanalysis (${daysAnalyzed} daily observations at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-climate-${Date.now()}`,
-      name: `${catalogMeta.name} (ERA5) - ${regionName} (${startDate} to ${endDate})`,
+      name: `${era5DisplayName} - ${regionName} (${startDate} to ${endDate})`,
       createdAt: formatNowShort(),
       visible: true,
       opacity: 0.65,
@@ -1287,7 +1336,7 @@ export async function executeGeospatialAnalysis(
         { label: `Peak Wind: ${maxWind.toFixed(0)} km/h`, color: "#7C3AED" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
-        className: catalogMeta.name,
+        className: era5DisplayName,
         color: maxDailyRain >= 50 || heatDays >= 30 ? "#EA580C" : "#2563EB",
         totalPrecipMm: Number(totalPrecip.toFixed(1)),
         maxDailyRainMm: Number(maxDailyRain.toFixed(1)),
@@ -1296,10 +1345,20 @@ export async function executeGeospatialAnalysis(
       }),
     };
 
-    const summaryParagraph = `Live Open-Meteo ERA5 screening (${catalogMeta.name}) for ${regionName} (${periodLabel}, ${daysAnalyzed} days) recorded ${totalPrecip.toFixed(1)} mm of precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat stress days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and a climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`;
+    const summaryParagraph = isGeeMeteorologicalProxy
+      ? `Satellite imagery from Google Earth Engine was unavailable for ${regionName} (${periodLabel}), so GeoRetina fell back to live Open-Meteo ERA5 meteorological proxy screening (${daysAnalyzed} days): ${totalPrecip.toFixed(1)} mm precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`
+      : `Live Open-Meteo ERA5 screening (${catalogMeta.name}) for ${regionName} (${periodLabel}, ${daysAnalyzed} days) recorded ${totalPrecip.toFixed(1)} mm of precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat stress days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and a climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`;
     const contextBullets = [
       { bold: "Hydro-Climatic Exposure:", text: `${heavyRainDays} days exceeded 20 mm rainfall (peak ${maxDailyRain.toFixed(1)} mm/day) alongside ${dryDays} dry days (<1 mm), characterizing runoff and drought dynamics.` },
       { bold: "Thermal & Wind Regime:", text: `Mean temperature was ${formatTempLabel(meanTemp, input.unitSystem)} with ${heatDays} days ≥30°C and peak winds up to ${maxWind.toFixed(1)} km/h.` },
+      ...(isGeeMeteorologicalProxy
+        ? [
+            {
+              bold: "Fallback Disclosure:",
+              text: "These metrics come from ERA5 meteorological reanalysis rather than optical/SAR satellite pixels because cloud-free GEE scenes were unavailable for the requested date window.",
+            },
+          ]
+        : []),
     ];
     const closingParagraph = `The ERA5 ROI layer is loaded in Insights Viewer. Run /compose_insights to export a stakeholder-ready hazard report.`;
     const attributions = ["Open-Meteo ERA5 Historical Archive (ECMWF)", "OpenStreetMap Nominatim"];
@@ -1312,9 +1371,11 @@ export async function executeGeospatialAnalysis(
     ];
 
     const report = composeGeoRetinaReport({
-      title: `${regionName} — ${catalogMeta.name}`,
+      title: `${regionName} — ${era5DisplayName}`,
       category: `${catalogMeta.category.toUpperCase()} · ERA5`,
-      subtitle: `ERA5 historical hydro-climatic analysis for ${regionName} (${periodLabel}).`,
+      subtitle: isGeeMeteorologicalProxy
+        ? `ERA5 meteorological fallback screening for ${regionName} (${periodLabel}; GEE satellite imagery unavailable).`
+        : `ERA5 historical hydro-climatic analysis for ${regionName} (${periodLabel}).`,
       regionName,
       periodLabel,
       resolutionLabel: "ERA5 Reanalysis Daily",
@@ -1331,7 +1392,7 @@ export async function executeGeospatialAnalysis(
     return {
       analysisType: input.analysisType,
       engine: "open-meteo-era5",
-      title: `${catalogMeta.name} — ${regionName}`,
+      title: `${era5DisplayName} — ${regionName}`,
       regionName,
       periodLabel,
       roiPolygon: polygon,
@@ -1357,7 +1418,7 @@ export async function executeGeospatialAnalysis(
   // 5. Land Cover, LULC Change, Forest/Flood Fallback, & ROI Spatial Profile
   //    (Live OpenStreetMap Overpass + Turf.js Geodesic Metrics — Zero Fabricated Splits!)
   // --------------------------------------------------------------------------
-  const osm = await fetchOsmLandCover(metrics.bounds, metrics.areaSqKm);
+  const osm = await fetchOsmLandCover(metrics.bounds, metrics.areaSqKm, polygon);
   if (!osm && input.analysisType !== "roi_spatial_profile") {
     throw new Error(
       `Neither Google Earth Engine satellite imagery nor OpenStreetMap land-cover polygons were returned for ${regionName}. Try adjusting the date window or drawing a smaller ROI.`
@@ -1389,6 +1450,8 @@ export async function executeGeospatialAnalysis(
     color: "#64748B",
   };
   const treesEntry = sortedClasses.find((c) => c.label === "Trees");
+  const isSatelliteFallbackToOsm =
+    input.analysisType !== "roi_spatial_profile" && input.analysisType !== "lulc_dynamic_world";
 
   const geojson: GeoJSON.FeatureCollection =
     osm && osm.features.length > 0
@@ -1422,7 +1485,7 @@ export async function executeGeospatialAnalysis(
       highlighted: c.label === "Trees" || c.label === topClass.label,
     })),
     footnote: osm
-      ? `Computed live from ${osm.featureCount} OpenStreetMap vector polygons (${osm.mappedCoveragePct}% ROI coverage) using geodesic Turf.js area.`
+      ? `Computed live from ${osm.featureCount} ROI-clipped OpenStreetMap vector polygons (${osm.mappedCoveragePct}% ROI coverage) using geodesic Turf.js area.`
       : `Geodesic ROI envelope computed via Turf.js (${areaLabel}, perimeter ${metrics.perimeterKm} km).`,
   };
 
@@ -1449,8 +1512,12 @@ export async function executeGeospatialAnalysis(
     geojson,
   };
 
+  const osmFallbackPrefix = isSatelliteFallbackToOsm
+    ? `Google Earth Engine satellite imagery was unavailable for ${catalogMeta.name} over ${regionName} (${periodLabel}), so GeoRetina fell back to a live OpenStreetMap Overpass vector inventory: `
+    : "";
+
   const summaryParagraph = osm
-    ? `Across the ${regionName} study area (${areaLabel}, perimeter ${metrics.perimeterKm} km), live OpenStreetMap Overpass inventory (${osm.featureCount} polygons covering ${osm.mappedCoveragePct}% of the ROI) identifies ${topClass.label} as the largest share at ${topClass.pct.toFixed(2)}% (${topClass.sqKm.toFixed(2)} km²)${treesEntry ? `, with mapped Trees covering ${treesEntry.pct.toFixed(2)}% (${treesEntry.sqKm.toFixed(2)} km²)` : ""}.`
+    ? `${osmFallbackPrefix}Across the ${regionName} study area (${areaLabel}, perimeter ${metrics.perimeterKm} km), live ROI-clipped OpenStreetMap Overpass inventory (${osm.featureCount} polygons covering ${osm.mappedCoveragePct}% of the ROI) identifies ${topClass.label} as the largest share at ${topClass.pct.toFixed(2)}% (${topClass.sqKm.toFixed(2)} km²)${treesEntry ? `, with mapped Trees covering ${treesEntry.pct.toFixed(2)}% (${treesEntry.sqKm.toFixed(2)} km²)` : ""}.`
     : `Geodesic spatial profile for ${regionName} spans ${areaLabel} with a perimeter of ${metrics.perimeterKm} km centered at (${lat.toFixed(4)}°, ${lng.toFixed(4)}°).`;
 
   const contextBullets = [
@@ -1461,9 +1528,17 @@ export async function executeGeospatialAnalysis(
     {
       bold: "Data Source & Coverage:",
       text: osm
-        ? `Extracted ${osm.featureCount} live OpenStreetMap landuse/natural/leisure vector features (${osm.mappedCoveragePct}% mapped ROI coverage). Unmapped areas are honestly labeled "Unmapped / Other" rather than inferred.`
+        ? `Extracted ${osm.featureCount} live ROI-clipped OpenStreetMap landuse/natural/leisure vector features (${osm.mappedCoveragePct}% mapped ROI coverage). Unmapped areas are honestly labeled "Unmapped / Other" rather than inferred.`
         : "No overlapping OSM landuse polygons were returned in this bounding box; exact geodesic ROI geometry is preserved.",
     },
+    ...(isSatelliteFallbackToOsm
+      ? [
+          {
+            bold: "Fallback Disclosure:",
+            text: `This vector inventory is a static OpenStreetMap baseline rather than multi-temporal satellite ${catalogMeta.name} imagery. Try adjusting the date window to retrieve cloud-free Google Earth Engine tiles.`,
+          },
+        ]
+      : []),
   ];
   const closingParagraph = `The vector layer has been added to the Insights Viewer map. Click the layer card below to inspect polygons and attributes, or run /compose_insights to generate a full report.`;
   const attributions = osm
@@ -1477,7 +1552,9 @@ export async function executeGeospatialAnalysis(
   ];
 
   const report = composeGeoRetinaReport({
-    title: `${regionName} Land Cover & Spatial Breakdown`,
+    title: isSatelliteFallbackToOsm
+      ? `${regionName} — OSM Vector Inventory Fallback`
+      : `${regionName} Land Cover & Spatial Breakdown`,
     category: "LAND COVER & SPATIAL COMPOSITION ASSESSMENT",
     subtitle: `Vector spatial inventory of ${regionName} (${areaLabel}) using ${attributions[0]}.`,
     regionName,
@@ -1496,7 +1573,9 @@ export async function executeGeospatialAnalysis(
   return {
     analysisType: input.analysisType,
     engine: "osm-turf",
-    title: `${catalogMeta.name} — ${regionName}`,
+    title: isSatelliteFallbackToOsm
+      ? `${catalogMeta.name} (OSM Vector Fallback) — ${regionName}`
+      : `${catalogMeta.name} — ${regionName}`,
     regionName,
     periodLabel,
     roiPolygon: polygon,
