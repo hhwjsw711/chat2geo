@@ -280,7 +280,7 @@ function ChatHistoryContent() {
         </div>
 
         {/* Chat list / Empty State */}
-        <div className="flex-1 min-h-0 overflow-y-auto pb-20">
+        <div className="flex-1 min-h-0">
           {loadError ? (
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-8 text-center">
               <h3 className="text-lg font-semibold text-foreground">
@@ -297,7 +297,7 @@ function ChatHistoryContent() {
               </button>
             </div>
           ) : !projectsHydrated ? (
-            <div className="space-y-2 rounded-lg border border-[hsl(var(--sidebar-border))] p-4">
+            <div className="h-full max-h-full space-y-2 rounded-lg border border-border p-4">
               {[0, 1, 2, 3].map((idx) => (
                 <div
                   key={idx}
@@ -336,71 +336,86 @@ function ChatHistoryContent() {
               </div>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))]">
-              <table className="w-full text-sm">
-                <thead className="bg-muted border-b border-border">
-                  <tr>
-                    <th className="h-11 w-10 px-4 text-left align-middle">
-                      <Checkbox
-                        aria-label="Select all chats"
-                        checked={
-                          allVisibleSelected
-                            ? true
-                            : someVisibleSelected
-                            ? "indeterminate"
-                            : false
-                        }
-                        onCheckedChange={toggleSelectAll}
-                      />
-                    </th>
-                    <th className="h-11 px-4 text-left font-semibold text-foreground">
-                      Title
-                    </th>
-                    <th className="h-11 px-4 text-right font-semibold text-foreground">
-                      Created At
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredChats.map((chat) => {
-                    const checked = selectedChatIds.includes(chat.id);
-                    return (
-                      <tr
-                        key={chat.id}
-                        onClick={() => {
-                          resetChatStores();
-                          router.push(`/chat/${chat.id}`);
-                        }}
-                        className={`cursor-pointer transition-colors hover:bg-[hsl(var(--hover))] ${
-                          checked ? "bg-foreground/[0.04]" : ""
-                        }`}
-                      >
-                        <td
-                          className="px-4 py-3 align-middle"
-                          onClick={(e) => e.stopPropagation()}
+            <div className="relative h-full max-h-full overflow-hidden rounded-lg border border-border pb-2">
+              <div
+                className={`h-full w-full overflow-y-auto custom-scrollbar ${
+                  selectedChatIds.length > 0 ? "pb-20" : ""
+                }`}
+              >
+                <table className="w-full caption-bottom text-sm mb-3">
+                  <thead className="[&_tr]:border-b sticky top-0 z-10 bg-muted">
+                    <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
+                      <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground [&:has([role=checkbox])]:pr-0 w-10">
+                        <Checkbox
+                          aria-label="Select all chats"
+                          className="border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:text-background"
+                          checked={
+                            allVisibleSelected
+                              ? true
+                              : someVisibleSelected
+                              ? "indeterminate"
+                              : false
+                          }
+                          onCheckedChange={toggleSelectAll}
+                        />
+                      </th>
+                      <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
+                        Title
+                      </th>
+                      <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-[180px] sm:w-[220px] whitespace-nowrap">
+                        Created At
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="[&_tr:last-child]:border-0 [&_tr]:border-0 [&_td]:py-2 [&_tr:first-child_td]:pt-4">
+                    {filteredChats.map((chat) => {
+                      const checked = selectedChatIds.includes(chat.id);
+                      return (
+                        <tr
+                          key={chat.id}
+                          data-state={checked ? "selected" : undefined}
+                          onClick={() => {
+                            resetChatStores();
+                            router.push(`/chat/${chat.id}`);
+                          }}
+                          className="group cursor-pointer transition-colors data-[state=selected]:bg-muted hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)] dark:data-[state=selected]:bg-muted"
                         >
-                          <Checkbox
-                            aria-label={`Select ${chat.title}`}
-                            checked={checked}
-                            onCheckedChange={() => toggleSelectChat(chat.id)}
-                          />
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="font-medium text-foreground">
-                            {chat.title}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right text-xs text-muted-foreground tabular-nums">
-                          {formatRelativeTime(
-                            chat.createdAt || chat.updatedAt,
-                            mounted
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td
+                            className="p-4 align-middle text-foreground [&:has([role=checkbox])]:pr-0 w-10"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Checkbox
+                              aria-label={`Select ${chat.title}`}
+                              className="border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:text-background"
+                              checked={checked}
+                              onCheckedChange={() => toggleSelectChat(chat.id)}
+                            />
+                          </td>
+                          <td className="p-4 align-middle text-foreground max-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="text-sm font-medium truncate leading-tight text-foreground cursor-pointer"
+                                title={chat.title}
+                              >
+                                {chat.title}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="p-4 align-middle text-foreground whitespace-nowrap">
+                            <div className="text-sm tabular-nums">
+                              {formatRelativeTime(
+                                chat.createdAt || chat.updatedAt,
+                                mounted,
+                                "long"
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

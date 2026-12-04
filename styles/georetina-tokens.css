@@ -23,6 +23,13 @@
     --html-visual-background: 240 5% 97%;
     --html-visual-card: 0 0% 100%;
     --html-visual-border: 240 6% 90%;
+    --report-canvas: 140 12% 97%;
+    --report-subheader: 240 5% 97.5%;
+    --report-card: 0 0% 100%;
+    --report-hero-top: 145 35% 97.5%;
+    --report-hero-bottom: 0 0% 100%;
+    --report-border: 145 10% 89%;
+    --report-divider: 145 10% 91%;
     --background-chat-input: 240 5% 97%;
     --background-chat-input-footer: 240 5% 95%;
     --background-dropup: 240 5% 97%;
@@ -100,6 +107,13 @@
     --html-visual-background: 240 2% 21%;
     --html-visual-card: 240 2% 24%;
     --html-visual-border: 240 3% 30%;
+    --report-canvas: 132 11% 8.5%;
+    --report-subheader: 240 3% 12%;
+    --report-card: 128 13% 11.5%;
+    --report-hero-top: 138 22% 11.5%;
+    --report-hero-bottom: 140 19% 12%;
+    --report-border: 132 12% 19%;
+    --report-divider: 132 10% 17%;
     --background-chat-input: 240 3% 25%;
     --background-chat-input-footer: 240 3% 21%;
     --background-dropup: 240 2% 20%;
@@ -329,5 +343,60 @@
 .fade-in-only {
     animation: fadeInOnly 0.25s ease-out forwards;
 }
+
+/* Report Viewer Container-Query Responsive Layout (adapts to narrow split panes) */
+.report-cq-container {
+    container-type: inline-size;
+}
+.report-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.report-kpi-grid {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+.report-card-pad {
+    padding: 1.125rem;
+}
+.report-hero-title {
+    font-size: 1.375rem;
+    line-height: 1.25;
+}
+.report-kpi-value {
+    font-size: 1.5rem;
+    line-height: 1.1;
+}
+.report-subheader-label {
+    display: none;
+}
+
+@container (min-width: 340px) {
+    .report-subheader-label {
+        display: inline;
+    }
+}
+@container (min-width: 520px) {
+    .report-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .report-card-pad {
+        padding: 1.5rem;
+    }
+    .report-hero-title {
+        font-size: 1.75rem;
+        line-height: 1.2;
+    }
+}
+@container (min-width: 540px) {
+    .report-meta-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@container (min-width: 560px) {
+    .report-kpi-value {
+        font-size: 1.75rem;
+        line-height: 1.05;
+    }
+}
+
 
 

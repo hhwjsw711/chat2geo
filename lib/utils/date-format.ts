@@ -70,19 +70,35 @@ export function formatDateTimeUtc(iso?: string | null): string {
   return `${MONTHS_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}, ${dt.getUTCFullYear()} ${hh}:${mm}`;
 }
 
-/** Client-only relative time ("2m ago", "3h ago", "4d ago"); returns UTC short date on SSR */
-export function formatRelativeTime(iso?: string | null, mounted = true): string {
+/** Client-only relative time ("2m ago" or "2 minutes ago"); returns UTC short date on SSR */
+export function formatRelativeTime(
+  iso?: string | null,
+  mounted = true,
+  style: "short" | "long" = "short"
+): string {
   const dt = parseDateSafe(iso);
   if (!dt) return "—";
   if (!mounted) return formatShortDateUtc(iso);
   const diffMs = Date.now() - dt.getTime();
-  if (diffMs < 45_000) return "Just now";
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins}m ago`;
+  if (diffMs < 45_000) return style === "long" ? "less than a minute ago" : "Just now";
+  const mins = Math.max(1, Math.floor(diffMs / 60_000));
+  if (mins < 60) {
+    return style === "long"
+      ? `${mins} ${mins === 1 ? "minute" : "minutes"} ago`
+      : `${mins}m ago`;
+  }
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) {
+    return style === "long"
+      ? `${hrs} ${hrs === 1 ? "hour" : "hours"} ago`
+      : `${hrs}h ago`;
+  }
   const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
+  if (days < 30) {
+    return style === "long"
+      ? `${days} ${days === 1 ? "day" : "days"} ago`
+      : `${days}d ago`;
+  }
   return formatShortDateUtc(iso);
 }
 

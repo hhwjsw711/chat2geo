@@ -44,11 +44,11 @@ export default async function SharedReportPage({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[hsl(var(--html-visual-background))]">
-      <header className="print:hidden flex items-center justify-between border-b border-border bg-background/80 px-4 py-2.5 backdrop-blur-sm">
+    <div className="min-h-screen flex flex-col bg-[hsl(var(--report-canvas))]">
+      <header className="print:hidden sticky top-0 z-20 flex items-center justify-between border-b border-[hsl(var(--sidebar-border))] bg-background/85 px-4 py-2.5 backdrop-blur-sm">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-foreground hover:opacity-80"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-foreground transition-opacity hover:opacity-80"
         >
           <span>GeoRetina AI</span>
           <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
@@ -57,7 +57,7 @@ export default async function SharedReportPage({
         </Link>
         <Link
           href="/"
-          className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+          className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
         >
           Open Workspace
         </Link>

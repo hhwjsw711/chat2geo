@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { GeoRetinaReport } from "@/stores/use-chat-analysis-store";
 import {
   HorizontalShareChart,
@@ -346,8 +347,8 @@ export default function ReportViewer({
 
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden print:block print:h-auto print:overflow-visible"
-      style={{ backgroundColor: "hsl(var(--html-visual-background))" }}
+      className="report-cq-container flex h-full w-full flex-col overflow-hidden print:block print:h-auto print:overflow-visible"
+      style={{ backgroundColor: "hsl(var(--report-canvas))" }}
       data-testid="insights-report-viewer"
     >
       <style>{`
@@ -369,10 +370,10 @@ export default function ReportViewer({
 
       {/* Sub-Header Bar */}
       <div
-        className="report-no-print flex shrink-0 items-center justify-between px-3 py-2 border-b"
+        className="report-no-print flex shrink-0 items-center justify-between gap-2 px-3 py-2 border-b"
         style={{
           borderColor: "hsl(var(--sidebar-border))",
-          backgroundColor: "hsl(var(--muted))",
+          backgroundColor: "hsl(var(--report-subheader))",
         }}
       >
         {!standalone ? (
@@ -380,29 +381,44 @@ export default function ReportViewer({
             type="button"
             onClick={onToggleMaximize}
             aria-label={isMaximized ? "Restore report size" : "Maximize report"}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border/60 bg-background/70 text-foreground/80 transition-colors hover:bg-background hover:text-foreground"
+            title={isMaximized ? "Restore report size" : "Maximize report"}
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border/70 bg-transparent text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground"
           >
-            <MaximizeMapIcon size={16} />
+            {isMaximized ? (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 14h6v6" />
+                <path d="M20 10h-6V4" />
+                <path d="M14 10l7-7" />
+                <path d="M3 21l7-7" />
+              </svg>
+            ) : (
+              <MaximizeMapIcon size={16} />
+            )}
           </button>
         ) : (
-          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-            Shared GeoRetina Report
+          <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+            <span className="truncate">Shared GeoRetina Report</span>
           </div>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={handleDownloadHtml}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-background"
-          >
-            Export HTML
-          </button>
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-background/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-background"
+            aria-label="Export HTML"
+            title="Export standalone HTML report"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-foreground/10"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -414,12 +430,36 @@ export default function ReportViewer({
               strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
+              className="shrink-0"
+            >
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            </svg>
+            <span className="report-subheader-label whitespace-nowrap">Export HTML</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-transparent px-3 text-xs font-medium text-foreground transition-colors hover:bg-foreground/10"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="shrink-0"
             >
               <path d="M12 3v12" />
               <path d="m17 8-5-5-5 5" />
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             </svg>
-            Share
+            <span className="whitespace-nowrap">Share</span>
           </button>
         </div>
       </div>
@@ -429,33 +469,34 @@ export default function ReportViewer({
         <div className="mx-auto flex max-w-4xl flex-col gap-4">
           {/* Hero Summary Card */}
           <section
-            className="rounded-xl border p-5 sm:p-6 shadow-sm"
+            className="rounded-xl border report-card-pad shadow-sm"
             style={{
-              backgroundColor: "hsl(var(--html-visual-card))",
-              borderColor: "hsl(var(--html-visual-border))",
+              backgroundImage:
+                "linear-gradient(180deg, hsl(var(--report-hero-top)) 0%, hsl(var(--report-hero-bottom)) 100%)",
+              borderColor: "hsl(var(--report-border))",
             }}
           >
-            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-600 dark:text-emerald-400">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-emerald-600 dark:text-[#4ade80]">
               {report.category}
             </div>
-            <h1 className="mt-2 text-2xl sm:text-[26px] font-semibold tracking-tight text-foreground">
+            <h1 className="mt-2.5 report-hero-title font-bold tracking-[-0.02em] text-foreground">
               {report.title}
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground max-w-2xl">
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-foreground/75 max-w-2xl">
               {report.subtitle}
             </p>
 
-            {/* 4-column Metadata Strip */}
+            {/* Responsive Metadata Strip (2-col in narrow panes, 4-col at >=540px) */}
             <div
-              className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t pt-4"
-              style={{ borderColor: "hsl(var(--html-visual-border))" }}
+              className="mt-6 grid report-meta-grid gap-x-5 gap-y-4 border-t pt-5"
+              style={{ borderColor: "hsl(var(--report-divider))" }}
             >
               {report.metadata.map((item) => (
                 <div key={item.label} className="min-w-0">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
                     {item.label}
                   </div>
-                  <div className="mt-1 text-xs font-semibold text-foreground leading-snug">
+                  <div className="mt-1.5 text-[13px] font-semibold text-foreground leading-snug break-words">
                     {item.value}
                   </div>
                 </div>
@@ -463,38 +504,40 @@ export default function ReportViewer({
             </div>
           </section>
 
-          {/* 3-Column KPI Metric Cards */}
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {/* Responsive KPI Metric Cards (1-col in narrow panes, 3-col at >=520px) */}
+          <section className="grid report-kpi-grid gap-4">
             {report.kpis.map((kpi, idx) => (
               <div
                 key={kpi.label}
-                className="relative overflow-hidden rounded-xl border p-4 shadow-sm"
+                className="relative flex flex-col justify-between overflow-hidden rounded-xl border p-5 shadow-sm"
                 style={{
-                  backgroundColor: "hsl(var(--html-visual-card))",
-                  borderColor: "hsl(var(--html-visual-border))",
+                  backgroundColor: "hsl(var(--report-card))",
+                  borderColor: "hsl(var(--report-border))",
                 }}
               >
                 {idx === 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-0 w-1"
+                    className="absolute inset-y-0 left-0 w-[3.5px]"
                     style={{
-                      backgroundColor: kpi.accentColor ?? "#ef4444",
+                      backgroundColor: kpi.accentColor ?? "#f94c4e",
                     }}
                   />
                 )}
-                <div className="text-xs font-medium text-muted-foreground">
-                  {kpi.label}
+                <div>
+                  <div className="text-[12.5px] font-medium text-muted-foreground">
+                    {kpi.label}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 report-kpi-value font-bold tracking-tight tabular-nums text-foreground">
+                    <span className="break-words">{kpi.value}</span>
+                    {kpi.unit && (
+                      <span className="text-sm font-medium text-foreground/75">
+                        {kpi.unit}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1 text-2xl font-bold tracking-tight tabular-nums text-foreground">
-                  <span>{kpi.value}</span>
-                  {kpi.unit && (
-                    <span className="text-sm font-medium text-foreground/80">
-                      {kpi.unit}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-[12px] leading-[1.55] text-muted-foreground">
                   {kpi.description}
                 </p>
               </div>
@@ -505,18 +548,18 @@ export default function ReportViewer({
           {report.sections.map((section) => (
             <section
               key={section.heading}
-              className="rounded-xl border p-5 sm:p-6 shadow-sm"
+              className="rounded-xl border report-card-pad shadow-sm"
               style={{
-                backgroundColor: "hsl(var(--html-visual-card))",
-                borderColor: "hsl(var(--html-visual-border))",
+                backgroundColor: "hsl(var(--report-card))",
+                borderColor: "hsl(var(--report-border))",
               }}
             >
-              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+              <h2 className="text-[18px] font-bold tracking-[-0.015em] text-foreground">
                 {section.heading}
               </h2>
               <div
-                className="mt-3 border-t pt-4 space-y-3.5 text-sm leading-relaxed text-foreground/85"
-                style={{ borderColor: "hsl(var(--html-visual-border))" }}
+                className="mt-3.5 border-t pt-4 space-y-3.5 text-[13.5px] leading-[1.7] text-foreground/80"
+                style={{ borderColor: "hsl(var(--report-divider))" }}
               >
                 {section.paragraphs.map((p, i) => (
                   <p key={i}>{p}</p>
@@ -528,13 +571,13 @@ export default function ReportViewer({
           {/* Embedded Chart Card */}
           {report.chart && (
             <section
-              className="rounded-xl border p-5 sm:p-6 shadow-sm"
+              className="min-w-0 overflow-hidden rounded-xl border report-card-pad shadow-sm"
               style={{
-                backgroundColor: "hsl(var(--html-visual-card))",
-                borderColor: "hsl(var(--html-visual-border))",
+                backgroundColor: "hsl(var(--report-card))",
+                borderColor: "hsl(var(--report-border))",
               }}
             >
-              <h2 className="text-base font-semibold tracking-tight text-foreground mb-3">
+              <h2 className="text-[16px] font-semibold tracking-tight text-foreground mb-3">
                 {report.chart.title}
               </h2>
               <HorizontalShareChart chart={report.chart} />
@@ -544,32 +587,34 @@ export default function ReportViewer({
           {/* Embedded Data Table */}
           {report.table && (
             <section
-              className="rounded-xl border p-5 sm:p-6 shadow-sm"
+              className="min-w-0 overflow-hidden rounded-xl border report-card-pad shadow-sm"
               style={{
-                backgroundColor: "hsl(var(--html-visual-card))",
-                borderColor: "hsl(var(--html-visual-border))",
+                backgroundColor: "hsl(var(--report-card))",
+                borderColor: "hsl(var(--report-border))",
               }}
             >
-              <h2 className="text-base font-semibold tracking-tight text-foreground">
+              <h2 className="text-[16px] font-semibold tracking-tight text-foreground">
                 Quantitative Breakdown
               </h2>
-              <StreamdownDataTable table={report.table} />
+              <div className="mt-2 min-w-0 overflow-x-auto">
+                <StreamdownDataTable table={report.table} />
+              </div>
             </section>
           )}
 
           {/* Provenance & Attributions */}
           {report.attributions.length > 0 && (
             <section
-              className="rounded-xl border p-5 shadow-sm"
+              className="rounded-xl border report-card-pad shadow-sm"
               style={{
-                backgroundColor: "hsl(var(--html-visual-card))",
-                borderColor: "hsl(var(--html-visual-border))",
+                backgroundColor: "hsl(var(--report-card))",
+                borderColor: "hsl(var(--report-border))",
               }}
             >
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground mb-2.5">
                 Data Provenance & Attributions
               </div>
-              <ul className="list-disc list-inside space-y-1 text-xs text-muted-foreground">
+              <ul className="list-disc list-inside space-y-1.5 text-xs leading-relaxed text-muted-foreground">
                 {report.attributions.map((attr, idx) => (
                   <li key={idx}>{attr}</li>
                 ))}
@@ -579,116 +624,121 @@ export default function ReportViewer({
         </div>
       </div>
 
-      {/* Share & Export Report Modal */}
-      {shareOpen && (
-        <div
-          className="report-no-print fixed inset-0 z-[13000] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setShareOpen(false)}
-        >
+      {/* Share & Export Report Modal (portaled to document.body to escape container-query containment) */}
+      {shareOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Share Report"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-border bg-background p-5 shadow-xl"
+            className="report-no-print fixed inset-0 z-[13000] bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+            onClick={() => setShareOpen(false)}
           >
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-foreground">
-                Share & Export Report
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShareOpen(false)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
-              >
-                <CloseIcon size={14} />
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground mb-3">
-              Share a read-only link or download this GeoRetina report for offline review.
-            </p>
-            {!standalone && (
-              <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-foreground">
-                    {isPublic ? "Public link enabled" : "Private (only you)"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {isPublic
-                      ? "Anyone with the tokenized link below can view this report."
-                      : "Enable public access to generate a shareable read-only link."}
-                  </p>
-                </div>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Share Report"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-xl border border-border bg-background p-5 shadow-xl"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-foreground">
+                  Share & Export Report
+                </h3>
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={isPublic}
-                  aria-label="Toggle public report sharing"
-                  disabled={visibilityLoading}
-                  onClick={handleTogglePublic}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
-                    isPublic ? "bg-emerald-500" : "bg-input"
-                  }`}
+                  aria-label="Close share dialog"
+                  onClick={() => setShareOpen(false)}
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
                 >
-                  <span
-                    className={`pointer-events-none block h-4 w-4 rounded-full bg-background shadow transition-transform ${
-                      isPublic ? "translate-x-4" : "translate-x-0"
-                    }`}
-                  />
+                  <CloseIcon size={14} />
                 </button>
               </div>
-            )}
-            <div className="flex items-center gap-2 mb-4">
-              <input
-                readOnly
-                value={shareUrl}
-                className="flex-1 h-9 rounded-md border border-input bg-muted/50 px-3 text-xs text-foreground focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="h-9 cursor-pointer rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-85"
-              >
-                {shareLinkCopied ? "Copied" : "Copy link"}
-              </button>
-            </div>
-            {!standalone && visibilityLoaded && !isPublic && (
-              <p className="mb-3 text-[11px] text-amber-600 dark:text-amber-400">
-                Note: This link currently requires your signed-in session until Public link is enabled.
+              <p className="text-xs text-muted-foreground mb-3">
+                Share a read-only link or download this GeoRetina report for offline review.
               </p>
-            )}
-            <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-              <a
-                href={shareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-primary underline-offset-4 hover:underline"
-              >
-                Open shared page
-              </a>
-              <div className="flex items-center gap-2">
+              {!standalone && (
+                <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-foreground">
+                      {isPublic ? "Public link enabled" : "Private (only you)"}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {isPublic
+                        ? "Anyone with the tokenized link below can view this report."
+                        : "Enable public access to generate a shareable read-only link."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isPublic}
+                    aria-label="Toggle public report sharing"
+                    disabled={visibilityLoading}
+                    onClick={handleTogglePublic}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                      isPublic ? "bg-emerald-500" : "bg-input"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none block h-4 w-4 rounded-full bg-background shadow transition-transform ${
+                        isPublic ? "translate-x-4" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+              <div className="flex items-center gap-2 mb-4">
+                <input
+                  readOnly
+                  value={shareUrl}
+                  aria-label="Shareable report URL"
+                  className="min-w-0 flex-1 h-9 rounded-md border border-input bg-muted/50 px-3 text-xs text-foreground focus:outline-none"
+                />
                 <button
                   type="button"
-                  onClick={handleDownloadHtml}
-                  className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                  onClick={handleCopyShareLink}
+                  className="h-9 shrink-0 cursor-pointer rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-85"
                 >
-                  Download HTML
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShareOpen(false);
-                    setTimeout(() => window.print(), 100);
-                  }}
-                  className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
-                >
-                  Print / Save PDF
+                  {shareLinkCopied ? "Copied" : "Copy link"}
                 </button>
               </div>
+              {!standalone && visibilityLoaded && !isPublic && (
+                <p className="mb-3 text-[11px] text-amber-600 dark:text-amber-400">
+                  Note: This link currently requires your signed-in session until Public link is enabled.
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <a
+                  href={shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-primary underline-offset-4 hover:underline"
+                >
+                  Open shared page
+                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadHtml}
+                    className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                  >
+                    Download HTML
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShareOpen(false);
+                      setTimeout(() => window.print(), 100);
+                    }}
+                    className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+                  >
+                    Print / Save PDF
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

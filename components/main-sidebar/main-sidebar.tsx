@@ -152,6 +152,8 @@ export default function MainSidebar() {
   const [renamingChatId, setRenamingChatId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
+  const [openProjectMenuId, setOpenProjectMenuId] = useState<string | null>(null);
+  const [openChatMenuId, setOpenChatMenuId] = useState<string | null>(null);
   const [currentPlan, setCurrentPlan] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<
     | { kind: "project"; id: string; name: string }
@@ -159,6 +161,7 @@ export default function MainSidebar() {
     | null
   >(null);
   const dragActiveRef = useRef(false);
+  const renameCancelledRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -167,10 +170,24 @@ export default function MainSidebar() {
   useEffect(() => {
     if (projects.length === 0) return;
     setExpandedProjectIds((prev) => {
-      if (Object.keys(prev).length > 0) return prev;
+      const hasKnownProjectKey = projects.some((p) =>
+        Object.prototype.hasOwnProperty.call(prev, p.id)
+      );
+      if (hasKnownProjectKey) return prev;
       return { [projects[0].id]: true };
     });
   }, [projects]);
+
+  useEffect(() => {
+    if (!pathname?.startsWith("/chat/")) return;
+    const chatId = pathname.slice("/chat/".length).split("/")[0];
+    if (!chatId) return;
+    const owner = projects.find((p) => p.chats.some((c) => c.id === chatId));
+    if (!owner) return;
+    setExpandedProjectIds((prev) =>
+      prev[owner.id] ? prev : { ...prev, [owner.id]: true }
+    );
+  }, [pathname, projects]);
 
   useEffect(() => {
     fetch("/api/v1/usage")
@@ -253,6 +270,11 @@ export default function MainSidebar() {
   };
 
   const handleCommitRename = async (chatId: string) => {
+    if (renameCancelledRef.current) {
+      renameCancelledRef.current = false;
+      setRenamingChatId(null);
+      return;
+    }
     const trimmed = renameDraft.trim();
     setRenamingChatId(null);
     if (!trimmed) return;
@@ -441,15 +463,18 @@ export default function MainSidebar() {
                               type="button"
                               onClick={() => toggleProjectExpand(project.id)}
                               className={`relative flex h-8 w-full items-center gap-2 rounded-sm border pl-2 pr-3 text-[13px] font-medium leading-none transition-colors border-transparent hover:bg-[hsl(var(--hover))] hover:text-foreground ${
-                                activeProjectId === project.id && pathname?.startsWith("/projects")
-                                  ? "text-foreground"
-                                  : "text-foreground/70"
+                                openProjectMenuId === project.id
+                                  ? "bg-[hsl(var(--hover))] text-foreground"
+                                  : activeProjectId === project.id && pathname?.startsWith("/projects")
+                                    ? "text-foreground"
+                                    : "text-foreground/70"
                               }`}
                             >
                               <span className="relative shrink-0">
                                 <ProjectIcon
                                   iconId={project.icon}
-                                  size={16}
+                                  size={17}
+                                  strokeWidth={1}
                                   className="shrink-0 text-foreground/75"
                                 />
                               </span>
@@ -459,7 +484,13 @@ export default function MainSidebar() {
                             </button>
 
                             {/* Hover quick actions */}
-                            <div className="absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-0 rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
+                            <div
+                              className={`absolute top-1/2 right-0 flex -translate-y-1/2 items-center gap-0 rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 ${
+                                openProjectMenuId === project.id
+                                  ? "opacity-100 pointer-events-auto"
+                                  : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
+                              }`}
+                            >
                               <Tooltip delayDuration={300}>
                                 <TooltipTrigger asChild>
                                   <button
@@ -481,7 +512,12 @@ export default function MainSidebar() {
                                 <TooltipContent side="top">New chat in {project.name}</TooltipContent>
                               </Tooltip>
 
-                              <DropdownMenu>
+                              <DropdownMenu
+                                open={openProjectMenuId === project.id}
+                                onOpenChange={(open) =>
+                                  setOpenProjectMenuId(open ? project.id : null)
+                                }
+                              >
                                 <Tooltip delayDuration={300}>
                                   <TooltipTrigger asChild>
                                     <DropdownMenuTrigger asChild>
@@ -503,7 +539,7 @@ export default function MainSidebar() {
                                 <DropdownMenuContent
                                   align="start"
                                   side="right"
-                                  className="z-[13000] min-w-[160px]"
+                                  className="z-[13000] min-w-[160px] rounded-lg p-1.5"
                                 >
                                   <DropdownMenuItem
                                     onClick={() => setEditingProjectId(project.id)}
@@ -533,7 +569,7 @@ export default function MainSidebar() {
 
                           {/* Expanded nested chats (draggable between projects + rename/move/delete) */}
                           {isExpanded && project.chats.length > 0 && (
-                            <div className="mt-1 flex flex-col gap-0.5">
+                            <div className="mt-1 flex flex-col gap-[3px]">
                               {project.chats.map((c) => {
                                 const isChatActive = pathname === `/chat/${c.id}`;
                                 const isRenaming = renamingChatId === c.id;
@@ -564,6 +600,8 @@ export default function MainSidebar() {
                                           onBlur={() => handleCommitRename(c.id)}
                                           onKeyDown={(e) => {
                                             if (e.key === "Escape") {
+                                              e.preventDefault();
+                                              renameCancelledRef.current = true;
                                               setRenamingChatId(null);
                                             }
                                           }}
@@ -581,7 +619,9 @@ export default function MainSidebar() {
                                           className={`relative flex w-full cursor-pointer items-center rounded-sm border border-transparent pl-8 pr-3 text-left text-sm leading-normal transition-colors h-7 ${
                                             isChatActive
                                               ? "bg-foreground/10 text-foreground"
-                                              : "text-foreground/75 hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                                              : openChatMenuId === c.id
+                                                ? "bg-[hsl(var(--hover))] text-foreground"
+                                                : "text-foreground/75 hover:bg-[hsl(var(--hover))] hover:text-foreground"
                                           }`}
                                         >
                                           <span
@@ -598,8 +638,19 @@ export default function MainSidebar() {
                                             </span>
                                           </span>
                                         </button>
-                                        <div className="absolute top-1/2 right-0.5 flex -translate-y-1/2 items-center rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 opacity-0 pointer-events-none group-hover/chat:opacity-100 group-hover/chat:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
-                                          <DropdownMenu>
+                                        <div
+                                          className={`absolute top-1/2 right-0.5 flex -translate-y-1/2 items-center rounded-md p-0.5 transition-opacity bg-[hsl(var(--background-main-sidebar))] shadow-md ring-1 ring-black/5 dark:ring-white/10 ${
+                                            openChatMenuId === c.id
+                                              ? "opacity-100 pointer-events-auto"
+                                              : "opacity-0 pointer-events-none group-hover/chat:opacity-100 group-hover/chat:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
+                                          }`}
+                                        >
+                                          <DropdownMenu
+                                            open={openChatMenuId === c.id}
+                                            onOpenChange={(open) =>
+                                              setOpenChatMenuId(open ? c.id : null)
+                                            }
+                                          >
                                             <DropdownMenuTrigger asChild>
                                               <button
                                                 type="button"
@@ -621,10 +672,11 @@ export default function MainSidebar() {
                                                   e.preventDefault();
                                                 }
                                               }}
-                                              className="z-[13000] min-w-[168px]"
+                                              className="z-[13000] min-w-[168px] rounded-lg p-1.5"
                                             >
                                               <DropdownMenuItem
                                                 onClick={() => {
+                                                  renameCancelledRef.current = false;
                                                   setRenamingChatId(c.id);
                                                   setRenameDraft(c.title);
                                                 }}

@@ -34,6 +34,7 @@ import {
   SelectRoiIcon,
 } from "@/components/icons/georetina-icons";
 import { BasemapOption, useWorkspaceStore } from "@/stores/use-workspace-store";
+import { useButtonsStore } from "@/stores/use-buttons-store";
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
 import { useStudioStore } from "@/stores/use-studio-store";
@@ -436,6 +437,7 @@ export default function InsightsViewer({
   const [addressQuery, setAddressQuery] = useState("");
   const [showRoiHelp, setShowRoiHelp] = useState(true);
   const [isMaximized, setIsMaximized] = useState(false);
+  const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const [mapReady, setMapReady] = useState(false);
 
   // 3D Terrain, Global 3D Buildings & optional Google Photorealistic 3D state
@@ -2182,10 +2184,19 @@ export default function InsightsViewer({
   return (
     <div
       data-tour="insights-panel"
-      className={`h-full w-full shadow-xl flex flex-col transition-colors ${
-        isMaximized ? "fixed inset-0 z-[5000]" : ""
+      className={`h-full shadow-xl flex flex-col transition-colors ${
+        isMaximized ? "fixed inset-y-0 right-0 z-[5000]" : "w-full"
       }`}
-      style={{ backgroundColor: "hsl(var(--muted))" }}
+      style={{
+        backgroundColor: "hsl(var(--muted))",
+        ...(isMaximized
+          ? {
+              left: isSidebarCollapsed
+                ? "var(--sidebar-collapsed-width)"
+                : "var(--sidebar-expanded-width)",
+            }
+          : {}),
+      }}
     >
       {/* Top Toolbar */}
       <div
@@ -2326,22 +2337,33 @@ export default function InsightsViewer({
                 onToggleMaximize={() => setIsMaximized((prev) => !prev)}
               />
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center bg-background px-6 text-center">
-                <p className="text-sm font-medium text-foreground">
-                  No report generated for this chat yet
-                </p>
-                <p className="mt-1.5 max-w-sm text-xs text-muted-foreground">
-                  Run a geospatial analysis in chat to generate an interactive
-                  report with charts, tables, and exportable insights.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setInsightsTab("map")}
-                  className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
+              <div
+                className="flex h-full w-full flex-col items-center justify-center px-6 text-center"
+                style={{ backgroundColor: "hsl(var(--report-canvas))" }}
+              >
+                <div
+                  className="w-full max-w-sm rounded-xl border p-6 shadow-sm"
+                  style={{
+                    backgroundColor: "hsl(var(--report-card))",
+                    borderColor: "hsl(var(--report-border))",
+                  }}
                 >
-                  <MapPinTabIcon size={13} strokeWidth={1.8} />
-                  Return to Map
-                </button>
+                  <p className="text-sm font-semibold text-foreground">
+                    No report generated for this chat yet
+                  </p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                    Run a geospatial analysis in chat to generate an interactive
+                    report with charts, tables, and exportable insights.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setInsightsTab("map")}
+                    className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
+                  >
+                    <MapPinTabIcon size={13} strokeWidth={1.8} />
+                    Return to Map
+                  </button>
+                </div>
               </div>
             )}
           </div>
