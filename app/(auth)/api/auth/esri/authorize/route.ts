@@ -9,13 +9,15 @@ export async function GET(req: NextRequest) {
   }
 
   const clientId = process.env.ARCGIS_CLIENT_ID || process.env.ESRI_CLIENT_ID;
+  const clientSecret =
+    process.env.ARCGIS_CLIENT_SECRET || process.env.ESRI_CLIENT_SECRET;
   const origin = new URL(req.url).origin;
   const redirectUri =
     process.env.ARCGIS_REDIRECT_URI ||
     process.env.ESRI_REDIRECT_URI ||
     `${origin}/api/auth/esri/callback`;
 
-  if (!clientId) {
+  if (!clientId || !clientSecret) {
     return NextResponse.json(
       { error: "ArcGIS Online OAuth is not configured on this server." },
       { status: 503 }

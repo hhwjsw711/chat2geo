@@ -1,9 +1,10 @@
-import * as turf from "@turf/turf";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import {
+  assertRoiWithinAreaLimit,
   createRoiGeometry,
   flushSupabaseSyncs,
+  getUsageSummary,
   listRoiGeometries,
 } from "@/lib/backend/store";
 
@@ -53,18 +54,21 @@ export async function POST(request: Request) {
       rateKey: ctx.userId,
     });
   }
-  let areaSqKm = 0;
-  try {
-    areaSqKm =
-      turf.area({ type: "Feature", geometry: body.geometry, properties: {} }) /
-      1_000_000;
-  } catch {
-    areaSqKm = 0;
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+  const areaCheck = assertRoiWithinAreaLimit(body.geometry, usage, ctx.role);
+  if (!areaCheck.ok) {
+    return apiV1Error("AREA_LIMIT_EXCEEDED", areaCheck.message, 402, {
+      rateKey: ctx.userId,
+      details: {
+        area_sq_km: areaCheck.areaSqKm,
+        max_area_sq_km: areaCheck.maxAreaSqKm,
+      },
+    });
   }
   const roi = createRoiGeometry(ctx.userId, {
     name: body.name || "API Region of Interest",
     geometry: body.geometry,
-    areaSqKm,
+    areaSqKm: areaCheck.areaSqKm,
     source: body.source ?? "api",
     chatId: body.chatId ?? null,
   });

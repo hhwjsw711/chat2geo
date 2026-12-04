@@ -24,6 +24,7 @@ export async function POST(request: Request) {
   if (!query) {
     return NextResponse.json({ hits: [] });
   }
-  const hits = searchKnowledgeBaseLocal(ctx.userId, query, body.limit ?? 5);
+  const limit = Math.min(20, Math.max(1, Math.floor(Number(body.limit) || 5)));
+  const hits = searchKnowledgeBaseLocal(ctx.userId, query, limit);
   return NextResponse.json({ hits });
 }

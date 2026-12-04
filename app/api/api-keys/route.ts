@@ -45,7 +45,11 @@ export async function GET(request: Request) {
     availableScopes: ALLOWED_API_KEY_SCOPES,
     stats: {
       totalKeys: keys.length,
-      activeKeys: keys.filter((k) => !k.revokedAt).length,
+      activeKeys: keys.filter(
+        (k) =>
+          !k.revokedAt &&
+          !(k.expiresAt && Date.parse(k.expiresAt) <= Date.now())
+      ).length,
       totalRequests: usage.apiRequestsCount,
       mcpEndpoint: "/api/mcp",
     },
@@ -65,6 +69,21 @@ export async function POST(request: Request) {
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
+
+  const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier, {
+    licenseStart: ctx.licenseStart,
+    licenseEnd: ctx.licenseEnd,
+  });
+  if (ctx.role !== "ADMIN" && usage.plan === "Trial") {
+    return NextResponse.json(
+      {
+        error:
+          "API keys are not available on the Trial plan. Upgrade to Essentials or higher.",
+        code: "PLAN_UPGRADE_REQUIRED",
+      },
+      { status: 403 }
+    );
+  }
 
   let body: { name?: string; scopes?: string[]; expiresAt?: string | null; expiresInDays?: number | null };
   try {

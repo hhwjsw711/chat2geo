@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
 import { geocodeLocation } from "@/lib/geospatial/geocoder";
 
 export const maxDuration = 20;
@@ -9,6 +10,11 @@ export async function POST(request: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!hasScope(ctx, "roi:read") && !hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+  const rateLimited = enforceRateLimit(`${ctx.userId}:geocode`, 60);
+  if (rateLimited) return rateLimited;
 
   let address = "";
   let limit = 5;

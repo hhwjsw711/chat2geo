@@ -4,6 +4,7 @@ import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-respo
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
+  assertRoiWithinAreaLimit,
   createAnalysisJob,
   getUsageSummary,
   incrementUsage,
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
 
   const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
   if (
+    ctx.role !== "ADMIN" &&
     usage.analysisCreditsLimit >= 0 &&
     usage.analysisCreditsUsed >= usage.analysisCreditsLimit
   ) {
@@ -92,6 +94,19 @@ export async function POST(request: Request) {
       402,
       { rateKey: ctx.userId }
     );
+  }
+
+  if (body.geometry) {
+    const areaCheck = assertRoiWithinAreaLimit(body.geometry, usage, ctx.role);
+    if (!areaCheck.ok) {
+      return apiV1Error("AREA_LIMIT_EXCEEDED", areaCheck.message, 402, {
+        rateKey: ctx.userId,
+        details: {
+          area_sq_km: areaCheck.areaSqKm,
+          max_area_sq_km: areaCheck.maxAreaSqKm,
+        },
+      });
+    }
   }
 
   const analysisType = rawType as AnalysisTypeId;

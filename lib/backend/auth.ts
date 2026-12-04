@@ -88,6 +88,17 @@ export async function resolveRequestContext(
         error,
       } = await supabase.auth.getUser();
       if (!error && user) {
+        // Enforce MFA AAL2: reject cookie sessions that still require TOTP verification
+        try {
+          const { data: aal } =
+            await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+            return null;
+          }
+        } catch {
+          // If MFA API is unavailable, continue with verified user
+        }
+
         const { data: roleRow } = await supabase
           .from("user_roles")
           .select("name, role, subscription_tier, license_start, license_end")
@@ -103,7 +114,7 @@ export async function resolveRequestContext(
 
         return {
           userId: user.id,
-          email: user.email ?? "user@chat2geo.local",
+          email: user.email ?? "user@georetina.local",
           name:
             roleRow?.name ??
             (user.user_metadata?.full_name as string | undefined) ??
@@ -131,7 +142,7 @@ export async function resolveRequestContext(
   // 4. Local development mode only (never reachable in production)
   return {
     userId: LOCAL_DEV_USER_ID,
-    email: "dev@chat2geo.local",
+    email: "dev@georetina.local",
     name: "Local Developer",
     role: "ADMIN",
     tier: "Pro",

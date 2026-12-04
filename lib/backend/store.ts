@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { area as turfArea } from "@turf/turf";
 import type {
   AnalysisMapLayer,
   GeoRetinaReport,
@@ -36,6 +37,7 @@ import {
   deleteDocumentGroupInSupabase,
   deleteDocumentInSupabase,
   deleteMemoryInSupabase,
+  deleteMessagesInSupabase,
   deleteProjectInSupabase,
   deleteRoiInSupabase,
   deleteTaskInSupabase,
@@ -45,6 +47,7 @@ import {
   hasSupabaseEnv,
   syncAnalysisJobToSupabase,
   syncApiKeyToSupabase,
+  syncBillingToSupabase,
   syncChatToSupabase,
   syncDocumentGroupToSupabase,
   syncDocumentToSupabase,
@@ -425,23 +428,18 @@ export async function hydrateUserStoreIfNeeded(
       if (!remote) return;
       const store = loadStore();
 
-      // Replace this user's slice with authoritative Supabase data when remote has records,
-      // preserving any unsynced local-only rows created in this container.
       const mergeById = <T extends { id: string; userId: string }>(
         localList: T[],
         remoteList: T[]
       ): T[] => {
         const others = localList.filter((item) => item.userId !== userId);
-        const remoteMap = new Map<string, T>();
-        for (const item of remoteList) remoteMap.set(item.id, item);
         return [...remoteList, ...others];
       };
 
-      if (remote.projects.length > 0) {
+      if (remote.ok.projects) {
         store.projects = mergeById(store.projects, remote.projects);
       }
-      if (remote.chats.length > 0) {
-        // Hydrate chat reports from remote.reports
+      if (remote.ok.chats) {
         const reportsByChat = new Map<string, GeoRetinaReport[]>();
         for (const r of remote.reports) {
           if (r.chatId) {
@@ -456,36 +454,42 @@ export async function hydrateUserStoreIfNeeded(
         }));
         store.chats = mergeById(store.chats, hydratedChats);
       }
-      if (remote.memories.length > 0) {
+      if (remote.ok.memories) {
         store.memories = mergeById(store.memories, remote.memories);
       }
-      if (remote.roiGeometries.length > 0) {
+      if (remote.ok.roiGeometries) {
         store.roiGeometries = mergeById(store.roiGeometries, remote.roiGeometries);
       }
-      if (remote.analysisJobs.length > 0) {
+      if (remote.ok.analysisJobs) {
         store.analysisJobs = mergeById(store.analysisJobs, remote.analysisJobs);
       }
-      if (remote.reports.length > 0) {
+      if (remote.ok.reports) {
+        const remoteReportIds = new Set(remote.reports.map((entry) => entry.report.id));
+        for (const [rid, entry] of Object.entries(store.reports)) {
+          if (entry.userId === userId && !remoteReportIds.has(rid)) {
+            delete store.reports[rid];
+          }
+        }
         for (const entry of remote.reports) {
           store.reports[entry.report.id] = entry;
         }
       }
-      if (remote.tasks.length > 0) {
+      if (remote.ok.tasks) {
         store.tasks = mergeById(store.tasks, remote.tasks);
       }
-      if (remote.apiKeys.length > 0) {
+      if (remote.ok.apiKeys) {
         store.apiKeys = mergeById(store.apiKeys, remote.apiKeys);
       }
-      if (remote.documentGroups.length > 0) {
+      if (remote.ok.documentGroups) {
         store.documentGroups = mergeById(store.documentGroups, remote.documentGroups);
       }
-      if (remote.documents.length > 0) {
+      if (remote.ok.documents) {
         store.documents = mergeById(store.documents, remote.documents);
       }
-      if (remote.integrations.length > 0) {
+      if (remote.ok.integrations) {
         store.integrationsByUser[userId] = remote.integrations;
       }
-      if (remote.usage) {
+      if (remote.ok.usage && remote.usage) {
         const localUsage = store.usageByUser[userId];
         store.usageByUser[userId] = {
           messagesUsed: Math.max(remote.usage.messagesUsed, localUsage?.messagesUsed ?? 0),
@@ -500,6 +504,11 @@ export async function hydrateUserStoreIfNeeded(
           apiRequestsCount: Math.max(
             remote.usage.apiRequestsCount,
             localUsage?.apiRequestsCount ?? 0
+          ),
+          planOverride: remote.usage.planOverride ?? localUsage?.planOverride,
+          bonusAnalysisCredits: Math.max(
+            remote.usage.bonusAnalysisCredits ?? 0,
+            localUsage?.bonusAnalysisCredits ?? 0
           ),
         };
       }
@@ -518,6 +527,61 @@ export async function hydrateUserStoreIfNeeded(
 
   inFlight.set(userId, promise);
   await promise;
+}
+
+const pendingProjectSyncs = new Map<string, Promise<void>>();
+const pendingChatSyncs = new Map<string, Promise<void>>();
+
+function syncProjectTracked(project: BackendProject): Promise<void> {
+  const prev = pendingProjectSyncs.get(project.id) ?? Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(() => syncProjectToSupabase(project))
+    .finally(() => {
+      if (pendingProjectSyncs.get(project.id) === next) {
+        pendingProjectSyncs.delete(project.id);
+      }
+    });
+  pendingProjectSyncs.set(project.id, next);
+  trackSync(next);
+  return next;
+}
+
+function syncChatTracked(session: BackendChatSession): Promise<void> {
+  const parentProj = session.projectId
+    ? pendingProjectSyncs.get(session.projectId) ?? Promise.resolve()
+    : Promise.resolve();
+  const prevChat = pendingChatSyncs.get(session.id) ?? Promise.resolve();
+  const next = Promise.allSettled([parentProj, prevChat])
+    .then(() => syncChatToSupabase(session))
+    .finally(() => {
+      if (pendingChatSyncs.get(session.id) === next) {
+        pendingChatSyncs.delete(session.id);
+      }
+    });
+  pendingChatSyncs.set(session.id, next);
+  trackSync(next);
+  return next;
+}
+
+function afterParentSync(
+  ids: { projectId?: string | null; chatId?: string | null },
+  task: () => Promise<void>
+): void {
+  const deps: Promise<void>[] = [];
+  if (ids.projectId) {
+    const p = pendingProjectSyncs.get(ids.projectId);
+    if (p) deps.push(p);
+  }
+  if (ids.chatId) {
+    const c = pendingChatSyncs.get(ids.chatId);
+    if (c) deps.push(c);
+  }
+  const chained =
+    deps.length > 0
+      ? Promise.allSettled(deps).then(() => task())
+      : task();
+  trackSync(chained);
 }
 
 export function hashApiKey(rawKey: string): string {
@@ -539,6 +603,7 @@ function constantTimeHexEquals(a: string, b: string): boolean {
 export function sanitizeApiKeyScopes(scopes?: string[]): string[] {
   if (!Array.isArray(scopes) || scopes.length === 0) {
     return [
+      "read",
       "chats:read",
       "chats:write",
       "analyses:read",
@@ -588,8 +653,8 @@ function ensureUserDefaultProject(
   if (persist) {
     persistStore(store);
   }
-  // Always sync newly created default project to Supabase so dependent chats/tasks never hit FK 23503
-  trackSync(syncProjectToSupabase(created));
+  // Always sync newly created default project and track it so dependent chats/tasks wait for parent FK
+  syncProjectTracked(created);
   return created;
 }
 
@@ -627,7 +692,7 @@ export function createProject(
   };
   store.projects.push(project);
   persistStore(store);
-  trackSync(syncProjectToSupabase(project));
+  syncProjectTracked(project);
   return project;
 }
 
@@ -666,7 +731,7 @@ export function updateProject(
       : c
   );
   persistStore(store);
-  trackSync(syncProjectToSupabase(updated));
+  syncProjectTracked(updated);
   return updated;
 }
 
@@ -690,10 +755,13 @@ export function deleteProject(userId: string, projectId: string): boolean {
     return c;
   });
   persistStore(store);
-  trackSync(deleteProjectInSupabase(userId, projectId));
-  for (const chat of movedChats) {
-    trackSync(syncChatToSupabase(chat));
-  }
+  // Move chats before deleting project so FK references are clean
+  const movePromises = movedChats.map((chat) => syncChatTracked(chat));
+  trackSync(
+    Promise.allSettled(movePromises).then(() =>
+      deleteProjectInSupabase(userId, projectId)
+    )
+  );
   return true;
 }
 
@@ -796,7 +864,7 @@ export function upsertChatSession(
   const store = loadStore();
   const session = upsertChatSessionInStore(store, userId, input);
   persistStore(store);
-  trackSync(syncChatToSupabase(session));
+  syncChatTracked(session);
   return session;
 }
 
@@ -819,12 +887,42 @@ export function appendChatMessage(
   }
   session.updatedAt = new Date().toISOString();
   persistStore(store);
+  const chatSync = syncChatTracked(session);
   trackSync(
-    syncChatToSupabase(session).then(() =>
+    chatSync.then(() =>
       syncMessagesToSupabase(userId, session.id, [normalizedMsg])
     )
   );
   return session;
+}
+
+/**
+ * Truncates a chat session's messages starting from `fromMessageId` (inclusive),
+ * used when a user edits a prompt or regenerates an assistant turn so reloads stay consistent.
+ */
+export function truncateChatMessagesFrom(
+  userId: string,
+  chatId: string,
+  fromMessageId: string
+): { removedCount: number; removedIds: string[] } {
+  const store = loadStore();
+  const session = store.chats.find(
+    (c) => c.id === chatId && c.userId === userId
+  );
+  if (!session) return { removedCount: 0, removedIds: [] };
+  const idx = session.messages.findIndex((m) => m.id === fromMessageId);
+  if (idx === -1) return { removedCount: 0, removedIds: [] };
+  const removed = session.messages.slice(idx);
+  const removedIds = removed.map((m) => m.id);
+  session.messages = session.messages.slice(0, idx);
+  session.updatedAt = new Date().toISOString();
+  persistStore(store);
+  if (removedIds.length > 0) {
+    afterParentSync({ chatId: session.id }, () =>
+      deleteMessagesInSupabase(userId, session.id, removedIds)
+    );
+  }
+  return { removedCount: removedIds.length, removedIds };
 }
 
 export function updateChatMessageFeedback(
@@ -843,7 +941,9 @@ export function updateChatMessageFeedback(
   msg.feedback = feedback;
   session.updatedAt = new Date().toISOString();
   persistStore(store);
-  trackSync(syncMessagesToSupabase(userId, session.id, [msg]));
+  afterParentSync({ chatId: session.id }, () =>
+    syncMessagesToSupabase(userId, session.id, [msg])
+  );
   return true;
 }
 
@@ -860,7 +960,7 @@ export function addChatLayer(
   }
   session.updatedAt = new Date().toISOString();
   persistStore(store);
-  trackSync(syncChatToSupabase(session));
+  syncChatTracked(session);
 }
 
 export function addChatReport(
@@ -868,20 +968,14 @@ export function addChatReport(
   chatId: string | null,
   report: GeoRetinaReport,
   options?: { isPublic?: boolean }
-): { isPublic: boolean; shareToken: string } {
+): { isPublic: boolean; shareToken: string | null } {
   const store = loadStore();
   const existing = store.reports[report.id];
   // Reports are private by default unless explicitly published by the owner
   const isPublic = options?.isPublic ?? existing?.isPublic ?? false;
-  const shareToken =
-    existing?.shareToken ?? crypto.randomBytes(12).toString("hex");
-  store.reports[report.id] = {
-    userId,
-    chatId,
-    isPublic,
-    shareToken,
-    report,
-  };
+  const shareToken = isPublic
+    ? (existing?.shareToken ?? crypto.randomBytes(16).toString("hex"))
+    : null;
   let session: BackendChatSession | null = null;
   if (chatId) {
     session = upsertChatSessionInStore(store, userId, { id: chatId });
@@ -891,16 +985,25 @@ export function addChatReport(
     }
     session.updatedAt = new Date().toISOString();
   }
+  const resolvedChatId = session ? session.id : chatId;
+  store.reports[report.id] = {
+    userId,
+    chatId: resolvedChatId,
+    isPublic,
+    shareToken,
+    report,
+  };
   persistStore(store);
   if (session) {
     const sess = session;
+    const chatSync = syncChatTracked(sess);
     trackSync(
-      syncChatToSupabase(sess).then(() =>
-        syncReportToSupabase(userId, chatId, report, isPublic, shareToken)
+      chatSync.then(() =>
+        syncReportToSupabase(userId, sess.id, report, isPublic, shareToken)
       )
     );
   } else {
-    trackSync(syncReportToSupabase(userId, chatId, report, isPublic, shareToken));
+    trackSync(syncReportToSupabase(userId, resolvedChatId, report, isPublic, shareToken));
   }
   return { isPublic, shareToken };
 }
@@ -912,17 +1015,20 @@ export function updateReportVisibility(
 ): {
   chatId?: string | null;
   isPublic: boolean;
-  shareToken: string;
+  shareToken: string | null;
   report: GeoRetinaReport;
 } | null {
   const store = loadStore();
   const entry = store.reports[reportId];
   if (!entry || entry.userId !== userId) return null;
-  const shareToken = entry.shareToken ?? crypto.randomBytes(12).toString("hex");
+  // Revoke shareToken immediately when turning private; mint fresh token when publishing
+  const shareToken = isPublic
+    ? (entry.shareToken ?? crypto.randomBytes(16).toString("hex"))
+    : null;
   entry.isPublic = isPublic;
   entry.shareToken = shareToken;
   persistStore(store);
-  trackSync(
+  afterParentSync({ chatId: entry.chatId }, () =>
     syncReportToSupabase(userId, entry.chatId ?? null, entry.report, isPublic, shareToken)
   );
   return {
@@ -997,7 +1103,7 @@ export function moveChatsToProject(
   if (movedChats.length > 0) {
     persistStore(store);
     for (const c of movedChats) {
-      trackSync(syncChatToSupabase(c));
+      syncChatTracked(c);
     }
   }
   return { movedCount: movedChats.length, project };
@@ -1033,7 +1139,7 @@ export function createMemory(
   };
   store.memories.unshift(memory);
   persistStore(store);
-  trackSync(syncMemoryToSupabase(memory));
+  afterParentSync({ chatId: memory.sourceChatId }, () => syncMemoryToSupabase(memory));
   return memory;
 }
 
@@ -1111,7 +1217,7 @@ export function createRoiGeometry(
       existing.geometry = input.geometry;
       existing.areaSqKm = Number(input.areaSqKm.toFixed(4));
       persistStore(store);
-      trackSync(syncRoiToSupabase(existing));
+      afterParentSync({ chatId: existing.chatId }, () => syncRoiToSupabase(existing));
       return existing;
     }
   }
@@ -1128,7 +1234,7 @@ export function createRoiGeometry(
   };
   store.roiGeometries.unshift(roi);
   persistStore(store);
-  trackSync(syncRoiToSupabase(roi));
+  afterParentSync({ chatId: roi.chatId }, () => syncRoiToSupabase(roi));
   return roi;
 }
 
@@ -1153,7 +1259,7 @@ export function createAnalysisJob(job: BackendAnalysisJob): BackendAnalysisJob {
   const store = loadStore();
   store.analysisJobs.unshift(job);
   persistStore(store);
-  trackSync(syncAnalysisJobToSupabase(job));
+  afterParentSync({ chatId: job.chatId }, () => syncAnalysisJobToSupabase(job));
   return job;
 }
 
@@ -1172,7 +1278,9 @@ export function updateAnalysisJob(
   delete safePatch.userId;
   store.analysisJobs[idx] = { ...store.analysisJobs[idx], ...safePatch };
   persistStore(store);
-  trackSync(syncAnalysisJobToSupabase(store.analysisJobs[idx]));
+  afterParentSync({ chatId: store.analysisJobs[idx].chatId }, () =>
+    syncAnalysisJobToSupabase(store.analysisJobs[idx])
+  );
   return store.analysisJobs[idx];
 }
 
@@ -1353,7 +1461,9 @@ export function createTask(
   };
   store.tasks.unshift(task);
   persistStore(store);
-  trackSync(syncTaskToSupabase(task));
+  afterParentSync({ projectId: task.projectId, chatId: task.lastChatId }, () =>
+    syncTaskToSupabase(task)
+  );
   return task;
 }
 
@@ -1430,7 +1540,9 @@ export function updateTask(
 
   store.tasks[idx] = updated;
   persistStore(store);
-  trackSync(syncTaskToSupabase(updated));
+  afterParentSync({ projectId: updated.projectId, chatId: updated.lastChatId }, () =>
+    syncTaskToSupabase(updated)
+  );
   return updated;
 }
 
@@ -1520,7 +1632,7 @@ export function revokeApiKey(
   return store.apiKeys[idx];
 }
 
-function isKeyExpired(key: BackendApiKey): boolean {
+export function isApiKeyExpired(key: BackendApiKey): boolean {
   if (!key.expiresAt) return false;
   const ts = Date.parse(key.expiresAt);
   return !Number.isNaN(ts) && ts <= Date.now();
@@ -1531,7 +1643,10 @@ export function findApiKeyByRawToken(rawToken: string): BackendApiKey | null {
   const hashed = hashApiKey(rawToken);
   const found =
     store.apiKeys.find(
-      (k) => !k.revokedAt && !isKeyExpired(k) && constantTimeHexEquals(k.keyHash, hashed)
+      (k) =>
+        !k.revokedAt &&
+        !isApiKeyExpired(k) &&
+        constantTimeHexEquals(k.keyHash, hashed)
     ) ?? null;
   if (found) {
     found.requestCount += 1;
@@ -1553,40 +1668,56 @@ export function findApiKeyByRawToken(rawToken: string): BackendApiKey | null {
 }
 
 /**
- * Resolves an API key locally first, then falls back to Supabase SECURITY DEFINER RPC
- * so keys created on another serverless instance work immediately on cold start.
+ * Verifies an API key against Supabase authoritatively when Supabase is configured
+ * so revocations take effect immediately across all serverless instances.
+ * Falls back to local store only for non-Supabase self-hosted / local-dev keys.
  */
 export async function findApiKeyByRawTokenAsync(
   rawToken: string
 ): Promise<BackendApiKey | null> {
-  const local = findApiKeyByRawToken(rawToken);
-  if (local) return local;
-  if (!hasSupabaseEnv()) return null;
-
   const hashed = hashApiKey(rawToken);
-  const remote = await verifyApiKeyHashInSupabase(hashed);
-  if (!remote || remote.revokedAt || isKeyExpired(remote)) return null;
-
-  // Cache in local store for subsequent fast lookups
   const store = loadStore();
-  const idx = store.apiKeys.findIndex((k) => k.id === remote.id);
-  if (idx >= 0) {
-    store.apiKeys[idx] = remote;
-  } else {
-    store.apiKeys.unshift(remote);
+
+  if (hasSupabaseEnv()) {
+    const localCandidate = store.apiKeys.find((k) =>
+      constantTimeHexEquals(k.keyHash, hashed)
+    );
+    // Keys owned by LOCAL_DEV_USER_ID are never stored in Supabase (non-UUID userId)
+    if (localCandidate && localCandidate.userId === LOCAL_DEV_USER_ID) {
+      return findApiKeyByRawToken(rawToken);
+    }
+
+    const remote = await verifyApiKeyHashInSupabase(hashed);
+    if (!remote || remote.revokedAt || isApiKeyExpired(remote)) {
+      // If cached locally as active, mark revoked locally to stop stale reuse
+      if (localCandidate && !localCandidate.revokedAt) {
+        localCandidate.revokedAt = new Date().toISOString();
+        persistStore(store);
+      }
+      return null;
+    }
+
+    const idx = store.apiKeys.findIndex((k) => k.id === remote.id);
+    if (idx >= 0) {
+      store.apiKeys[idx] = remote;
+    } else {
+      store.apiKeys.unshift(remote);
+    }
+    if (!store.usageByUser[remote.userId]) {
+      store.usageByUser[remote.userId] = {
+        messagesUsed: 0,
+        analysisCreditsUsed: 0,
+        exportCreditsUsed: 0,
+        apiRequestsCount: 0,
+      };
+    }
+    store.usageByUser[remote.userId].apiRequestsCount += 1;
+    persistStore(store);
+    trackSync(syncUsageDeltaToSupabase(remote.userId, { apiRequests: 1 }));
+    return remote;
   }
-  if (!store.usageByUser[remote.userId]) {
-    store.usageByUser[remote.userId] = {
-      messagesUsed: 0,
-      analysisCreditsUsed: 0,
-      exportCreditsUsed: 0,
-      apiRequestsCount: 0,
-    };
-  }
-  store.usageByUser[remote.userId].apiRequestsCount += 1;
-  persistStore(store);
-  trackSync(syncUsageDeltaToSupabase(remote.userId, { apiRequests: 1 }));
-  return remote;
+
+  return findApiKeyByRawToken(rawToken);
 }
 
 // ============================================================================
@@ -1637,12 +1768,22 @@ export function deleteDocumentGroup(userId: string, groupId: string): boolean {
     (g) => !(g.id === groupId && g.userId === userId)
   );
   if (store.documentGroups.length === before) return false;
-  // Move orphaned documents to ungrouped
-  store.documents = store.documents.map((d) =>
-    d.userId === userId && d.groupId === groupId ? { ...d, groupId: null } : d
-  );
+  // Move orphaned documents to ungrouped and re-sync them
+  const orphaned: BackendDocument[] = [];
+  const now = new Date().toISOString();
+  store.documents = store.documents.map((d) => {
+    if (d.userId === userId && d.groupId === groupId) {
+      const updated = { ...d, groupId: null, updatedAt: now };
+      orphaned.push(updated);
+      return updated;
+    }
+    return d;
+  });
   persistStore(store);
   trackSync(deleteDocumentGroupInSupabase(userId, groupId));
+  for (const doc of orphaned) {
+    trackSync(syncDocumentToSupabase(doc));
+  }
   return true;
 }
 
@@ -1664,6 +1805,55 @@ export function listDocuments(
       (a, b) =>
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
+}
+
+export function getDocument(
+  userId: string,
+  docId: string
+): BackendDocument | null {
+  const store = loadStore();
+  return (
+    store.documents.find((d) => d.id === docId && d.userId === userId) ?? null
+  );
+}
+
+export function updateDocument(
+  userId: string,
+  docId: string,
+  patch: { name?: string; groupId?: string | null }
+): BackendDocument | null {
+  const store = loadStore();
+  const idx = store.documents.findIndex(
+    (d) => d.id === docId && d.userId === userId
+  );
+  if (idx === -1) return null;
+  const current = store.documents[idx];
+  let nextGroupId = current.groupId;
+  if (patch.groupId !== undefined) {
+    if (patch.groupId === null || patch.groupId === "") {
+      nextGroupId = null;
+    } else if (
+      store.documentGroups.some(
+        (g) => g.id === patch.groupId && g.userId === userId
+      )
+    ) {
+      nextGroupId = patch.groupId;
+    } else {
+      return null;
+    }
+  }
+  const updated: BackendDocument = {
+    ...current,
+    ...(typeof patch.name === "string" && patch.name.trim()
+      ? { name: patch.name.trim().slice(0, 255) }
+      : {}),
+    groupId: nextGroupId,
+    updatedAt: new Date().toISOString(),
+  };
+  store.documents[idx] = updated;
+  persistStore(store);
+  trackSync(syncDocumentToSupabase(updated));
+  return updated;
 }
 
 function splitTextIntoChunks(
@@ -1740,17 +1930,17 @@ export function createDocument(
 
 export function deleteDocument(userId: string, docId: string): boolean {
   const store = loadStore();
-  const before = store.documents.length;
+  const target = store.documents.find(
+    (d) => d.id === docId && d.userId === userId
+  );
+  if (!target) return false;
   store.documents = store.documents.filter(
     (d) => !(d.id === docId && d.userId === userId)
   );
-  if (store.documents.length !== before) {
-    persistStore(store);
-    trackSync(deleteDocumentInSupabase(userId, docId));
-    trackSync(syncUsageDeltaToSupabase(userId, { docs: -1 }));
-    return true;
-  }
-  return false;
+  persistStore(store);
+  trackSync(deleteDocumentInSupabase(userId, docId, target.name));
+  trackSync(syncUsageDeltaToSupabase(userId, { docs: -1 }));
+  return true;
 }
 
 export interface RagSearchHit {
@@ -1942,10 +2132,49 @@ export function updateSelfHostedBilling(
     u.bonusAnalysisCredits = (u.bonusAnalysisCredits ?? 0) + safeAdd;
   }
   persistStore(store);
+  trackSync(
+    syncBillingToSupabase(userId, {
+      planOverride: u.planOverride,
+      bonusAnalysisCredits: u.bonusAnalysisCredits ?? 0,
+    })
+  );
   return {
     planOverride: u.planOverride,
     bonusAnalysisCredits: u.bonusAnalysisCredits ?? 0,
   };
+}
+
+export function computeGeometryAreaSqKm(
+  geometry?: GeoJSON.Geometry | GeoJSON.Feature | GeoJSON.FeatureCollection | null
+): number {
+  if (!geometry) return 0;
+  try {
+    const sqMeters = turfArea(geometry);
+    if (!Number.isFinite(sqMeters) || sqMeters < 0) return 0;
+    return Number((sqMeters / 1_000_000).toFixed(4));
+  } catch {
+    return 0;
+  }
+}
+
+export function assertRoiWithinAreaLimit(
+  geometry: GeoJSON.Geometry | GeoJSON.Feature | GeoJSON.FeatureCollection | null | undefined,
+  usage: BackendUsageSummary,
+  role: string
+): { ok: true; areaSqKm: number } | { ok: false; areaSqKm: number; maxAreaSqKm: number; message: string } {
+  const areaSqKm = computeGeometryAreaSqKm(geometry);
+  if (role === "ADMIN" || usage.maxAreaSqKm <= 0 || areaSqKm <= 0) {
+    return { ok: true, areaSqKm };
+  }
+  if (areaSqKm > usage.maxAreaSqKm) {
+    return {
+      ok: false,
+      areaSqKm,
+      maxAreaSqKm: usage.maxAreaSqKm,
+      message: `ROI area (${areaSqKm.toFixed(1)} km²) exceeds your ${usage.plan} plan limit of ${usage.maxAreaSqKm} km². Draw a smaller area or upgrade your plan.`,
+    };
+  }
+  return { ok: true, areaSqKm };
 }
 
 export function getUsageSummary(
@@ -1975,7 +2204,7 @@ export function getUsageSummary(
     (r) => r.userId === userId && r.isPublic
   ).length;
   const activeApiKeys = store.apiKeys.filter(
-    (k) => k.userId === userId && !k.revokedAt && !isKeyExpired(k)
+    (k) => k.userId === userId && !k.revokedAt && !isApiKeyExpired(k)
   ).length;
 
   const effectivePlan =

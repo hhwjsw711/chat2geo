@@ -37,7 +37,7 @@ function buildLocalDevProfile(): LayoutUserProfile {
   const today = new Date();
   const end = new Date(today.getTime() + 14 * 86_400_000);
   return {
-    email: "dev@chat2geo.local",
+    email: "dev@georetina.local",
     name: "Local Developer",
     role: "ADMIN",
     organization: "Self-Hosted Workspace",
@@ -52,7 +52,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   let userProfile: LayoutUserProfile | null = null;
-  let mustRedirectToLogin = false;
+  let redirectTarget: string | null = null;
 
   const isProd = process.env.NODE_ENV === "production";
   const hasSupabaseEnv = Boolean(
@@ -66,60 +66,77 @@ export default async function RootLayout({
       const { data: authResults, error } = await supabase.auth.getUser();
       if (error || !authResults?.user) {
         if (isProd) {
-          mustRedirectToLogin = true;
+          redirectTarget = "/login";
         } else {
           userProfile = buildLocalDevProfile();
         }
       } else {
-        const dbProfile = await getUserProfile();
-        if (dbProfile) {
-          userProfile = {
-            email: dbProfile.email ?? authResults.user.email ?? "",
-            name:
-              dbProfile.name ??
-              (authResults.user.user_metadata?.full_name as string | undefined) ??
-              authResults.user.email?.split("@")[0] ??
-              "User",
-            role: dbProfile.role ?? "USER",
-            organization: dbProfile.organization ?? "",
-            licenseStart: dbProfile.licenseStart ?? "",
-            licenseEnd: dbProfile.licenseEnd ?? "",
-          };
-        } else {
-          // Authenticated Supabase user without user_roles row yet: build from real Auth metadata (never dev persona!)
-          const meta = authResults.user.user_metadata ?? {};
-          const today = new Date();
-          const yearLater = new Date(today.getTime() + 365 * 86_400_000);
-          userProfile = {
-            email: authResults.user.email ?? "",
-            name:
-              (meta.full_name as string | undefined) ||
-              [meta.first_name, meta.last_name].filter(Boolean).join(" ") ||
-              authResults.user.email?.split("@")[0] ||
-              "User",
-            role: "USER",
-            organization: (meta.organization as string | undefined) || "",
-            licenseStart: today.toISOString().slice(0, 10),
-            licenseEnd: yearLater.toISOString().slice(0, 10),
-          };
+        // Enforce MFA AAL2 whenever the user has enrolled a verified second factor
+        try {
+          const { data: aalData } =
+            await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (
+            aalData &&
+            aalData.currentLevel === "aal1" &&
+            aalData.nextLevel === "aal2"
+          ) {
+            redirectTarget = "/login?mfa=required";
+          }
+        } catch {
+          // If MFA API is unavailable, continue normally
+        }
+
+        if (!redirectTarget) {
+          const dbProfile = await getUserProfile();
+          if (dbProfile) {
+            userProfile = {
+              email: dbProfile.email ?? authResults.user.email ?? "",
+              name:
+                dbProfile.name ??
+                (authResults.user.user_metadata?.full_name as string | undefined) ??
+                authResults.user.email?.split("@")[0] ??
+                "User",
+              role: dbProfile.role ?? "USER",
+              organization: dbProfile.organization ?? "",
+              licenseStart: dbProfile.licenseStart ?? "",
+              licenseEnd: dbProfile.licenseEnd ?? "",
+            };
+          } else {
+            // Authenticated Supabase user without user_roles row yet: build from real Auth metadata (never dev persona!)
+            const meta = authResults.user.user_metadata ?? {};
+            const today = new Date();
+            const trialEnd = new Date(today.getTime() + 14 * 86_400_000);
+            userProfile = {
+              email: authResults.user.email ?? "",
+              name:
+                (meta.full_name as string | undefined) ||
+                [meta.first_name, meta.last_name].filter(Boolean).join(" ") ||
+                authResults.user.email?.split("@")[0] ||
+                "User",
+              role: "TRIAL",
+              organization: (meta.organization as string | undefined) || "",
+              licenseStart: today.toISOString().slice(0, 10),
+              licenseEnd: trialEnd.toISOString().slice(0, 10),
+            };
+          }
         }
       }
     } catch {
       if (isProd) {
-        mustRedirectToLogin = true;
+        redirectTarget = "/login";
       } else {
         userProfile = buildLocalDevProfile();
       }
     }
   } else if (isProd) {
-    mustRedirectToLogin = true;
+    redirectTarget = "/login";
   } else {
     userProfile = buildLocalDevProfile();
   }
 
   // Always call Next.js redirect() outside try/catch
-  if (mustRedirectToLogin) {
-    redirect("/login");
+  if (redirectTarget) {
+    redirect(redirectTarget);
   }
 
   return (

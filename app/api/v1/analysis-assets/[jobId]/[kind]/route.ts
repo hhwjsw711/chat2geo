@@ -1,7 +1,15 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, buildApiHeaders, enforceRateLimit, newRequestId } from "@/lib/backend/api-response";
-import { getAnalysisJob, getReportById } from "@/lib/backend/store";
+import {
+  flushSupabaseSyncs,
+  getAnalysisJob,
+  getReportById,
+  getUsageSummary,
+  incrementUsage,
+} from "@/lib/backend/store";
 import { renderReportToStandaloneHtml } from "@/lib/geospatial/report-composer";
+
+const EXPORT_BILLABLE_KINDS = new Set(["geojson", "csv", "report-html"]);
 
 export async function GET(
   request: Request,
@@ -30,6 +38,26 @@ export async function GET(
   const requestId = newRequestId();
   const baseHeaders = buildApiHeaders(requestId, ctx.userId);
   const safeBaseName = job.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60) || job.id;
+
+  if (EXPORT_BILLABLE_KINDS.has(kind) && ctx.role !== "ADMIN") {
+    const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+    if (usage.exportCreditsLimit <= 0) {
+      return apiV1Error(
+        "PLAN_UPGRADE_REQUIRED",
+        `Asset export is not available on the ${usage.plan} plan. Upgrade to Essentials or Pro.`,
+        403,
+        { rateKey: ctx.userId, requestId }
+      );
+    }
+    if (usage.exportCreditsUsed >= usage.exportCreditsLimit) {
+      return apiV1Error(
+        "QUOTA_EXCEEDED",
+        `Export credits quota exceeded (${usage.exportCreditsUsed}/${usage.exportCreditsLimit}).`,
+        402,
+        { rateKey: ctx.userId, requestId }
+      );
+    }
+  }
 
   if (kind === "geojson") {
     const geojson = job.layerData?.geojson ?? {
@@ -60,6 +88,8 @@ export async function GET(
           ]
         : [],
     };
+    incrementUsage(ctx.userId, { exportCredits: 1 });
+    await flushSupabaseSyncs();
     return new Response(JSON.stringify(geojson, null, 2), {
       status: 200,
       headers: {
@@ -84,6 +114,8 @@ export async function GET(
       table.headers.map(esc).join(","),
       ...table.rows.map((r) => r.map(esc).join(",")),
     ].join("\n");
+    incrementUsage(ctx.userId, { exportCredits: 1 });
+    await flushSupabaseSyncs();
     return new Response(csv, {
       status: 200,
       headers: {
@@ -103,6 +135,8 @@ export async function GET(
       });
     }
     const html = renderReportToStandaloneHtml(reportEntry.report);
+    incrementUsage(ctx.userId, { exportCredits: 1 });
+    await flushSupabaseSyncs();
     return new Response(html, {
       status: 200,
       headers: {

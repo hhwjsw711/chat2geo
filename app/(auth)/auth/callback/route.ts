@@ -26,6 +26,15 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      try {
+        const { data: aal } =
+          await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+          return NextResponse.redirect(`${origin}/login?mfa=required`);
+        }
+      } catch {
+        // Proceed if MFA check unavailable
+      }
       return NextResponse.redirect(`${origin}${next}`);
     }
   }

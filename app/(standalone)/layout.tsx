@@ -8,6 +8,7 @@ import { getUserProfile } from "@/app/(main)/actions/get-user-profile";
 import ClientHydrator, {
   type ClientUserProfile,
 } from "@/components/client-hydrator";
+import ToastMessage from "@/features/ui/toast-message";
 
 const geistSans = localFont({
   src: "../(main)/fonts/GeistVF.woff",
@@ -35,6 +36,19 @@ async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null>
       const supabase = await createClient();
       const { data, error } = await supabase.auth.getUser();
       if (!error && data?.user) {
+        try {
+          const { data: aalData } =
+            await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (
+            aalData &&
+            aalData.currentLevel === "aal1" &&
+            aalData.nextLevel === "aal2"
+          ) {
+            return null;
+          }
+        } catch {
+          // Ignore MFA API unavailability
+        }
         const dbProfile = await getUserProfile();
         const meta = data.user.user_metadata ?? {};
         return {
@@ -61,7 +75,7 @@ async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null>
     const today = new Date();
     const end = new Date(today.getTime() + 14 * 86_400_000);
     return {
-      email: "dev@chat2geo.local",
+      email: "dev@georetina.local",
       name: "Local Developer",
       role: "ADMIN",
       organization: "Self-Hosted Workspace",
@@ -90,6 +104,7 @@ export default async function StandaloneRootLayout({
         >
           <ClientHydrator userProfile={userProfile} />
           <Toaster />
+          <ToastMessage />
           {children}
         </ThemeProvider>
         <Analytics />

@@ -1,23 +1,37 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
+import {
+  fetchAllDueScheduledTasksFromSupabase,
+  fetchUserRoleFromSupabase,
+  flushSupabaseSyncs,
+} from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
   computeNextRunFromCron,
   createAnalysisJob,
   createTask,
   getUsageSummary,
+  hydrateUserStoreIfNeeded,
   incrementUsage,
   listDueScheduledTasks,
   updateAnalysisJob,
   updateTask,
 } from "@/lib/backend/store";
+import type { BackendTask } from "@/lib/backend/types";
 import {
   executeGeospatialAnalysis,
   type AnalysisTypeId,
 } from "@/lib/geospatial/analysis-engine";
 
 export const maxDuration = 60;
+
+function timingSafeBearerMatch(headerValue: string, secret: string): boolean {
+  const expected = `Bearer ${secret}`;
+  const a = Buffer.from(headerValue, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 /**
  * Vercel Cron / External Scheduler endpoint for executing due recurring tasks.
@@ -27,7 +41,7 @@ export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization") || "";
   if (cronSecret) {
-    if (authHeader !== `Bearer ${cronSecret}`) {
+    if (!timingSafeBearerMatch(authHeader, cronSecret)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   } else if (process.env.NODE_ENV === "production") {
@@ -37,12 +51,33 @@ export async function GET(request: Request) {
     );
   }
 
-  const due = listDueScheduledTasks(new Date()).slice(0, 5);
+  const now = new Date();
+  const [remoteDue, localDue] = await Promise.all([
+    fetchAllDueScheduledTasksFromSupabase(now.toISOString(), 10),
+    Promise.resolve(listDueScheduledTasks(now)),
+  ]);
+
+  const mergedMap = new Map<string, BackendTask>();
+  for (const t of remoteDue) mergedMap.set(t.id, t);
+  for (const t of localDue) {
+    if (!mergedMap.has(t.id)) mergedMap.set(t.id, t);
+  }
+  const due = Array.from(mergedMap.values()).slice(0, 5);
   const results: Array<{ taskId: string; status: string; jobId?: string }> = [];
 
   for (const task of due) {
-    const usage = getUsageSummary(task.userId, "USER", "Essentials");
+    // Hydrate user store from Supabase so usage & tasks exist locally in serverless cold starts
+    await hydrateUserStoreIfNeeded(task.userId, true);
+    const userRole = await fetchUserRoleFromSupabase(task.userId);
+    const role = userRole?.role ?? "USER";
+    const tier = userRole?.tier ?? "Essentials";
+
+    const usage = getUsageSummary(task.userId, role, tier, {
+      licenseStart: userRole?.licenseStart,
+      licenseEnd: userRole?.licenseEnd,
+    });
     if (
+      role !== "ADMIN" &&
       usage.analysisCreditsLimit >= 0 &&
       usage.analysisCreditsUsed >= usage.analysisCreditsLimit
     ) {
@@ -98,12 +133,12 @@ export async function GET(request: Request) {
         1,
         Math.round((Date.now() - startedAt) / 1000)
       );
-      const now = new Date();
+      const finishedNow = new Date();
       updateTask(task.userId, task.id, {
         outcome: "succeeded",
         durationSeconds,
         lastRunAt: completedAt,
-        nextRunAt: computeNextRunFromCron(task.cronExpression, now),
+        nextRunAt: computeNextRunFromCron(task.cronExpression, finishedNow),
         lastResultSummary: outcome.summaryParagraph,
         lastJobId: jobId,
       });
@@ -132,6 +167,10 @@ export async function GET(request: Request) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Scheduled execution failed";
       const failedAt = new Date().toISOString();
+      const durationSeconds = Math.max(
+        1,
+        Math.round((Date.now() - startedAt) / 1000)
+      );
       updateAnalysisJob(
         jobId,
         {
@@ -142,11 +181,25 @@ export async function GET(request: Request) {
         },
         task.userId
       );
-      const now = new Date();
+      const failedNow = new Date();
       updateTask(task.userId, task.id, {
         outcome: "failed",
+        durationSeconds,
         lastRunAt: failedAt,
-        nextRunAt: computeNextRunFromCron(task.cronExpression, now),
+        nextRunAt: computeNextRunFromCron(task.cronExpression, failedNow),
+        lastResultSummary: `Run failed: ${msg}`,
+        lastJobId: jobId,
+      });
+      createTask(task.userId, {
+        title: task.title,
+        prompt: task.prompt,
+        analysisType: task.analysisType,
+        location: task.location,
+        kind: "run",
+        projectId: task.projectId,
+        durationSeconds,
+        status: "completed",
+        outcome: "failed",
         lastResultSummary: `Run failed: ${msg}`,
         lastJobId: jobId,
       });

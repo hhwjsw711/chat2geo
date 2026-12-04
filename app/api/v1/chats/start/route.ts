@@ -6,6 +6,7 @@ import {
   addChatLayer,
   addChatReport,
   appendChatMessage,
+  assertRoiWithinAreaLimit,
   createAnalysisJob,
   getUsageSummary,
   incrementUsage,
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
     project_id?: string;
     project_name?: string;
     prompt?: string;
+    message?: string;
     analysis_type?: AnalysisTypeId;
     location?: string;
     geometry?: GeoJSON.Geometry;
@@ -53,14 +55,26 @@ export async function POST(request: Request) {
   }
 
   const chatId = crypto.randomUUID();
-  const prompt = (body.prompt || "").trim();
+  const prompt = (body.prompt || body.message || "").trim();
   const title =
     (body.title || "").trim() ||
     (prompt ? (prompt.length > 52 ? `${prompt.slice(0, 49)}...` : prompt) : "Untitled Chat");
 
   if (prompt) {
+    if (!hasScope(ctx, "analyses:write")) {
+      return apiV1Error(
+        "FORBIDDEN",
+        "API key lacks required 'analyses:write' scope to execute analysis.",
+        403,
+        { rateKey: ctx.userId }
+      );
+    }
     const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
-    if (usage.messagesLimit >= 0 && usage.messagesUsed >= usage.messagesLimit) {
+    if (
+      ctx.role !== "ADMIN" &&
+      usage.messagesLimit >= 0 &&
+      usage.messagesUsed >= usage.messagesLimit
+    ) {
       return apiV1Error(
         "QUOTA_EXCEEDED",
         `Monthly message quota exceeded (${usage.messagesUsed}/${usage.messagesLimit}).`,
@@ -69,6 +83,7 @@ export async function POST(request: Request) {
       );
     }
     if (
+      ctx.role !== "ADMIN" &&
       usage.analysisCreditsLimit >= 0 &&
       usage.analysisCreditsUsed >= usage.analysisCreditsLimit
     ) {
@@ -78,6 +93,18 @@ export async function POST(request: Request) {
         402,
         { rateKey: ctx.userId }
       );
+    }
+    if (body.geometry) {
+      const areaCheck = assertRoiWithinAreaLimit(body.geometry, usage, ctx.role);
+      if (!areaCheck.ok) {
+        return apiV1Error("AREA_LIMIT_EXCEEDED", areaCheck.message, 402, {
+          rateKey: ctx.userId,
+          details: {
+            area_sq_km: areaCheck.areaSqKm,
+            max_area_sq_km: areaCheck.maxAreaSqKm,
+          },
+        });
+      }
     }
   }
 

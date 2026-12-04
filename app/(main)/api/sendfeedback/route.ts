@@ -1,7 +1,8 @@
 import FormData from "form-data";
 import Mailgun from "mailgun.js";
 import { NextResponse } from "next/server";
-import { resolveRequestContext } from "@/lib/backend/auth";
+import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
+import { enforceRateLimit } from "@/lib/backend/api-response";
 
 const API_KEY = process.env.MAILGUN_API_KEY || "";
 const DOMAIN = process.env.MAILGUN_DOMAIN || "";
@@ -28,6 +29,11 @@ export async function POST(req: Request) {
   if (!ctx) {
     return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
   }
+  if (!hasScope(ctx, "write") && !hasScope(ctx, "chats:write")) {
+    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+  }
+  const rateLimited = enforceRateLimit(`${ctx.userId}:feedback`, 10);
+  if (rateLimited) return rateLimited;
 
   const contentType = req.headers.get("content-type") || "";
   if (!contentType.includes("application/json")) {
@@ -61,7 +67,7 @@ export async function POST(req: Request) {
       const mailgun = new Mailgun(FormData);
       const client = mailgun.client({ username: "api", key: API_KEY });
       await client.messages.create(DOMAIN, {
-        from: `Chat2Geo ${SENDER_EMAIL}`,
+        from: `GeoRetina AI ${SENDER_EMAIL}`,
         to: RECIPIENT_EMAIL,
         subject: `New Feedback (${body.category || "General"}) for GeoRetina AI`,
         text: `From: ${ctx.email} (${ctx.name})\n\n${message}`,

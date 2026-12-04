@@ -6,10 +6,12 @@ import {
   addChatLayer,
   addChatReport,
   appendChatMessage,
+  assertRoiWithinAreaLimit,
   deleteChatSession,
   getChatSession,
   getUsageSummary,
   incrementUsage,
+  truncateChatMessagesFrom,
 } from "@/lib/backend/store";
 import {
   executeGeospatialAnalysis,
@@ -64,6 +66,11 @@ export async function POST(
       rateKey: ctx.userId,
     });
   }
+  if (!hasScope(ctx, "analyses:write")) {
+    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:write required", 403, {
+      rateKey: ctx.userId,
+    });
+  }
   const rateLimited = enforceRateLimit(`${ctx.userId}:chat`, 30);
   if (rateLimited) return rateLimited;
 
@@ -97,7 +104,11 @@ export async function POST(
   }
 
   const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
-  if (usage.messagesLimit >= 0 && usage.messagesUsed >= usage.messagesLimit) {
+  if (
+    ctx.role !== "ADMIN" &&
+    usage.messagesLimit >= 0 &&
+    usage.messagesUsed >= usage.messagesLimit
+  ) {
     return apiV1Error(
       "QUOTA_EXCEEDED",
       `Monthly message quota exceeded (${usage.messagesUsed}/${usage.messagesLimit}).`,
@@ -106,6 +117,7 @@ export async function POST(
     );
   }
   if (
+    ctx.role !== "ADMIN" &&
     usage.analysisCreditsLimit >= 0 &&
     usage.analysisCreditsUsed >= usage.analysisCreditsLimit
   ) {
@@ -115,6 +127,20 @@ export async function POST(
       402,
       { rateKey: ctx.userId }
     );
+  }
+
+  const effectiveGeometry = body.geometry ?? session.roiPolygon;
+  if (effectiveGeometry) {
+    const areaCheck = assertRoiWithinAreaLimit(effectiveGeometry, usage, ctx.role);
+    if (!areaCheck.ok) {
+      return apiV1Error("AREA_LIMIT_EXCEEDED", areaCheck.message, 402, {
+        rateKey: ctx.userId,
+        details: {
+          area_sq_km: areaCheck.areaSqKm,
+          max_area_sq_km: areaCheck.maxAreaSqKm,
+        },
+      });
+    }
   }
 
   const userMessageId = crypto.randomUUID();
@@ -127,7 +153,6 @@ export async function POST(
 
   const analysisType: AnalysisTypeId =
     body.analysisType || body.analysis_type || "lulc_dynamic_world";
-  const effectiveGeometry = body.geometry ?? session.roiPolygon;
 
   try {
     const output = await executeGeospatialAnalysis({
@@ -201,6 +226,18 @@ export async function DELETE(
   if (rateLimited) return rateLimited;
 
   const { chatId } = await context.params;
+  const { searchParams } = new URL(request.url);
+  const fromMessageId = searchParams.get("fromMessageId")?.trim();
+
+  if (fromMessageId) {
+    const res = truncateChatMessagesFrom(ctx.userId, chatId, fromMessageId);
+    await flushSupabaseSyncs();
+    return apiV1Json(
+      { truncated: true, chatId, removedCount: res.removedCount },
+      { rateKey: ctx.userId }
+    );
+  }
+
   const deleted = deleteChatSession(ctx.userId, chatId);
   if (!deleted) {
     return apiV1Error("NOT_FOUND", "Chat session not found", 404, { rateKey: ctx.userId });

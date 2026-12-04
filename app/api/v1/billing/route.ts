@@ -1,6 +1,7 @@
 import { hasScope, isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import {
+  flushSupabaseSyncs,
   getUsageSummary,
   isUsingEphemeralTmpStore,
   updateSelfHostedBilling,
@@ -33,11 +34,15 @@ export async function GET(request: Request) {
   const checkoutConfigured = Boolean(
     process.env.STRIPE_SECRET_KEY || process.env.PADDLE_API_KEY
   );
+  const canSelfManage =
+    !checkoutConfigured &&
+    (ctx.role === "ADMIN" || process.env.ALLOW_SELF_HOSTED_BILLING === "true");
 
   return apiV1Json(
     {
       billing: {
         mode: checkoutConfigured ? "hosted" : "self-hosted",
+        canSelfManage,
         stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
         paddleConfigured: Boolean(process.env.PADDLE_API_KEY),
         currentPlan: usage.plan,
@@ -134,6 +139,17 @@ export async function POST(request: Request) {
     );
   }
 
+  const allowSelfHostedBilling =
+    ctx.role === "ADMIN" || process.env.ALLOW_SELF_HOSTED_BILLING === "true";
+  if (!allowSelfHostedBilling) {
+    return apiV1Error(
+      "FORBIDDEN",
+      "Self-hosted plan & credit overrides require ADMIN privileges or ALLOW_SELF_HOSTED_BILLING=true.",
+      403,
+      { rateKey: ctx.userId }
+    );
+  }
+
   let body: { action?: string; plan?: string; credits?: number };
   try {
     body = (await request.json()) as typeof body;
@@ -184,6 +200,8 @@ export async function POST(request: Request) {
       { rateKey: ctx.userId }
     );
   }
+
+  await flushSupabaseSyncs();
 
   const storageMode = await resolveStorageRuntimeMode(isUsingEphemeralTmpStore());
   const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier, {

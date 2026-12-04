@@ -4,8 +4,10 @@ import { resolveRequestContext } from "@/lib/backend/auth";
 import { flushSupabaseSyncs, upsertUserIntegration } from "@/lib/backend/store";
 
 function safeCompare(a: string, b: string): boolean {
-  if (a.length !== b.length || a.length === 0) return false;
-  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 export async function GET(req: NextRequest) {

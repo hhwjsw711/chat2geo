@@ -38,7 +38,7 @@ export async function login(formData: FormData) {
   const { data: userRoles, error: roleError } = await supabase
     .from("user_roles")
     .select("name, role, organization, license_start, license_end")
-    .eq("email", email)
+    .eq("id", authData.user.id)
     .maybeSingle();
 
   if (roleError) {

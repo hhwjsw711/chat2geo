@@ -1,7 +1,11 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
-import { getReportById, updateReportVisibility } from "@/lib/backend/store";
+import {
+  getReportById,
+  getUsageSummary,
+  updateReportVisibility,
+} from "@/lib/backend/store";
 
 export async function GET(
   request: Request,
@@ -77,6 +81,31 @@ export async function PATCH(
   }
 
   const { reportId } = await context.params;
+  const existing = getReportById(ctx.userId, reportId);
+  if (!existing) {
+    return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });
+  }
+
+  if (isPublic && !existing.isPublic && ctx.role !== "ADMIN") {
+    const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+    if (usage.chatSharesLimit <= 0) {
+      return apiV1Error(
+        "PLAN_UPGRADE_REQUIRED",
+        `Public report sharing is not available on the ${usage.plan} plan. Upgrade to Essentials or Pro to share reports.`,
+        403,
+        { rateKey: ctx.userId }
+      );
+    }
+    if (usage.chatSharesCount >= usage.chatSharesLimit) {
+      return apiV1Error(
+        "QUOTA_EXCEEDED",
+        `Shared reports limit reached (${usage.chatSharesCount}/${usage.chatSharesLimit}). Unpublish an existing report or upgrade your plan.`,
+        402,
+        { rateKey: ctx.userId }
+      );
+    }
+  }
+
   const updated = updateReportVisibility(ctx.userId, reportId, isPublic);
   if (!updated) {
     return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });

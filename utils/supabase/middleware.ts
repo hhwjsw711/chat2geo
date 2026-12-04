@@ -43,7 +43,50 @@ export async function updateSession(request: NextRequest) {
   );
 
   // refreshing the auth token
-  await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (user) {
+    const pathname = request.nextUrl.pathname;
+    const isAuthAllowlisted =
+      pathname === "/login" ||
+      pathname === "/signup" ||
+      pathname === "/reset-password" ||
+      pathname.startsWith("/auth/") ||
+      pathname.startsWith("/api/auth/") ||
+      pathname === "/api/v1/health" ||
+      pathname === "/api/v1/capabilities" ||
+      pathname.startsWith("/reports/");
+
+    if (!isAuthAllowlisted) {
+      try {
+        const { data: aal } =
+          await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+          if (pathname.startsWith("/api/")) {
+            return NextResponse.json(
+              {
+                error: {
+                  code: "MFA_REQUIRED",
+                  message:
+                    "Two-factor authentication verification (AAL2) is required before accessing this endpoint.",
+                  timestamp: new Date().toISOString(),
+                },
+              },
+              { status: 401 }
+            );
+          }
+          const loginUrl = request.nextUrl.clone();
+          loginUrl.pathname = "/login";
+          loginUrl.searchParams.set("mfa", "required");
+          return NextResponse.redirect(loginUrl);
+        }
+      } catch {
+        // Ignore MFA introspection failure on non-MFA deployments
+      }
+    }
+  }
 
   return supabaseResponse;
 }

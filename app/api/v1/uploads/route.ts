@@ -4,6 +4,26 @@ import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import { createDocument, getUsageSummary, listDocuments } from "@/lib/backend/store";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+const ALLOWED_UPLOAD_EXTENSIONS = new Set([
+  "geojson",
+  "json",
+  "csv",
+  "txt",
+  "md",
+  "kml",
+  "wkt",
+  "pdf",
+  "docx",
+  "tif",
+  "tiff",
+  "zip",
+  "gpkg",
+]);
+const BINARY_EXTENSIONS = new Set(["pdf", "docx", "tif", "tiff", "zip", "gpkg"]);
+
+function stripNullBytes(text: string): string {
+  return text.replace(/\u0000/g, "");
+}
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -56,7 +76,14 @@ export async function POST(request: Request) {
   let sizeBytes = 0;
 
   if (contentType.includes("multipart/form-data")) {
-    const form = await request.formData();
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return apiV1Error("INVALID_MULTIPART", "Malformed multipart/form-data payload.", 400, {
+        rateKey: ctx.userId,
+      });
+    }
     const file = form.get("file");
     if (!(file instanceof File)) {
       return apiV1Error("MISSING_FILE", "Multipart field 'file' is required.", 400, {
@@ -68,10 +95,25 @@ export async function POST(request: Request) {
         rateKey: ctx.userId,
       });
     }
-    fileName = file.name || "uploaded-asset";
+    fileName = (file.name || "uploaded-asset").trim();
+    const extLower = fileName.includes(".")
+      ? fileName.split(".").pop()!.toLowerCase()
+      : "";
+    if (extLower && !ALLOWED_UPLOAD_EXTENSIONS.has(extLower)) {
+      return apiV1Error(
+        "UNSUPPORTED_FILE_TYPE",
+        `Unsupported file extension '.${extLower}'. Allowed: ${Array.from(ALLOWED_UPLOAD_EXTENSIONS).join(", ")}.`,
+        415,
+        { rateKey: ctx.userId }
+      );
+    }
     mimeType = file.type || "application/octet-stream";
     sizeBytes = file.size;
-    contentText = await file.text();
+    if (BINARY_EXTENSIONS.has(extLower)) {
+      contentText = `[Binary geospatial/document asset: ${fileName} (${extLower.toUpperCase()}, ${sizeBytes} bytes)]`;
+    } else {
+      contentText = stripNullBytes(await file.text());
+    }
   } else {
     let body: { name?: string; mime_type?: string; content?: string; geojson?: unknown };
     try {
@@ -87,12 +129,24 @@ export async function POST(request: Request) {
         rateKey: ctx.userId,
       });
     }
-    contentText =
+    const extLower = fileName.includes(".")
+      ? fileName.split(".").pop()!.toLowerCase()
+      : "";
+    if (extLower && !ALLOWED_UPLOAD_EXTENSIONS.has(extLower)) {
+      return apiV1Error(
+        "UNSUPPORTED_FILE_TYPE",
+        `Unsupported file extension '.${extLower}'.`,
+        415,
+        { rateKey: ctx.userId }
+      );
+    }
+    contentText = stripNullBytes(
       typeof body.content === "string"
         ? body.content
         : body.geojson
         ? JSON.stringify(body.geojson)
-        : "";
+        : ""
+    );
     sizeBytes = Buffer.byteLength(contentText, "utf8");
     if (sizeBytes > MAX_UPLOAD_BYTES) {
       return apiV1Error("FILE_TOO_LARGE", "Maximum upload size is 20 MB.", 413, {
@@ -104,6 +158,7 @@ export async function POST(request: Request) {
 
   const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
   if (
+    ctx.role !== "ADMIN" &&
     usage.knowledgeBaseDocsLimit >= 0 &&
     usage.knowledgeBaseDocsCount >= usage.knowledgeBaseDocsLimit
   ) {
@@ -115,6 +170,7 @@ export async function POST(request: Request) {
     );
   }
   if (
+    ctx.role !== "ADMIN" &&
     usage.storageLimitBytes >= 0 &&
     usage.storageBytesUsed + sizeBytes > usage.storageLimitBytes
   ) {

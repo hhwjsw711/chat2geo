@@ -7,7 +7,12 @@ import {
   enforceRateLimit,
   newRequestId,
 } from "@/lib/backend/api-response";
-import { getReportById } from "@/lib/backend/store";
+import {
+  flushSupabaseSyncs,
+  getReportById,
+  getUsageSummary,
+  incrementUsage,
+} from "@/lib/backend/store";
 
 export async function GET(
   request: Request,
@@ -32,6 +37,25 @@ export async function GET(
   }
   const { searchParams } = new URL(request.url);
   if (searchParams.get("format") === "markdown") {
+    if (ctx.role !== "ADMIN") {
+      const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+      if (usage.exportCreditsLimit <= 0) {
+        return apiV1Error(
+          "PLAN_UPGRADE_REQUIRED",
+          `Report export is not available on the ${usage.plan} plan.`,
+          403,
+          { rateKey: ctx.userId }
+        );
+      }
+      if (usage.exportCreditsUsed >= usage.exportCreditsLimit) {
+        return apiV1Error(
+          "QUOTA_EXCEEDED",
+          `Export credits quota exceeded (${usage.exportCreditsUsed}/${usage.exportCreditsLimit}).`,
+          402,
+          { rateKey: ctx.userId }
+        );
+      }
+    }
     const r = found.report;
     const metaLine = r.metadata.map((m) => `${m.label}: ${m.value}`).join(" | ");
     const lines: string[] = [
@@ -59,6 +83,8 @@ export async function GET(
         ? [`_Sources: ${r.attributions.join(", ")}_`]
         : []),
     ];
+    incrementUsage(ctx.userId, { exportCredits: 1 });
+    await flushSupabaseSyncs();
     return new NextResponse(lines.join("\n"), {
       status: 200,
       headers: {

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
-import { createTask, listTasks } from "@/lib/backend/store";
+import { createTask, getUsageSummary, listTasks } from "@/lib/backend/store";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -29,6 +29,19 @@ export async function POST(request: Request) {
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
+
+  if (ctx.role !== "ADMIN") {
+    const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+    if (usage.plan === "Trial") {
+      return NextResponse.json(
+        {
+          error:
+            "Scheduled tasks require an Essentials, Pro, or Enterprise plan. Please upgrade to automate analyses.",
+        },
+        { status: 403 }
+      );
+    }
+  }
 
   let body: {
     title?: string;

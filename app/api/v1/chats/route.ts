@@ -4,6 +4,7 @@ import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-respo
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   deleteChatSessionsBulk,
+  getChatSession,
   listChats,
   moveChatsToProject,
   upsertChatSession,
@@ -128,6 +129,12 @@ export async function PATCH(request: Request) {
 
   // Rename single chat
   if (body.chatId && typeof body.title === "string" && body.title.trim()) {
+    const existing = getChatSession(ctx.userId, body.chatId);
+    if (!existing) {
+      return apiV1Error("NOT_FOUND", "Chat session not found", 404, {
+        rateKey: ctx.userId,
+      });
+    }
     const updated = upsertChatSession(ctx.userId, {
       id: body.chatId,
       title: body.title.trim().slice(0, 180),

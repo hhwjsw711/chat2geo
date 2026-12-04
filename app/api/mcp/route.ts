@@ -4,6 +4,7 @@ import { enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
 import {
   addChatReport,
+  assertRoiWithinAreaLimit,
   getReportById,
   getUsageSummary,
   incrementUsage,
@@ -22,7 +23,7 @@ export const maxDuration = 60;
 const MCP_TOOLS = [
   {
     name: "georetina_list_analyses",
-    description: "List all available geospatial analysis pipelines in GeoRetina AI / chat2geo.",
+    description: "List all available geospatial analysis pipelines in GeoRetina AI.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -48,6 +49,7 @@ const MCP_TOOLS = [
           enum: ANALYSIS_CATALOG.map((c) => c.id),
         },
         location: { type: "string", description: "Region or city name" },
+        geometry: { type: "object", description: "Optional GeoJSON Polygon/MultiPolygon ROI" },
         start_date: { type: "string", description: "YYYY-MM-DD" },
         end_date: { type: "string", description: "YYYY-MM-DD" },
       },
@@ -88,7 +90,7 @@ export async function GET() {
   return NextResponse.json({
     protocol: "model-context-protocol",
     transport: "http-jsonrpc-2.0",
-    server: { name: "chat2geo-georetina-mcp", version: "2.0.0" },
+    server: { name: "georetina-mcp", version: "2.0.0" },
     tools: MCP_TOOLS,
   });
 }
@@ -131,7 +133,7 @@ export async function POST(request: Request) {
       id,
       result: {
         protocolVersion: "2024-11-05",
-        serverInfo: { name: "chat2geo-georetina-mcp", version: "2.0.0" },
+        serverInfo: { name: "georetina-mcp", version: "2.0.0" },
         capabilities: { tools: {} },
       },
     });
@@ -185,15 +187,20 @@ export async function POST(request: Request) {
         }
         case "georetina_run_analysis": {
           const location = String(args.location ?? "").trim();
-          if (!location) {
+          const rawGeom =
+            args.geometry && typeof args.geometry === "object"
+              ? (args.geometry as GeoJSON.Geometry)
+              : undefined;
+          if (!location && !rawGeom) {
             return NextResponse.json({
               jsonrpc: "2.0",
               id,
-              error: { code: -32602, message: "location parameter is required" },
+              error: { code: -32602, message: "location or geometry parameter is required" },
             });
           }
           const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
           if (
+            ctx.role !== "ADMIN" &&
             usage.analysisCreditsLimit >= 0 &&
             usage.analysisCreditsUsed >= usage.analysisCreditsLimit
           ) {
@@ -209,10 +216,27 @@ export async function POST(request: Request) {
               { status: 402 }
             );
           }
+          if (rawGeom) {
+            const areaCheck = assertRoiWithinAreaLimit(rawGeom, usage, ctx.role);
+            if (!areaCheck.ok) {
+              return NextResponse.json(
+                {
+                  jsonrpc: "2.0",
+                  id,
+                  error: {
+                    code: -32002,
+                    message: areaCheck.message,
+                  },
+                },
+                { status: 402 }
+              );
+            }
+          }
 
           const output = await executeGeospatialAnalysis({
             analysisType: (String(args.analysis_type || "lulc_dynamic_world") as AnalysisTypeId),
-            locationQuery: location,
+            locationQuery: location || undefined,
+            roiGeometry: rawGeom,
             startDate: args.start_date ? String(args.start_date) : undefined,
             endDate: args.end_date ? String(args.end_date) : undefined,
           });

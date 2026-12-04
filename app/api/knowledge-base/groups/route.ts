@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/supabase-sync";
-import { createDocumentGroup, listDocumentGroups } from "@/lib/backend/store";
+import {
+  createDocumentGroup,
+  getUsageSummary,
+  listDocumentGroups,
+} from "@/lib/backend/store";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -28,6 +32,18 @@ export async function POST(request: Request) {
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
+
+  if (ctx.role !== "ADMIN") {
+    const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
+    if (usage.knowledgeBaseDocsLimit <= 0) {
+      return NextResponse.json(
+        {
+          error: `Knowledge Base is not available on the ${usage.plan} plan. Upgrade to Pro or Enterprise.`,
+        },
+        { status: 403 }
+      );
+    }
+  }
 
   let body: { name?: string };
   try {

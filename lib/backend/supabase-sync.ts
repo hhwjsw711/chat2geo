@@ -128,7 +128,7 @@ export async function probeSupabaseSchema(): Promise<{
         signal: AbortSignal.timeout(3000),
         cache: "no-store",
       });
-      return res.status !== 404;
+      return res.ok;
     } catch {
       return false;
     }
@@ -314,6 +314,26 @@ export async function deleteChatInSupabase(
     .in("id", validIds)
     .eq("userId", userId);
   logPgError("delete chats", error);
+}
+
+export async function deleteMessagesInSupabase(
+  userId: string,
+  chatId: string,
+  messageIds: string[]
+): Promise<void> {
+  const validIds = messageIds.filter((id) => isValidUuid(id));
+  if (validIds.length === 0 || !isValidUuid(chatId) || !isValidUuid(userId)) return;
+  const probe = await probeSupabaseSchema();
+  if (!probe.baseTablesReady) return;
+  const auth = await getClientForUser(userId);
+  if (!auth) return;
+
+  const { error } = await auth.supabase
+    .from("messages")
+    .delete()
+    .eq("chatId", chatId)
+    .in("id", validIds);
+  logPgError("delete messages", error);
 }
 
 export async function syncReportToSupabase(
@@ -708,6 +728,14 @@ export async function deleteDocumentGroupInSupabase(
   const auth = await getClientForUser(userId);
   if (!auth) return;
 
+  // Clear folder_id on orphaned documents first so they stay ungrouped in DB
+  const { error: orphanErr } = await auth.supabase
+    .from("document_files")
+    .update({ folder_id: null, updated_at: new Date().toISOString() })
+    .eq("owner", userId)
+    .eq("folder_id", groupId);
+  logPgError("clear orphaned document_files folder_id", orphanErr);
+
   const { error } = await auth.supabase
     .from("document_groups")
     .delete()
@@ -750,9 +778,23 @@ export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void
       : {}),
   };
 
-  const { error } = await auth.supabase
+  // If updating an existing doc (e.g. rename or group move), update in-place by external_id first
+  if (probe.v2TablesReady && isValidUuid(doc.id)) {
+    const { data: updatedRows, error: updateErr } = await auth.supabase
+      .from("document_files")
+      .update(payload)
+      .eq("owner", doc.userId)
+      .eq("external_id", doc.id)
+      .select("id");
+    if (!updateErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
+      return;
+    }
+  }
+
+  // Upsert on unique file_path (avoids colliding on duplicate filenames)
+  let { error } = await auth.supabase
     .from("document_files")
-    .upsert(payload, { onConflict: "owner,name" });
+    .upsert(payload, { onConflict: "file_path" });
 
   if (error?.code === "PGRST204") {
     delete payload.external_id;
@@ -762,9 +804,8 @@ export async function syncDocumentToSupabase(doc: BackendDocument): Promise<void
     delete payload.chunks;
     const retry = await auth.supabase
       .from("document_files")
-      .upsert(payload, { onConflict: "owner,name" });
-    logPgError("upsert document_files (v2 fallback)", retry.error);
-    return;
+      .upsert(payload, { onConflict: "file_path" });
+    error = retry.error;
   }
   logPgError("upsert document_files", error);
 }
@@ -780,6 +821,25 @@ export async function deleteDocumentInSupabase(
   const auth = await getClientForUser(userId);
   if (!auth) return;
 
+  // 1. Delete by external_id if valid UUID
+  if (probe.v2TablesReady && isValidUuid(docId)) {
+    const byExt = await auth.supabase
+      .from("document_files")
+      .delete()
+      .eq("owner", userId)
+      .eq("external_id", docId);
+    if (!byExt.error) {
+      // Also clean up any legacy row matching file_path prefix
+      await auth.supabase
+        .from("document_files")
+        .delete()
+        .eq("owner", userId)
+        .like("file_path", `kb/${userId}/${docId}/%`);
+      return;
+    }
+  }
+
+  // 2. Fallback: file_path prefix
   const filePathPrefix = `kb/${userId}/${docId}/%`;
   let res = await auth.supabase
     .from("document_files")
@@ -882,11 +942,158 @@ export async function syncUsageDeltaToSupabase(
   logPgError("upsert user_usage", error);
 }
 
+export async function syncBillingToSupabase(
+  userId: string,
+  billing: {
+    planOverride?: "Trial" | "Essentials" | "Pro" | "Enterprise";
+    bonusAnalysisCredits?: number;
+  }
+): Promise<void> {
+  if (!isValidUuid(userId)) return;
+  const probe = await probeSupabaseSchema();
+  if (!probe.baseTablesReady) return;
+  const auth = await getClientForUser(userId);
+  if (!auth) return;
+
+  const { data: current } = await auth.supabase
+    .from("user_usage")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const payload: Record<string, unknown> = {
+    user_id: userId,
+    requests_count: Number(current?.requests_count ?? 0),
+    knowledge_base_docs_count: Number(current?.knowledge_base_docs_count ?? 0),
+    analysis_credits_used: Number(current?.analysis_credits_used ?? 0),
+    export_credits_used: Number(current?.export_credits_used ?? 0),
+    api_requests_count: Number(current?.api_requests_count ?? 0),
+    plan_override:
+      billing.planOverride !== undefined
+        ? billing.planOverride
+        : (current?.plan_override ?? null),
+    bonus_analysis_credits:
+      typeof billing.bonusAnalysisCredits === "number"
+        ? billing.bonusAnalysisCredits
+        : Number(current?.bonus_analysis_credits ?? 0),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await auth.supabase
+    .from("user_usage")
+    .upsert(payload, { onConflict: "user_id" });
+
+  if (error?.code === "PGRST204") {
+    // 004 migration not yet applied; silently skip billing columns
+    return;
+  }
+  logPgError("upsert user_usage billing", error);
+}
+
+/**
+ * Fetches due scheduled tasks directly from Supabase using the service-role client
+ * so Vercel Cron executes reliably on cold starts across serverless instances.
+ */
+export async function fetchAllDueScheduledTasksFromSupabase(
+  nowIso: string,
+  limit = 10
+): Promise<BackendTask[]> {
+  const service = getServiceRoleClient();
+  if (!service) return [];
+  const probe = await probeSupabaseSchema();
+  if (!probe.v2TablesReady) return [];
+
+  const { data, error } = await service
+    .from("scheduled_tasks")
+    .select("*")
+    .eq("kind", "schedule")
+    .eq("status", "active")
+    .lte("next_run_at", nowIso)
+    .order("next_run_at", { ascending: true })
+    .limit(limit);
+
+  if (error) {
+    logPgError("select due scheduled_tasks", error);
+    return [];
+  }
+
+  return (data ?? []).map((t) => ({
+    id: String(t.id),
+    userId: String(t.user_id),
+    projectId: t.project_id ? String(t.project_id) : null,
+    projectName: t.project_name ? String(t.project_name) : null,
+    title: String(t.title),
+    prompt: String(t.prompt),
+    analysisType: String(t.analysis_type ?? "lulc_dynamic_world"),
+    location: String(t.location ?? ""),
+    kind: "schedule" as const,
+    cronExpression: t.cron_expression ? String(t.cron_expression) : null,
+    status: (t.status as BackendTask["status"]) ?? "active",
+    outcome: (t.outcome as BackendTask["outcome"]) ?? null,
+    durationSeconds:
+      typeof t.duration_seconds === "number" ? t.duration_seconds : null,
+    lastRunAt: t.last_run_at ? String(t.last_run_at) : null,
+    nextRunAt: t.next_run_at ? String(t.next_run_at) : null,
+    lastResultSummary: t.last_result_summary ? String(t.last_result_summary) : null,
+    lastJobId: t.last_job_id ? String(t.last_job_id) : null,
+    lastChatId: t.last_chat_id ? String(t.last_chat_id) : null,
+    createdAt: String(t.created_at),
+  }));
+}
+
+export async function fetchUserRoleFromSupabase(userId: string): Promise<{
+  role: "ADMIN" | "USER" | "TRIAL" | "VIEWER";
+  tier: "Essentials" | "Pro" | "Enterprise";
+  licenseStart?: string;
+  licenseEnd?: string;
+} | null> {
+  if (!isValidUuid(userId)) return null;
+  const service = getServiceRoleClient();
+  if (!service) return null;
+
+  const { data, error } = await service
+    .from("user_roles")
+    .select("role, subscription_tier, license_start, license_end")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  const rawRole = String(data.role ?? "USER").toUpperCase();
+  const role: "ADMIN" | "USER" | "TRIAL" | "VIEWER" =
+    rawRole === "ADMIN" || rawRole === "TRIAL" || rawRole === "VIEWER"
+      ? rawRole
+      : "USER";
+  const rawTier = String(data.subscription_tier ?? "Essentials");
+  const tier: "Essentials" | "Pro" | "Enterprise" =
+    rawTier === "Enterprise" || rawTier === "Pro" ? rawTier : "Essentials";
+
+  return {
+    role,
+    tier,
+    licenseStart: data.license_start ? String(data.license_start) : undefined,
+    licenseEnd: data.license_end ? String(data.license_end) : undefined,
+  };
+}
+
 // ============================================================================
 // Full Per-User Cold-Start Hydration from Supabase
 // ============================================================================
 
 export interface HydratedUserData {
+  ok: {
+    projects: boolean;
+    chats: boolean;
+    memories: boolean;
+    roiGeometries: boolean;
+    analysisJobs: boolean;
+    reports: boolean;
+    tasks: boolean;
+    apiKeys: boolean;
+    documentGroups: boolean;
+    documents: boolean;
+    integrations: boolean;
+    usage: boolean;
+  };
   projects: BackendProject[];
   chats: BackendChatSession[];
   memories: BackendMemory[];
@@ -909,6 +1116,8 @@ export interface HydratedUserData {
     analysisCreditsUsed: number;
     exportCreditsUsed: number;
     apiRequestsCount: number;
+    planOverride?: "Trial" | "Essentials" | "Pro" | "Enterprise";
+    bonusAnalysisCredits?: number;
   } | null;
 }
 
@@ -1036,8 +1245,8 @@ export async function fetchUserDataFromSupabase(
       userId: String(c.userId),
       projectId: pid,
       projectName:
-        (typeof meta.projectName === "string" && meta.projectName) ||
         projectNameMap.get(pid) ||
+        (typeof meta.projectName === "string" && meta.projectName) ||
         "My Project",
       title: String(c.chatTitle ?? "Untitled Chat"),
       roiName: typeof meta.roiName === "string" ? meta.roiName : undefined,
@@ -1177,16 +1386,51 @@ export async function fetchUserDataFromSupabase(
     }));
 
   const usageRow = usageRes.data;
+  const rawPlanOverride = usageRow?.plan_override
+    ? String(usageRow.plan_override)
+    : undefined;
+  const planOverride:
+    | "Trial"
+    | "Essentials"
+    | "Pro"
+    | "Enterprise"
+    | undefined =
+    rawPlanOverride === "Trial" ||
+    rawPlanOverride === "Essentials" ||
+    rawPlanOverride === "Pro" ||
+    rawPlanOverride === "Enterprise"
+      ? rawPlanOverride
+      : undefined;
+
   const usage = usageRow
     ? {
         messagesUsed: Number(usageRow.requests_count ?? 0),
         analysisCreditsUsed: Number(usageRow.analysis_credits_used ?? 0),
         exportCreditsUsed: Number(usageRow.export_credits_used ?? 0),
         apiRequestsCount: Number(usageRow.api_requests_count ?? 0),
+        planOverride,
+        bonusAnalysisCredits:
+          typeof usageRow.bonus_analysis_credits === "number"
+            ? usageRow.bonus_analysis_credits
+            : undefined,
       }
     : null;
 
   return {
+    ok: {
+      projects: !projectsRes.error,
+      chats: !chatsRes.error,
+      memories: !memoriesRes.error,
+      roiGeometries: !roisRes.error,
+      analysisJobs: !jobsRes.error,
+      reports: !reportsRes.error,
+      tasks: !tasksRes.error,
+      apiKeys: !keysRes.error,
+      documentGroups: !groupsRes.error,
+      documents: !docsRes.error,
+      integrations: !integrationsRes.error,
+      usage: !usageRes.error,
+    },
     projects,
     chats,
     memories,
