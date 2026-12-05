@@ -164,9 +164,14 @@ export default function MainSidebar() {
   const renameCancelledRef = useRef(false);
   const lastAutoExpandedKeyRef = useRef<string | null>(null);
 
+  const setSidebarCollapsed = useButtonsStore((s) => s.setSidebarCollapsed);
+
   useEffect(() => {
     setMounted(true);
-  }, []);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setSidebarCollapsed(true);
+    }
+  }, [setSidebarCollapsed]);
 
   useEffect(() => {
     if (projects.length === 0) return;

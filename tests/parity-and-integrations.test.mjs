@@ -44,14 +44,31 @@ test("CSS animations (82/82 keyframes), auth layout title, radius override, and 
   );
 
   const authCss = fs.readFileSync(path.join(ROOT, "app/(auth)/styles.css"), "utf8");
-  assert.match(authCss, /--radius:\s*0\.5rem/, "Auth CSS must override --radius: 0.5rem");
+  assert.ok(
+    authCss.includes("georetina-tokens.css"),
+    "Auth CSS must import georetina-tokens.css so --radius: 1rem and .dark tokens match app.georetina.ai/login"
+  );
+  assert.ok(
+    !authCss.includes("--radius: 0.5rem"),
+    "Auth CSS must not override --radius back to 0.5rem after georetina-tokens.css"
+  );
 
   const authLayout = fs.readFileSync(path.join(ROOT, "app/(auth)/layout.tsx"), "utf8");
   assert.ok(
     authLayout.includes("Login to GeoRetina AI Platform"),
     "Auth layout must use exact GeoRetina auth title"
   );
+  assert.ok(
+    authLayout.includes('defaultTheme="system"'),
+    "Auth layout must default theme to system to match app.georetina.ai"
+  );
   assert.ok(authLayout.includes('from "sonner"'), "Auth layout must use sonner Toaster");
+
+  const notFoundPage = fs.readFileSync(path.join(ROOT, "app/global-not-found.tsx"), "utf8");
+  assert.ok(
+    notFoundPage.includes("Lost in the map.") && notFoundPage.includes("Page Not Found - GeoRetina AI"),
+    "Global 404 page must match GeoRetina AI's 'Lost in the map.' screen"
+  );
 
   assert.ok(fs.existsSync(path.join(ROOT, "app/fonts/GeistVF.woff")), "Shared GeistVF.woff missing");
   assert.ok(

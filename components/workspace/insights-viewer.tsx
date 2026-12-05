@@ -523,87 +523,95 @@ export default function InsightsViewer({
   useEffect(() => {
     if (isStudioLayout || !mapContainerRef.current || mapInstanceRef.current) return;
 
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
-      attributionControl: false,
-      style: {
-        version: 8,
-        light: {
-          anchor: "viewport",
-          color: "#ffffff",
-          intensity: 0.45,
-          position: [1.15, 210, 30],
+    const probeCanvas = document.createElement("canvas");
+    if (!probeCanvas.getContext("webgl2")) return;
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        attributionControl: false,
+        style: {
+          version: 8,
+          light: {
+            anchor: "viewport",
+            color: "#ffffff",
+            intensity: 0.45,
+            position: [1.15, 210, 30],
+          },
+          sources: {
+            "google-satellite": {
+              type: "raster",
+              tiles: [getBasemapTileUrlTemplate("satellite")],
+              tileSize: 256,
+              maxzoom: 20,
+            },
+            "google-streets": {
+              type: "raster",
+              tiles: [getBasemapTileUrlTemplate("roadmap")],
+              tileSize: 256,
+              maxzoom: 20,
+            },
+            "google-hybrid": {
+              type: "raster",
+              tiles: [getBasemapTileUrlTemplate("hybrid")],
+              tileSize: 256,
+              maxzoom: 20,
+            },
+            "esri-labels": {
+              type: "raster",
+              tiles: [
+                "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+              ],
+              tileSize: 256,
+              maxzoom: 17,
+            },
+            "georetina-dem": {
+              type: "raster-dem",
+              tiles: [
+                "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+              ],
+              encoding: "terrarium",
+              tileSize: 256,
+              maxzoom: 14,
+            },
+          },
+          layers: [
+            {
+              id: "satellite-layer",
+              type: "raster",
+              source: "google-satellite",
+              layout: { visibility: "visible" },
+            },
+            {
+              id: "streets-layer",
+              type: "raster",
+              source: "google-streets",
+              layout: { visibility: "none" },
+            },
+            {
+              id: "hybrid-layer",
+              type: "raster",
+              source: "google-hybrid",
+              layout: { visibility: "none" },
+            },
+            {
+              id: "hybrid-labels-layer",
+              type: "raster",
+              source: "esri-labels",
+              layout: { visibility: "none" },
+            },
+          ],
         },
-        sources: {
-          "google-satellite": {
-            type: "raster",
-            tiles: [getBasemapTileUrlTemplate("satellite")],
-            tileSize: 256,
-            maxzoom: 20,
-          },
-          "google-streets": {
-            type: "raster",
-            tiles: [getBasemapTileUrlTemplate("roadmap")],
-            tileSize: 256,
-            maxzoom: 20,
-          },
-          "google-hybrid": {
-            type: "raster",
-            tiles: [getBasemapTileUrlTemplate("hybrid")],
-            tileSize: 256,
-            maxzoom: 20,
-          },
-          "esri-labels": {
-            type: "raster",
-            tiles: [
-              "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-            ],
-            tileSize: 256,
-            maxzoom: 17,
-          },
-          "georetina-dem": {
-            type: "raster-dem",
-            tiles: [
-              "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
-            ],
-            encoding: "terrarium",
-            tileSize: 256,
-            maxzoom: 14,
-          },
-        },
-        layers: [
-          {
-            id: "satellite-layer",
-            type: "raster",
-            source: "google-satellite",
-            layout: { visibility: "visible" },
-          },
-          {
-            id: "streets-layer",
-            type: "raster",
-            source: "google-streets",
-            layout: { visibility: "none" },
-          },
-          {
-            id: "hybrid-layer",
-            type: "raster",
-            source: "google-hybrid",
-            layout: { visibility: "none" },
-          },
-          {
-            id: "hybrid-labels-layer",
-            type: "raster",
-            source: "esri-labels",
-            layout: { visibility: "none" },
-          },
-        ],
-      },
-      center: [-92, 42],
-      zoom: 2.2,
-      pitch: 0,
-      bearing: 0,
-      maxPitch: 75,
-    });
+        center: [-92, 42],
+        zoom: 2.2,
+        pitch: 0,
+        bearing: 0,
+        maxPitch: 75,
+      });
+    } catch {
+      return;
+    }
 
     const scaleCtrl = new maplibregl.ScaleControl({
       maxWidth: 96,

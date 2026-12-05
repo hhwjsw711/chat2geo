@@ -31,6 +31,7 @@ interface ButtonsStore {
 
   // New state for sidebar collapse
   isSidebarCollapsed: boolean; // State for whether the sidebar is collapsed
+  setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebarCollapse: () => void; // Function to toggle the sidebar collapse state
 
   activeBasemap: BasemapType;
@@ -89,6 +90,10 @@ export const useButtonsStore = create<ButtonsStore>((set) => ({
 
   // State for sidebar collapse
   isSidebarCollapsed: false, // Default to expanded
+  setSidebarCollapsed: (collapsed) =>
+    set(() => ({
+      isSidebarCollapsed: collapsed,
+    })),
   toggleSidebarCollapse: () =>
     set((state) => ({
       isSidebarCollapsed: !state.isSidebarCollapsed, // Toggle collapse state

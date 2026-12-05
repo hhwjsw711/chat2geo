@@ -35,6 +35,7 @@ export default function StudioMapCanvas({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const syncedLayerIdsRef = useRef<string[]>([]);
   const [googleBasemapActive, setGoogleBasemapActive] = useState(false);
+  const [mapInitError, setMapInitError] = useState<string | null>(null);
 
   const basemap = useStudioStore((s) => s.basemap);
   const basemapVisible = useStudioStore((s) => s.basemapVisible);
@@ -56,71 +57,90 @@ export default function StudioMapCanvas({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      attributionControl: false,
-      style: {
-        version: 8,
-        sources: {
-          "studio-satellite": {
-            type: "raster",
-            tiles: [getBasemapTileUrlTemplate("satellite")],
-            tileSize: 256,
-            maxzoom: 20,
+    const probeCanvas = document.createElement("canvas");
+    const gl = probeCanvas.getContext("webgl2");
+    if (!gl) {
+      setMapInitError(
+        "WebGL2 is required to display the interactive map canvas. Enable hardware acceleration or open in a WebGL2-capable browser."
+      );
+      return;
+    }
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        attributionControl: false,
+        style: {
+          version: 8,
+          sources: {
+            "studio-satellite": {
+              type: "raster",
+              tiles: [getBasemapTileUrlTemplate("satellite")],
+              tileSize: 256,
+              maxzoom: 20,
+            },
+            "studio-streets": {
+              type: "raster",
+              tiles: [getBasemapTileUrlTemplate("roadmap")],
+              tileSize: 256,
+              maxzoom: 20,
+            },
+            "studio-hybrid": {
+              type: "raster",
+              tiles: [getBasemapTileUrlTemplate("hybrid")],
+              tileSize: 256,
+              maxzoom: 20,
+            },
+            "studio-hybrid-labels-fallback": {
+              type: "raster",
+              tiles: [
+                "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+              ],
+              tileSize: 256,
+              maxzoom: 17,
+            },
           },
-          "studio-streets": {
-            type: "raster",
-            tiles: [getBasemapTileUrlTemplate("roadmap")],
-            tileSize: 256,
-            maxzoom: 20,
-          },
-          "studio-hybrid": {
-            type: "raster",
-            tiles: [getBasemapTileUrlTemplate("hybrid")],
-            tileSize: 256,
-            maxzoom: 20,
-          },
-          "studio-hybrid-labels-fallback": {
-            type: "raster",
-            tiles: [
-              "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-            ],
-            tileSize: 256,
-            maxzoom: 17,
-          },
+          layers: [
+            {
+              id: "studio-satellite-layer",
+              type: "raster",
+              source: "studio-satellite",
+              layout: { visibility: "visible" },
+            },
+            {
+              id: "studio-streets-layer",
+              type: "raster",
+              source: "studio-streets",
+              layout: { visibility: "none" },
+            },
+            {
+              id: "studio-hybrid-layer",
+              type: "raster",
+              source: "studio-hybrid",
+              layout: { visibility: "none" },
+            },
+            {
+              id: "studio-hybrid-labels-layer",
+              type: "raster",
+              source: "studio-hybrid-labels-fallback",
+              layout: { visibility: "none" },
+            },
+          ],
         },
-        layers: [
-          {
-            id: "studio-satellite-layer",
-            type: "raster",
-            source: "studio-satellite",
-            layout: { visibility: "visible" },
-          },
-          {
-            id: "studio-streets-layer",
-            type: "raster",
-            source: "studio-streets",
-            layout: { visibility: "none" },
-          },
-          {
-            id: "studio-hybrid-layer",
-            type: "raster",
-            source: "studio-hybrid",
-            layout: { visibility: "none" },
-          },
-          {
-            id: "studio-hybrid-labels-layer",
-            type: "raster",
-            source: "studio-hybrid-labels-fallback",
-            layout: { visibility: "none" },
-          },
-        ],
-      },
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      pitch: 0,
-      bearing: 0,
-    });
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        pitch: 0,
+        bearing: 0,
+      });
+    } catch (err) {
+      setMapInitError(
+        err instanceof Error
+          ? err.message
+          : "WebGL2 is required to display the interactive map canvas."
+      );
+      return;
+    }
 
     map.addControl(
       new maplibregl.AttributionControl({
@@ -274,7 +294,11 @@ export default function StudioMapCanvas({
     return () => {
       resizeObserver.disconnect();
       mapActionsRef.current = null;
-      map.remove();
+      try {
+        map.remove();
+      } catch {
+        // Ignore MapLibre teardown error when WebGL context was already lost
+      }
       mapRef.current = null;
       setMapReady(false);
     };
@@ -552,8 +576,18 @@ export default function StudioMapCanvas({
     <div className="flex h-full w-full flex-col overflow-hidden">
       {/* Map Viewport */}
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div className="h-full w-full bg-muted">
+        <div className="relative h-full w-full bg-muted">
           <div id="studio-map" ref={containerRef} className="h-full w-full" />
+          {mapInitError && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-muted/95 p-6 text-center">
+              <p className="text-sm font-medium text-foreground">
+                Interactive 3D/WebGL2 map canvas is unavailable in this browser context
+              </p>
+              <p className="max-w-md text-xs text-muted-foreground">
+                {mapInitError}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Live status toast region */}

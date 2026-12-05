@@ -78,6 +78,7 @@ const geeClosure = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
+    globalNotFound: true,
     serverActions: {
       bodySizeLimit: "20mb",
     },
