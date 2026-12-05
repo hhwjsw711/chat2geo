@@ -245,36 +245,63 @@ export async function uploadFileToGoogleDrive(
 }
 
 export async function listOneDriveFiles(accessToken: string): Promise<ExternalDriveFile[]> {
-  const res = await fetch(
-    "https://graph.microsoft.com/v1.0/me/drive/root/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-    }
-  );
-  if (!res.ok) {
-    throw new Error(`OneDrive list failed (${res.status})`);
-  }
-  const json = (await res.json()) as {
-    value?: Array<{
-      id: string;
-      name: string;
-      size?: number;
-      lastModifiedDateTime?: string;
-      webUrl?: string;
-      file?: { mimeType?: string };
-    }>;
+  type GraphDriveItem = {
+    id: string;
+    name: string;
+    size?: number;
+    lastModifiedDateTime?: string;
+    webUrl?: string;
+    file?: { mimeType?: string };
   };
-  return (json.value ?? [])
-    .filter((item) => Boolean(item.file))
-    .map((f) => ({
-      id: f.id,
-      name: f.name,
-      mimeType: f.file?.mimeType || "application/octet-stream",
-      sizeBytes: Number(f.size ?? 0),
-      modifiedAt: f.lastModifiedDateTime || new Date().toISOString(),
-      webUrl: f.webUrl,
-    }));
+
+  const mapItems = (items: GraphDriveItem[], prefix = ""): ExternalDriveFile[] =>
+    items
+      .filter((item) => Boolean(item.file))
+      .map((f) => ({
+        id: f.id,
+        name: prefix ? `${prefix}/${f.name}` : f.name,
+        mimeType: f.file?.mimeType || "application/octet-stream",
+        sizeBytes: Number(f.size ?? 0),
+        modifiedAt: f.lastModifiedDateTime || new Date().toISOString(),
+        webUrl: f.webUrl,
+      }));
+
+  const [rootRes, folderRes] = await Promise.all([
+    fetch(
+      "https://graph.microsoft.com/v1.0/me/drive/root/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      }
+    ),
+    fetch(
+      "https://graph.microsoft.com/v1.0/me/drive/root:/GeoRetina:/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      }
+    ).catch(() => null),
+  ]);
+
+  if (!rootRes.ok) {
+    throw new Error(`OneDrive list failed (${rootRes.status})`);
+  }
+  const rootJson = (await rootRes.json()) as { value?: GraphDriveItem[] };
+  const combined = new Map<string, ExternalDriveFile>();
+
+  if (folderRes?.ok) {
+    const folderJson = (await folderRes.json().catch(() => ({}))) as { value?: GraphDriveItem[] };
+    for (const item of mapItems(folderJson.value ?? [], "GeoRetina")) {
+      combined.set(item.id, item);
+    }
+  }
+  for (const item of mapItems(rootJson.value ?? [])) {
+    if (!combined.has(item.id)) combined.set(item.id, item);
+  }
+
+  return Array.from(combined.values()).sort(
+    (a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime()
+  );
 }
 
 export async function uploadFileToOneDrive(
