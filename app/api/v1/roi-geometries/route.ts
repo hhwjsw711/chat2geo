@@ -1,5 +1,6 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
+import { isValidGeoJsonGeometry } from "@/lib/geospatial/geojson-validation";
 import {
   assertRoiWithinAreaLimit,
   createRoiGeometry,
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
 
   let body: {
     name?: string;
-    geometry?: GeoJSON.Geometry;
+    geometry?: unknown;
     chatId?: string;
     source?: "drawn" | "uploaded" | "geocoded" | "generated" | "api";
   };
@@ -49,8 +50,8 @@ export async function POST(request: Request) {
   } catch {
     return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
   }
-  if (!body.geometry) {
-    return apiV1Error("INVALID_INPUT", "GeoJSON geometry is required.", 400, {
+  if (!isValidGeoJsonGeometry(body.geometry)) {
+    return apiV1Error("INVALID_INPUT", "Valid GeoJSON geometry is required.", 400, {
       rateKey: ctx.userId,
     });
   }

@@ -71,7 +71,9 @@ import {
 
 export { flushSupabaseSyncs, getPublicReportFromSupabaseBySlug };
 
-const PRIMARY_DATA_DIR = path.join(process.cwd(), ".chat2geo-data");
+const PRIMARY_DATA_DIR =
+  process.env.CHAT2GEO_DATA_DIR?.trim() ||
+  path.join(process.cwd(), ".chat2geo-data");
 const FALLBACK_DATA_DIR = path.join(os.tmpdir(), "chat2geo-data");
 let activeDataDir = PRIMARY_DATA_DIR;
 let usingEphemeralTmp = false;
