@@ -63,6 +63,7 @@ interface WorkspaceState {
 
   integrations: Record<string, IntegrationStatusItem>;
   integrationsHydrated: boolean;
+  integrationsLoading: boolean;
   hydrateIntegrationsFromServer: () => Promise<void>;
   setIntegrationState: (
     provider: IntegrationStatusItem["provider"],
@@ -437,21 +438,33 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
   integrations: {},
   integrationsHydrated: false,
+  integrationsLoading: false,
   hydrateIntegrationsFromServer: async () => {
     if (typeof window === "undefined") return;
+    if (get().integrationsLoading) return;
+    set({ integrationsLoading: true });
     try {
       const res = await fetch("/api/integrations");
-      if (!res.ok) return;
+      if (!res.ok) {
+        set({ integrationsLoading: false });
+        return;
+      }
       const data = (await res.json()) as { integrations?: IntegrationStatusItem[] };
       if (Array.isArray(data.integrations)) {
         const map: Record<string, IntegrationStatusItem> = {};
         for (const item of data.integrations) {
           map[item.provider] = item;
         }
-        set({ integrations: map, integrationsHydrated: true });
+        set({
+          integrations: map,
+          integrationsHydrated: true,
+          integrationsLoading: false,
+        });
+      } else {
+        set({ integrationsLoading: false });
       }
     } catch {
-      // ignore offline errors
+      set({ integrationsLoading: false });
     }
   },
   setIntegrationState: (provider, item) =>

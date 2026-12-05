@@ -330,6 +330,24 @@ export default function GooglePhotorealistic3D({
   const maps3dLibRef = useRef<Maps3DLibrary | null>(null);
   const overlayNodesRef = useRef<HTMLElement[]>([]);
   const lastCameraRevisionRef = useRef<number>(cameraRevision);
+  const cameraRevisionRef = useRef<number>(cameraRevision);
+  cameraRevisionRef.current = cameraRevision;
+  const latestCameraRef = useRef({
+    lat: center.lat,
+    lng: center.lng,
+    zoom,
+    tilt,
+    heading,
+  });
+  latestCameraRef.current = {
+    lat: center.lat,
+    lng: center.lng,
+    zoom,
+    tilt,
+    heading,
+  };
+  const latestModeRef = useRef(mode);
+  latestModeRef.current = mode;
 
   const [loadingStep, setLoadingStep] = useState<number>(1);
   const [loading, setLoading] = useState(true);
@@ -397,12 +415,15 @@ export default function GooglePhotorealistic3D({
         maps3dLibRef.current = maps3d;
         setLoadingStep(3);
 
+        // Read the latest camera & mode refs (handles any flyTo/mode updates that arrived while loading)
+        const cam = latestCameraRef.current;
+        const activeMode = latestModeRef.current;
         const el = new Map3DElementCtor({
-          center: { lat: center.lat, lng: center.lng, altitude: 0 },
-          range: zoomToRangeMeters(zoom, center.lat),
-          tilt: Math.max(0, Math.min(67.5, tilt)),
-          heading,
-          mode: mode === "satellite" ? "SATELLITE" : "HYBRID",
+          center: { lat: cam.lat, lng: cam.lng, altitude: 0 },
+          range: zoomToRangeMeters(cam.zoom, cam.lat),
+          tilt: Math.max(0, Math.min(67.5, cam.tilt)),
+          heading: cam.heading,
+          mode: activeMode === "satellite" ? "SATELLITE" : "HYBRID",
         });
 
         el.style.width = "100%";
@@ -433,6 +454,7 @@ export default function GooglePhotorealistic3D({
         hostEl.innerHTML = "";
         hostEl.appendChild(el);
         mapElRef.current = el;
+        lastCameraRevisionRef.current = cameraRevisionRef.current;
 
         setLoadingStep(4);
         syncOverlays(el, maps3d, layersRef.current);
@@ -489,7 +511,6 @@ export default function GooglePhotorealistic3D({
   // Sync external camera updates (e.g., address search flyTo, zoom-to-layer, zoom-to-ROI)
   useEffect(() => {
     if (cameraRevision === lastCameraRevisionRef.current) return;
-    lastCameraRevisionRef.current = cameraRevision;
     const el = mapElRef.current as unknown as {
       flyCameraTo?: (opts: Record<string, unknown>) => void;
       center?: { lat: number; lng: number; altitude: number };
@@ -497,7 +518,10 @@ export default function GooglePhotorealistic3D({
       tilt?: number;
       heading?: number;
     } | null;
+    // If Map3DElement is still initializing, leave lastCameraRevisionRef untouched;
+    // mount will read latestCameraRef directly once importLibrary("maps3d") resolves.
     if (!el) return;
+    lastCameraRevisionRef.current = cameraRevision;
 
     const endCamera = {
       center: { lat: center.lat, lng: center.lng, altitude: 0 },

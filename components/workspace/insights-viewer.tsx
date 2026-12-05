@@ -449,7 +449,9 @@ export default function InsightsViewer({
   const [show3DBuildings, setShow3DBuildings] = useState<boolean>(true);
   const [googleBasemapActive, setGoogleBasemapActive] = useState<boolean>(false);
   const [photorealistic3dAvailable, setPhotorealistic3dAvailable] =
-    useState<boolean>(false);
+    useState<boolean>(() =>
+      (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim().length > 0
+    );
   const [threeDEngineMode, setThreeDEngineMode] = useState<
     "buildings" | "photorealistic"
   >("buildings");
@@ -1281,6 +1283,42 @@ export default function InsightsViewer({
     src.setData({ type: "FeatureCollection", features });
   }, [roiGeometries, mapReady]);
 
+  const flyMapAnd3DTo = useCallback(
+    (
+      center: [number, number],
+      zoom: number,
+      bounds?: [[number, number], [number, number]]
+    ) => {
+      const map = mapInstanceRef.current;
+      if (map) {
+        try {
+          if (
+            bounds &&
+            Number.isFinite(bounds[0][0]) &&
+            Number.isFinite(bounds[0][1]) &&
+            Number.isFinite(bounds[1][0]) &&
+            Number.isFinite(bounds[1][1]) &&
+            (bounds[0][0] !== bounds[1][0] || bounds[0][1] !== bounds[1][1])
+          ) {
+            map.fitBounds(bounds, { padding: 64, duration: 900, maxZoom: 16 });
+          } else {
+            map.flyTo({ center, zoom, duration: 900 });
+          }
+        } catch {
+          // ignore map transition error if style is reloading
+        }
+      }
+      setPhoto3DCamera((prev) => ({
+        ...prev,
+        lng: center[0],
+        lat: center[1],
+        zoom: Math.max(4, Math.min(18, zoom)),
+      }));
+      setThreeDCameraRevision((r) => r + 1);
+    },
+    []
+  );
+
   // Fly ONLY when focusedLayerId explicitly changes or a genuinely NEW analysis layer is added (never on reorder/delete/opacity)
   const sessionLayersRef = useRef(sessionLayers);
   sessionLayersRef.current = sessionLayers;
@@ -1292,8 +1330,7 @@ export default function InsightsViewer({
   );
 
   useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map || !mapReady) return;
+    if (!mapReady && insightsTab !== "3d") return;
     const layersSnapshot = sessionLayersRef.current;
     const newlyAdded = layersSnapshot.find(
       (l) => !seenLayerIdsRef.current.has(l.id)
@@ -1311,16 +1348,8 @@ export default function InsightsViewer({
       ? layersSnapshot.find((l) => l.id === focusedLayerId)
       : newlyAdded;
     if (!target) return;
-    try {
-      map.flyTo({
-        center: target.center,
-        zoom: target.zoom,
-        duration: 850,
-      });
-    } catch {
-      // ignore
-    }
-  }, [mapReady, focusedLayerId, layerIdsSignature]);
+    flyMapAnd3DTo(target.center, target.zoom);
+  }, [mapReady, insightsTab, focusedLayerId, layerIdsSignature, flyMapAnd3DTo]);
 
   // Real Interactive Draw ROI Map Event Handlers
   const cancelRoiDrawing = useCallback(() => {
@@ -1775,28 +1804,32 @@ export default function InsightsViewer({
     [removeRoiGeometry]
   );
 
-  const handleZoomToRoi = useCallback((geometry: GeoJSON.Geometry) => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    try {
-      const [w, s, e, n] = turf.bbox({
-        type: "Feature",
-        properties: {},
-        geometry,
-      });
-      if (Number.isFinite(w) && Number.isFinite(e)) {
-        map.fitBounds(
-          [
-            [w, s],
-            [e, n],
-          ],
-          { padding: 56, duration: 700, maxZoom: 15 }
-        );
+  const handleZoomToRoi = useCallback(
+    (geometry: GeoJSON.Geometry) => {
+      try {
+        const [w, s, e, n] = turf.bbox({
+          type: "Feature",
+          properties: {},
+          geometry,
+        });
+        if (Number.isFinite(w) && Number.isFinite(s) && Number.isFinite(e) && Number.isFinite(n)) {
+          const span = Math.max(Math.abs(e - w), Math.abs(n - s), 0.002);
+          const approxZoom = Math.max(5, Math.min(15, Math.round(Math.log2(360 / span))));
+          flyMapAnd3DTo(
+            [(w + e) / 2, (s + n) / 2],
+            approxZoom,
+            [
+              [w, s],
+              [e, n],
+            ]
+          );
+        }
+      } catch {
+        // ignore invalid geometry
       }
-    } catch {
-      // ignore invalid geometry
-    }
-  }, []);
+    },
+    [flyMapAnd3DTo]
+  );
 
   // Live Google Places autocomplete lookup for global address search
   const [liveAddressResults, setLiveAddressResults] = useState<
@@ -1810,6 +1843,9 @@ export default function InsightsViewer({
       zoom?: number;
     }>
   >([]);
+  const suppressPlacesQueryRef = useRef<string | null>(null);
+  const addressGeocodeAbortRef = useRef<AbortController | null>(null);
+  const addressGeocodeSeqRef = useRef(0);
 
   useEffect(() => {
     setAddressActiveIndex(0);
@@ -1847,10 +1883,22 @@ export default function InsightsViewer({
   }, [insightsTab, threeDEngineMode]);
 
   useEffect(() => {
-    if (!addressSearchOpen) return;
-    const q = addressQuery.trim();
-    if (q.length < 2) {
+    if (!addressSearchOpen) {
       setLiveAddressResults([]);
+      suppressPlacesQueryRef.current = null;
+      addressGeocodeAbortRef.current?.abort();
+      addressGeocodeAbortRef.current = null;
+      addressGeocodeSeqRef.current += 1;
+      setAddressResolving(false);
+      return;
+    }
+    const q = addressQuery.trim();
+    if (suppressPlacesQueryRef.current !== null && q === suppressPlacesQueryRef.current) {
+      return;
+    }
+    // Always clear previous query's suggestions immediately so pressing Enter during debounce never uses stale results
+    setLiveAddressResults([]);
+    if (q.length < 2) {
       return;
     }
     const controller = new AbortController();
@@ -2104,36 +2152,50 @@ export default function InsightsViewer({
     zoom?: number;
   }> = liveAddressResults.length > 0 ? liveAddressResults : curatedMatches;
 
-  const flyMapAnd3DTo = useCallback(
-    (
-      center: [number, number],
-      zoom: number,
-      bounds?: [[number, number], [number, number]]
-    ) => {
-      const map = mapInstanceRef.current;
-      if (map) {
-        if (
-          bounds &&
-          Number.isFinite(bounds[0][0]) &&
-          Number.isFinite(bounds[0][1]) &&
-          Number.isFinite(bounds[1][0]) &&
-          Number.isFinite(bounds[1][1]) &&
-          (bounds[0][0] !== bounds[1][0] || bounds[0][1] !== bounds[1][1])
-        ) {
-          map.fitBounds(bounds, { padding: 64, duration: 900, maxZoom: 16 });
-        } else {
-          map.flyTo({ center, zoom, duration: 900 });
+  const resolveAddressViaGeocode = useCallback(
+    async (payload: { placeId?: string; address: string }) => {
+      addressGeocodeAbortRef.current?.abort();
+      const controller = new AbortController();
+      addressGeocodeAbortRef.current = controller;
+      const reqSeq = ++addressGeocodeSeqRef.current;
+
+      setAddressResolving(true);
+      try {
+        const res = await fetch("/api/services/google-maps/geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            placeId: payload.placeId,
+            address: payload.address,
+            limit: 1,
+          }),
+          signal: controller.signal,
+        });
+        if (reqSeq !== addressGeocodeSeqRef.current) return;
+        if (res.ok) {
+          const data = (await res.json()) as {
+            results?: Array<{
+              bounds?: [[number, number], [number, number]];
+              geometry?: { location?: { lat: number; lng: number } };
+            }>;
+          };
+          if (reqSeq !== addressGeocodeSeqRef.current) return;
+          const first = data.results?.[0];
+          const loc = first?.geometry?.location;
+          if (loc && Number.isFinite(loc.lng) && Number.isFinite(loc.lat)) {
+            setAddressSearchOpen(false);
+            flyMapAnd3DTo([loc.lng, loc.lat], 13.5, first?.bounds);
+          }
+        }
+      } catch {
+        // Ignore abort / transient error; keep overlay open for user retry
+      } finally {
+        if (reqSeq === addressGeocodeSeqRef.current) {
+          setAddressResolving(false);
         }
       }
-      setPhoto3DCamera((prev) => ({
-        ...prev,
-        lng: center[0],
-        lat: center[1],
-        zoom: Math.max(4, Math.min(18, zoom)),
-      }));
-      setThreeDCameraRevision((r) => r + 1);
     },
-    []
+    [flyMapAnd3DTo]
   );
 
   const handleSelectAddressSuggestion = useCallback(
@@ -2146,62 +2208,99 @@ export default function InsightsViewer({
       bounds?: [[number, number], [number, number]];
       zoom?: number;
     }) => {
+      suppressPlacesQueryRef.current = item.title.trim();
       setAddressQuery(item.title);
       if (item.center) {
+        addressGeocodeAbortRef.current?.abort();
+        addressGeocodeSeqRef.current += 1;
+        setAddressResolving(false);
         setAddressSearchOpen(false);
         flyMapAnd3DTo(item.center, item.zoom ?? 13, item.bounds);
         return;
       }
 
-      setAddressResolving(true);
-      try {
-        const res = await fetch("/api/services/google-maps/geocode", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            placeId: item.placeId,
-            address: item.fullText || `${item.title}, ${item.subtitle}`,
-            limit: 1,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            results?: Array<{
-              bounds?: [[number, number], [number, number]];
-              geometry?: { location?: { lat: number; lng: number } };
-            }>;
-          };
-          const first = data.results?.[0];
-          const loc = first?.geometry?.location;
-          if (loc && Number.isFinite(loc.lng) && Number.isFinite(loc.lat)) {
-            setAddressSearchOpen(false);
-            flyMapAnd3DTo([loc.lng, loc.lat], 13.5, first?.bounds);
-          }
-        }
-      } catch {
-        // Keep overlay open on transient error
-      } finally {
-        setAddressResolving(false);
-      }
+      await resolveAddressViaGeocode({
+        placeId: item.placeId,
+        address: item.fullText || `${item.title}, ${item.subtitle}`,
+      });
     },
-    [flyMapAnd3DTo]
+    [flyMapAnd3DTo, resolveAddressViaGeocode]
   );
+
+  const handleSubmitRawAddress = useCallback(
+    async (rawInput: string) => {
+      const trimmed = rawInput.trim();
+      if (!trimmed) return;
+
+      // Support direct "lat, lng" coordinate entry without round-tripping
+      const coordMatch = trimmed.match(
+        /^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/
+      );
+      if (coordMatch) {
+        const lat = Number(coordMatch[1]);
+        const lng = Number(coordMatch[2]);
+        if (
+          Number.isFinite(lat) &&
+          Number.isFinite(lng) &&
+          lat >= -90 &&
+          lat <= 90 &&
+          lng >= -180 &&
+          lng <= 180
+        ) {
+          addressGeocodeAbortRef.current?.abort();
+          addressGeocodeSeqRef.current += 1;
+          setAddressResolving(false);
+          setAddressSearchOpen(false);
+          flyMapAnd3DTo([lng, lat], 14);
+          return;
+        }
+      }
+
+      suppressPlacesQueryRef.current = trimmed;
+      await resolveAddressViaGeocode({ address: trimmed });
+    },
+    [flyMapAnd3DTo, resolveAddressViaGeocode]
+  );
+
+  const handleSubmitAddressSearch = useCallback(() => {
+    const trimmed = addressQuery.trim();
+    if (!trimmed) return;
+    const picked =
+      addressSuggestions[addressActiveIndex] ?? addressSuggestions[0];
+    if (picked) {
+      void handleSelectAddressSuggestion(picked);
+    } else {
+      void handleSubmitRawAddress(trimmed);
+    }
+  }, [
+    addressQuery,
+    addressSuggestions,
+    addressActiveIndex,
+    handleSelectAddressSuggestion,
+    handleSubmitRawAddress,
+  ]);
 
   const threeDOverlayLayers = useMemo<Overlay3DLayer[]>(() => {
     const out: Overlay3DLayer[] = [];
-    for (const layer of sessionLayers) {
+    for (const layer of combinedLayers) {
       if (!layer.visible) continue;
       const primaryColor = layer.legend?.[0]?.color || "#397D49";
+      const resolvedGeoJson =
+        layer.geojson && layer.geojson.features.length > 0
+          ? layer.geojson
+          : layer.id === CENTRAL_PARK_LAYER.id
+          ? buildCentralParkPresetGeoJson()
+          : undefined;
       out.push({
         id: layer.id,
         name: layer.name,
         color: primaryColor,
         opacity: layer.opacity,
         visible: layer.visible,
-        geojson: layer.geojson,
+        geojson: resolvedGeoJson,
         bounds: layer.bounds,
         center: layer.center,
-        isRaster: layer.kind === "raster",
+        isRaster: layer.kind === "raster" && !resolvedGeoJson,
       });
     }
     for (const roi of roiGeometries) {
@@ -2226,7 +2325,7 @@ export default function InsightsViewer({
       });
     }
     return out;
-  }, [sessionLayers, roiGeometries]);
+  }, [combinedLayers, roiGeometries]);
 
   const handleZoomToLayer = (layer: AnalysisMapLayer) => {
     flyMapAnd3DTo(layer.center, layer.zoom, layer.bounds);
@@ -2812,7 +2911,15 @@ export default function InsightsViewer({
 
             {/* Real 3D Terrain & Global 3D Buildings Controls Chip */}
             {insightsTab === "3d" && (
-              <div className="absolute top-2.5 right-2.5 z-20 flex flex-wrap items-center gap-1.5 rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-xs shadow-md backdrop-blur-md">
+              <div
+                className={`absolute right-2.5 z-30 flex flex-wrap items-center gap-1.5 rounded-full border border-border/60 bg-background/90 px-2.5 py-1 text-xs shadow-md backdrop-blur-md ${
+                  isROIDrawingActive ||
+                  measureMode !== "off" ||
+                  Boolean(topVisibleLayer)
+                    ? "top-12"
+                    : "top-2.5"
+                }`}
+              >
                 {photorealistic3dAvailable && (
                   <>
                     <div className="flex items-center rounded-full bg-foreground/5 p-0.5">
@@ -3905,7 +4012,10 @@ export default function InsightsViewer({
                         aria-controls="map-address-search-listbox"
                         aria-label="Enter an address"
                         value={addressQuery}
-                        onChange={(e) => setAddressQuery(e.target.value)}
+                        onChange={(e) => {
+                          suppressPlacesQueryRef.current = null;
+                          setAddressQuery(e.target.value);
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "ArrowDown" && addressSuggestions.length > 0) {
                             e.preventDefault();
@@ -3921,16 +4031,10 @@ export default function InsightsViewer({
                               (prev - 1 + addressSuggestions.length) %
                               addressSuggestions.length
                             );
-                          } else if (
-                            e.key === "Enter" &&
-                            addressSuggestions.length > 0
-                          ) {
+                          } else if (e.key === "Enter") {
                             e.preventDefault();
-                            const picked =
-                              addressSuggestions[addressActiveIndex] ??
-                              addressSuggestions[0];
-                            if (picked) {
-                              void handleSelectAddressSuggestion(picked);
+                            if (!addressResolving) {
+                              handleSubmitAddressSearch();
                             }
                           } else if (e.key === "Escape") {
                             e.preventDefault();
@@ -3943,15 +4047,8 @@ export default function InsightsViewer({
                       <button
                         type="button"
                         aria-label="Submit address search"
-                        disabled={addressResolving}
-                        onClick={() => {
-                          const picked =
-                            addressSuggestions[addressActiveIndex] ??
-                            addressSuggestions[0];
-                          if (picked) {
-                            void handleSelectAddressSuggestion(picked);
-                          }
-                        }}
+                        disabled={addressResolving || addressQuery.trim().length === 0}
+                        onClick={handleSubmitAddressSearch}
                         className="cursor-pointer justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 py-2 absolute inset-y-0 left-0 flex items-center px-2"
                       >
                         <SearchIcon

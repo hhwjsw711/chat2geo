@@ -176,6 +176,7 @@ export default function ChatInputV2({
   const setUnitSystem = useWorkspaceStore((s) => s.setUnitSystem);
   const integrations = useWorkspaceStore((s) => s.integrations);
   const integrationsHydrated = useWorkspaceStore((s) => s.integrationsHydrated);
+  const integrationsLoading = useWorkspaceStore((s) => s.integrationsLoading);
   const hydrateIntegrationsFromServer = useWorkspaceStore(
     (s) => s.hydrateIntegrationsFromServer
   );
@@ -1424,7 +1425,13 @@ export default function ChatInputV2({
             </DropdownMenu>
 
             {/* Integrations Dropdown with Live Status */}
-            <DropdownMenu>
+            <DropdownMenu
+              onOpenChange={(open) => {
+                if (open && !integrationsHydrated && !integrationsLoading) {
+                  void hydrateIntegrationsFromServer();
+                }
+              }}
+            >
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -1477,7 +1484,7 @@ export default function ChatInputV2({
                         className="shrink-0 object-contain"
                       />
                       <span className="flex-1 truncate text-sm">{vendor.name}</span>
-                      {!integrationsHydrated ? (
+                      {integrationsLoading ? (
                         <span className="ml-auto flex h-7 w-20 shrink-0 items-center justify-center">
                           <span
                             aria-hidden="true"
