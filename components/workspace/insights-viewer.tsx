@@ -432,13 +432,19 @@ export default function InsightsViewer({
   mapReadyRef.current = mapReady;
   const is3DModeRef = useRef(insightsTab === "3d");
   is3DModeRef.current = insightsTab === "3d";
-  const prevInsightsTabRef = useRef(insightsTab);
+  const appliedTabForMapRef = useRef<"map" | "3d" | "report" | null>(null);
   const hasExplicit3DCameraRef = useRef(false);
   const pendingMapFlyRef = useRef<{
     center: [number, number];
     zoom: number;
     bounds?: [[number, number], [number, number]];
   } | null>(null);
+  const activeFlyTargetRef = useRef<{
+    center: [number, number];
+    zoom: number;
+    bounds?: [[number, number], [number, number]];
+  } | null>(null);
+  const activeFlyTokenRef = useRef(0);
 
   // Map click Identify state
   const [identifiedMapFeature, setIdentifiedMapFeature] = useState<{
@@ -842,13 +848,65 @@ export default function InsightsViewer({
     };
   }, [basemapOption, mapReady]);
 
+  const runMapFlyTarget = useCallback(
+    (
+      map: maplibregl.Map,
+      target: {
+        center: [number, number];
+        zoom: number;
+        bounds?: [[number, number], [number, number]];
+      },
+      pitchOpt: { pitch?: number; bearing?: number }
+    ) => {
+      const token = ++activeFlyTokenRef.current;
+      try {
+        map.stop();
+        activeFlyTargetRef.current = target;
+        map.once("moveend", () => {
+          if (activeFlyTokenRef.current === token) {
+            activeFlyTargetRef.current = null;
+          }
+        });
+        if (
+          target.bounds &&
+          Number.isFinite(target.bounds[0][0]) &&
+          Number.isFinite(target.bounds[0][1]) &&
+          Number.isFinite(target.bounds[1][0]) &&
+          Number.isFinite(target.bounds[1][1]) &&
+          (target.bounds[0][0] !== target.bounds[1][0] ||
+            target.bounds[0][1] !== target.bounds[1][1])
+        ) {
+          map.fitBounds(target.bounds, {
+            padding: 64,
+            duration: 900,
+            maxZoom: 16,
+            ...pitchOpt,
+          });
+        } else {
+          map.flyTo({
+            center: target.center,
+            zoom: target.zoom,
+            duration: 900,
+            ...pitchOpt,
+          });
+        }
+      } catch {
+        if (activeFlyTokenRef.current === token) {
+          activeFlyTargetRef.current = null;
+        }
+      }
+    },
+    []
+  );
+
   // Real 3D Terrain + Global 3D Buildings (OpenFreeMap fill-extrusion) + Camera Pitch toggle
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
-    const justEntered3D =
-      prevInsightsTabRef.current !== "3d" && insightsTab === "3d";
-    prevInsightsTabRef.current = insightsTab;
+    const prevAppliedTab = appliedTabForMapRef.current;
+    appliedTabForMapRef.current = insightsTab;
+    const entered3D = insightsTab === "3d" && prevAppliedTab !== "3d";
+    const enteredMap = insightsTab === "map" && prevAppliedTab !== "map";
 
     try {
       if (insightsTab === "3d") {
@@ -929,36 +987,18 @@ export default function InsightsViewer({
         const pendingFly = pendingMapFlyRef.current;
         if (pendingFly) {
           pendingMapFlyRef.current = null;
-          if (
-            pendingFly.bounds &&
-            Number.isFinite(pendingFly.bounds[0][0]) &&
-            Number.isFinite(pendingFly.bounds[0][1]) &&
-            Number.isFinite(pendingFly.bounds[1][0]) &&
-            Number.isFinite(pendingFly.bounds[1][1]) &&
-            (pendingFly.bounds[0][0] !== pendingFly.bounds[1][0] ||
-              pendingFly.bounds[0][1] !== pendingFly.bounds[1][1])
-          ) {
-            map.fitBounds(pendingFly.bounds, {
-              padding: 64,
-              duration: 900,
-              maxZoom: 16,
-              pitch: 60,
-              bearing: -17.6,
-            });
-          } else {
-            map.flyTo({
-              center: pendingFly.center,
-              zoom: pendingFly.zoom,
-              pitch: 60,
-              bearing: -17.6,
-              duration: 900,
-            });
-          }
+          runMapFlyTarget(map, pendingFly, { pitch: 60, bearing: -17.6 });
+        } else if (entered3D && activeFlyTargetRef.current) {
+          // Continue in-flight flyTo destination while smoothly tilting into 3D
+          runMapFlyTarget(map, activeFlyTargetRef.current, {
+            pitch: 60,
+            bearing: -17.6,
+          });
         } else {
           if (
-            justEntered3D &&
+            entered3D &&
             !hasExplicit3DCameraRef.current &&
-            !map.isMoving()
+            !activeFlyTargetRef.current
           ) {
             const c = map.getCenter();
             setPhoto3DCamera({
@@ -970,7 +1010,7 @@ export default function InsightsViewer({
             });
           }
 
-          if (map.getPitch() < 20 && !map.isMoving()) {
+          if (entered3D && (map.getPitch() < 20 || map.isMoving())) {
             map.easeTo({
               pitch: 60,
               bearing: -17.6,
@@ -988,34 +1028,20 @@ export default function InsightsViewer({
         const pendingFly = pendingMapFlyRef.current;
         if (pendingFly) {
           pendingMapFlyRef.current = null;
-          if (
-            pendingFly.bounds &&
-            Number.isFinite(pendingFly.bounds[0][0]) &&
-            Number.isFinite(pendingFly.bounds[0][1]) &&
-            Number.isFinite(pendingFly.bounds[1][0]) &&
-            Number.isFinite(pendingFly.bounds[1][1]) &&
-            (pendingFly.bounds[0][0] !== pendingFly.bounds[1][0] ||
-              pendingFly.bounds[0][1] !== pendingFly.bounds[1][1])
-          ) {
-            map.fitBounds(pendingFly.bounds, {
-              padding: 64,
-              duration: 900,
-              maxZoom: 16,
-              pitch: 0,
-              bearing: 0,
-            });
-          } else {
-            map.flyTo({
-              center: pendingFly.center,
-              zoom: pendingFly.zoom,
-              pitch: 0,
-              bearing: 0,
-              duration: 900,
-            });
-          }
+          runMapFlyTarget(map, pendingFly, { pitch: 0, bearing: 0 });
         } else if (
-          (map.getPitch() > 0 || Math.abs(map.getBearing()) > 0.1) &&
-          !map.isMoving()
+          (enteredMap || prevAppliedTab === "3d") &&
+          activeFlyTargetRef.current
+        ) {
+          // Continue in-flight flyTo destination while returning flat to 2D
+          runMapFlyTarget(map, activeFlyTargetRef.current, {
+            pitch: 0,
+            bearing: 0,
+          });
+        } else if (
+          (enteredMap && prevAppliedTab === "3d") ||
+          map.getPitch() > 0 ||
+          Math.abs(map.getBearing()) > 0.1
         ) {
           map.easeTo({
             pitch: 0,
@@ -1027,7 +1053,13 @@ export default function InsightsViewer({
     } catch {
       // terrain / 3d buildings transition safe guard
     }
-  }, [insightsTab, terrainExaggeration, show3DBuildings, mapReady]);
+  }, [
+    insightsTab,
+    terrainExaggeration,
+    show3DBuildings,
+    mapReady,
+    runMapFlyTarget,
+  ]);
 
   // Structural key excludes opacity & visibility so slider drag / eye toggle updates in-place without tearing down raster tiles
   const is3DMode = insightsTab === "3d";
@@ -1338,31 +1370,11 @@ export default function InsightsViewer({
       const map = mapInstanceRef.current;
       if (map && mapReadyRef.current) {
         pendingMapFlyRef.current = null;
-        try {
-          const pitchOpt =
-            is3DModeRef.current && map.getPitch() < 20
-              ? { pitch: 60, bearing: -17.6 }
-              : {};
-          if (
-            bounds &&
-            Number.isFinite(bounds[0][0]) &&
-            Number.isFinite(bounds[0][1]) &&
-            Number.isFinite(bounds[1][0]) &&
-            Number.isFinite(bounds[1][1]) &&
-            (bounds[0][0] !== bounds[1][0] || bounds[0][1] !== bounds[1][1])
-          ) {
-            map.fitBounds(bounds, {
-              padding: 64,
-              duration: 900,
-              maxZoom: 16,
-              ...pitchOpt,
-            });
-          } else {
-            map.flyTo({ center, zoom, duration: 900, ...pitchOpt });
-          }
-        } catch {
-          // ignore map transition error if style is reloading
-        }
+        const pitchOpt =
+          is3DModeRef.current && map.getPitch() < 20
+            ? { pitch: 60, bearing: -17.6 }
+            : {};
+        runMapFlyTarget(map, { center, zoom, bounds }, pitchOpt);
       } else {
         pendingMapFlyRef.current = { center, zoom, bounds };
       }
@@ -1374,7 +1386,7 @@ export default function InsightsViewer({
       }));
       setThreeDCameraRevision((r) => r + 1);
     },
-    []
+    [runMapFlyTarget]
   );
 
   // Fly ONLY when focusedLayerId explicitly changes or a genuinely NEW analysis layer is added (never on reorder/delete/opacity)
@@ -2990,7 +3002,7 @@ export default function InsightsViewer({
                             map &&
                             mapReadyRef.current &&
                             !pendingMapFlyRef.current &&
-                            !map.isMoving()
+                            !activeFlyTargetRef.current
                           ) {
                             const c = map.getCenter();
                             setPhoto3DCamera({
