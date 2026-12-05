@@ -614,7 +614,7 @@ export default function ChatInputV2({
           className="pointer-events-none absolute bottom-full inset-x-0 z-[1200] mb-1"
         >
           <div className="mx-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem]">
-            <div className="pointer-events-auto ml-[26px] w-fit min-w-[240px] max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] text-popover-foreground shadow-xl">
+            <div className="animate-popover-in pointer-events-auto ml-[26px] w-fit min-w-[240px] max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] text-popover-foreground shadow-xl">
               <div className="px-4 py-3 bg-[hsl(var(--background-sidebar))] border-b border-[hsl(var(--sidebar-border))]">
                 <h3 className="text-sm font-semibold text-foreground">
                   Regions, Layers &amp; Files
@@ -672,7 +672,7 @@ export default function ChatInputV2({
           className="pointer-events-none absolute bottom-full inset-x-0 z-[1200]"
         >
           <div className="mx-auto w-full max-w-[25.5rem] md:max-w-lg lg:max-w-[38.75rem] xl:max-w-[45rem]">
-            <div className="pointer-events-auto ml-[26px] w-fit max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] shadow-xl">
+            <div className="animate-popover-in pointer-events-auto ml-[26px] w-fit max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] shadow-xl">
               <div className="px-4 py-3 bg-[hsl(var(--background-sidebar))] border-b border-[hsl(var(--sidebar-border))]">
                 <div className="flex items-center gap-4">
                   <svg
@@ -899,11 +899,11 @@ export default function ChatInputV2({
                         </button>
                       </div>
                       <div className="shrink-0 h-px mx-3 w-auto bg-[hsl(var(--chat-input-border))]" />
-                      <div className="p-3 pt-2 space-y-1 max-h-72 overflow-y-auto">
+                      <div className="p-3 pt-2 space-y-1 max-h-70 overflow-y-auto">
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))]! focus-visible:bg-[hsl(var(--hover))]! active:bg-[hsl(var(--hover))]! hover:text-foreground"
                         >
                           <span className="flex items-start gap-2 antialiased">
                             <UploadCloudIcon
@@ -923,7 +923,7 @@ export default function ChatInputV2({
                         <button
                           type="button"
                           onClick={handleSelectRoi}
-                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))]! focus-visible:bg-[hsl(var(--hover))]! active:bg-[hsl(var(--hover))]! hover:text-foreground"
                         >
                           <span className="flex items-start gap-2 antialiased">
                             <SelectRoiIcon
@@ -948,7 +948,7 @@ export default function ChatInputV2({
                             setAddOpen(false);
                             setLibraryOpen(true);
                           }}
-                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                          className="cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 flex p-2 h-auto justify-start w-full hover:bg-[hsl(var(--hover))]! focus-visible:bg-[hsl(var(--hover))]! active:bg-[hsl(var(--hover))]! hover:text-foreground"
                         >
                           <span className="flex items-start gap-2 antialiased">
                             <AssetLibraryIcon
@@ -1466,7 +1466,7 @@ export default function ChatInputV2({
                     <DropdownMenuItem
                       key={vendor.id}
                       onClick={() => router.push("/integrations")}
-                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5"
+                      className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 data-highlighted:bg-hover"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -1477,18 +1477,37 @@ export default function ChatInputV2({
                         className="shrink-0 object-contain"
                       />
                       <span className="flex-1 truncate text-sm">{vendor.name}</span>
-                      <span
-                        className={`ml-auto flex h-7 w-20 shrink-0 items-center justify-center gap-1 text-xs ${
-                          isConnected
-                            ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {isConnected && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        )}
-                        {isConnected ? "Connected" : "Connect"}
-                      </span>
+                      {!integrationsHydrated ? (
+                        <span className="ml-auto flex h-7 w-20 shrink-0 items-center justify-center">
+                          <span
+                            aria-hidden="true"
+                            className="shrink-0 animate-spin rounded-full size-3 text-muted-foreground"
+                            style={{
+                              backgroundColor:
+                                "color-mix(in srgb, currentcolor 18%, transparent 82%)",
+                              backgroundImage:
+                                "conic-gradient(transparent 30%, currentcolor)",
+                              mask: "radial-gradient(farthest-side, transparent calc(76% - 0.5px), rgb(0, 0, 0) 76%)",
+                              WebkitMask:
+                                "radial-gradient(farthest-side, transparent calc(76% - 0.5px), rgb(0, 0, 0) 76%)",
+                              animationDuration: "1.5s",
+                            }}
+                          />
+                        </span>
+                      ) : (
+                        <span
+                          className={`ml-auto flex h-7 w-20 shrink-0 items-center justify-center gap-1 text-xs ${
+                            isConnected
+                              ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {isConnected && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-status-dot-pulse" />
+                          )}
+                          {isConnected ? "Connected" : "Connect"}
+                        </span>
+                      )}
                     </DropdownMenuItem>
                   );
                 })}

@@ -127,7 +127,7 @@ export default function BillingRenewPage() {
       {/* Light mode dot grid */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-20"
+        className="pointer-events-none absolute inset-0 -z-20 dark:hidden"
         style={{
           backgroundImage:
             "radial-gradient(currentcolor 1px, transparent 1.4px)",
@@ -264,10 +264,10 @@ export default function BillingRenewPage() {
                   </span>
                 </div>
                 <div className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-status-dot-pulse" />
                   Includes a 14-day free trial
                 </div>
-                <p className="mt-4 min-h-[2.875rem] text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                <p className="mt-4 min-h-11.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
                   Essential GeoRetina AI access for individual geospatial
                   workflows.
                 </p>
@@ -320,7 +320,7 @@ export default function BillingRenewPage() {
             </div>
 
             {/* Tier 2: Pro (Most Popular) */}
-            <div className="group/card relative flex flex-col overflow-hidden rounded-2xl border p-7 transition-all duration-300 bg-white dark:bg-[hsl(240_3%_17%)] border-emerald-600/40 dark:border-emerald-500/30 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_4px_18px_-10px_rgba(5,150,105,0.18)] dark:shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_4px_18px_-10px_rgba(16,185,129,0.22)]">
+            <div className="group/card relative flex flex-col overflow-hidden rounded-2xl border p-7 transition-all duration-300 bg-white dark:bg-[hsl(240_3%_17%)] border-emerald-600/40 dark:border-emerald-500/30 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_4px_18px_-10px_rgba(5,150,105,0.18)] dark:shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_4px_18px_-10px_rgba(16,185,129,0.22)] hover:-translate-y-0.5 hover:border-emerald-600/60 dark:hover:border-emerald-400/45 hover:shadow-[0_1px_0_rgba(255,255,255,0.05)_inset,0_10px_28px_-10px_rgba(5,150,105,0.24)] dark:hover:shadow-[0_1px_0_rgba(255,255,255,0.05)_inset,0_12px_32px_-10px_rgba(16,185,129,0.3)]">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-600/70 to-transparent dark:via-emerald-500/60"
@@ -352,7 +352,7 @@ export default function BillingRenewPage() {
                     / month
                   </span>
                 </div>
-                <p className="mt-4 min-h-[2.875rem] text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                <p className="mt-4 min-h-11.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
                   Expanded credit allowance for recurring professional
                   workflows.
                 </p>

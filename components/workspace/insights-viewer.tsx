@@ -40,14 +40,15 @@ import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
 import { useStudioStore } from "@/stores/use-studio-store";
 import StudioWorkbench from "@/components/studio/studio-workbench";
 import ReportViewer from "@/components/workspace/report-viewer";
-import GooglePhotorealistic3D from "@/components/workspace/google-photorealistic-3d";
+import GooglePhotorealistic3D, {
+  type Overlay3DLayer,
+} from "@/components/workspace/google-photorealistic-3d";
 import {
   AnalysisMapLayer,
   CENTRAL_PARK_LAYER,
   useChatAnalysisStore,
 } from "@/stores/use-chat-analysis-store";
 import { convertAnalysisLayerToStudioLayer } from "@/lib/studio-geoprocessing";
-import { geocodeWithBrowserTianditu } from "@/lib/geospatial/browser-tianditu";
 import {
   fetchViewportAttribution,
   formatAttributionHtml,
@@ -435,6 +436,9 @@ export default function InsightsViewer({
   const [attrSortAsc, setAttrSortAsc] = useState(true);
   const [addressSearchOpen, setAddressSearchOpen] = useState(false);
   const [addressQuery, setAddressQuery] = useState("");
+  const [addressActiveIndex, setAddressActiveIndex] = useState(0);
+  const [addressResolving, setAddressResolving] = useState(false);
+  const addressSearchContainerRef = useRef<HTMLDivElement>(null);
   const [showRoiHelp, setShowRoiHelp] = useState(true);
   const [isMaximized, setIsMaximized] = useState(false);
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
@@ -456,6 +460,10 @@ export default function InsightsViewer({
     tilt: number;
     heading: number;
   }>({ lat: 42, lng: -92, zoom: 15, tilt: 60, heading: -17.6 });
+  const [threeDCameraRevision, setThreeDCameraRevision] = useState<number>(0);
+  const [buildings3DLoadingStep, setBuildings3DLoadingStep] = useState<number | null>(
+    null
+  );
   const is3DModeRef = useRef(insightsTab === "3d");
   is3DModeRef.current = insightsTab === "3d";
 
@@ -1790,15 +1798,53 @@ export default function InsightsViewer({
     }
   }, []);
 
-  // Live geocoding lookup for global address search
+  // Live Google Places autocomplete lookup for global address search
   const [liveAddressResults, setLiveAddressResults] = useState<
     Array<{
+      placeId?: string;
       title: string;
       subtitle: string;
-      center: [number, number];
-      zoom: number;
+      fullText?: string;
+      center?: [number, number];
+      bounds?: [[number, number], [number, number]];
+      zoom?: number;
     }>
   >([]);
+
+  useEffect(() => {
+    setAddressActiveIndex(0);
+  }, [addressQuery, addressSearchOpen]);
+
+  useEffect(() => {
+    if (!addressSearchOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (addressSearchContainerRef.current?.contains(target)) return;
+      if (target.closest("#tour-map-search-address")) return;
+      setAddressSearchOpen(false);
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => window.removeEventListener("pointerdown", handlePointerDown);
+  }, [addressSearchOpen]);
+
+  useEffect(() => {
+    if (insightsTab !== "3d" || threeDEngineMode !== "buildings") {
+      setBuildings3DLoadingStep(null);
+      return;
+    }
+    setBuildings3DLoadingStep(1);
+    const t1 = window.setTimeout(() => setBuildings3DLoadingStep(2), 140);
+    const t2 = window.setTimeout(() => setBuildings3DLoadingStep(3), 300);
+    const t3 = window.setTimeout(() => setBuildings3DLoadingStep(4), 460);
+    const t4 = window.setTimeout(() => setBuildings3DLoadingStep(null), 660);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
+    };
+  }, [insightsTab, threeDEngineMode]);
 
   useEffect(() => {
     if (!addressSearchOpen) return;
@@ -1810,30 +1856,10 @@ export default function InsightsViewer({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        // 1. Prefer direct browser -> Tianditu for CJK queries when
-        // NEXT_PUBLIC_TIANDITU_KEY is set (bypasses Vercel datacenter WAF 418).
-        const browserTiandituResults = await geocodeWithBrowserTianditu(
-          q,
-          controller.signal
-        );
-        if (controller.signal.aborted) return;
-        if (browserTiandituResults && browserTiandituResults.length > 0) {
-          setLiveAddressResults(
-            browserTiandituResults.map((r) => ({
-              title: r.title,
-              subtitle: r.subtitle,
-              center: r.center,
-              zoom: r.zoom,
-            }))
-          );
-          return;
-        }
-
-        // 2. Seamless server fallback (Nominatim + curated fallback)
-        const res = await fetch("/api/services/google-maps/geocode", {
+        const res = await fetch("/api/services/google-maps/places", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ address: q, limit: 5 }),
+          body: JSON.stringify({ input: q, limit: 6 }),
           signal: controller.signal,
         });
         if (!res.ok) {
@@ -1841,24 +1867,28 @@ export default function InsightsViewer({
           return;
         }
         const data = (await res.json()) as {
-          results?: Array<{
-            name?: string;
-            formatted_address?: string;
-            geometry?: { location?: { lat: number; lng: number } };
+          suggestions?: Array<{
+            placeId?: string;
+            title?: string;
+            subtitle?: string;
+            fullText?: string;
+            center?: [number, number];
+            bounds?: [[number, number], [number, number]];
+            zoom?: number;
           }>;
         };
-        if (Array.isArray(data.results)) {
+        if (Array.isArray(data.suggestions)) {
           setLiveAddressResults(
-            data.results
-              .filter((r) => r.geometry?.location)
+            data.suggestions
+              .filter((r) => Boolean(r.title))
               .map((r) => ({
-                title: r.name || r.formatted_address?.split(",")[0] || q,
-                subtitle: r.formatted_address || q,
-                center: [
-                  r.geometry!.location!.lng,
-                  r.geometry!.location!.lat,
-                ],
-                zoom: 12.2,
+                placeId: r.placeId,
+                title: r.title!,
+                subtitle: r.subtitle || r.fullText || q,
+                fullText: r.fullText || `${r.title}${r.subtitle ? `, ${r.subtitle}` : ""}`,
+                center: r.center,
+                bounds: r.bounds,
+                zoom: r.zoom ?? 12.2,
               }))
           );
         } else {
@@ -1869,7 +1899,7 @@ export default function InsightsViewer({
           setLiveAddressResults([]);
         }
       }
-    }, 280);
+    }, 220);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -2064,30 +2094,170 @@ export default function InsightsViewer({
     );
   });
 
-  const addressSuggestions =
-    liveAddressResults.length > 0 ? liveAddressResults : curatedMatches;
+  const addressSuggestions: Array<{
+    placeId?: string;
+    title: string;
+    subtitle: string;
+    fullText?: string;
+    center?: [number, number];
+    bounds?: [[number, number], [number, number]];
+    zoom?: number;
+  }> = liveAddressResults.length > 0 ? liveAddressResults : curatedMatches;
+
+  const flyMapAnd3DTo = useCallback(
+    (
+      center: [number, number],
+      zoom: number,
+      bounds?: [[number, number], [number, number]]
+    ) => {
+      const map = mapInstanceRef.current;
+      if (map) {
+        if (
+          bounds &&
+          Number.isFinite(bounds[0][0]) &&
+          Number.isFinite(bounds[0][1]) &&
+          Number.isFinite(bounds[1][0]) &&
+          Number.isFinite(bounds[1][1]) &&
+          (bounds[0][0] !== bounds[1][0] || bounds[0][1] !== bounds[1][1])
+        ) {
+          map.fitBounds(bounds, { padding: 64, duration: 900, maxZoom: 16 });
+        } else {
+          map.flyTo({ center, zoom, duration: 900 });
+        }
+      }
+      setPhoto3DCamera((prev) => ({
+        ...prev,
+        lng: center[0],
+        lat: center[1],
+        zoom: Math.max(4, Math.min(18, zoom)),
+      }));
+      setThreeDCameraRevision((r) => r + 1);
+    },
+    []
+  );
+
+  const handleSelectAddressSuggestion = useCallback(
+    async (item: {
+      placeId?: string;
+      title: string;
+      subtitle: string;
+      fullText?: string;
+      center?: [number, number];
+      bounds?: [[number, number], [number, number]];
+      zoom?: number;
+    }) => {
+      setAddressQuery(item.title);
+      if (item.center) {
+        setAddressSearchOpen(false);
+        flyMapAnd3DTo(item.center, item.zoom ?? 13, item.bounds);
+        return;
+      }
+
+      setAddressResolving(true);
+      try {
+        const res = await fetch("/api/services/google-maps/geocode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            placeId: item.placeId,
+            address: item.fullText || `${item.title}, ${item.subtitle}`,
+            limit: 1,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            results?: Array<{
+              bounds?: [[number, number], [number, number]];
+              geometry?: { location?: { lat: number; lng: number } };
+            }>;
+          };
+          const first = data.results?.[0];
+          const loc = first?.geometry?.location;
+          if (loc && Number.isFinite(loc.lng) && Number.isFinite(loc.lat)) {
+            setAddressSearchOpen(false);
+            flyMapAnd3DTo([loc.lng, loc.lat], 13.5, first?.bounds);
+          }
+        }
+      } catch {
+        // Keep overlay open on transient error
+      } finally {
+        setAddressResolving(false);
+      }
+    },
+    [flyMapAnd3DTo]
+  );
+
+  const threeDOverlayLayers = useMemo<Overlay3DLayer[]>(() => {
+    const out: Overlay3DLayer[] = [];
+    for (const layer of sessionLayers) {
+      if (!layer.visible) continue;
+      const primaryColor = layer.legend?.[0]?.color || "#397D49";
+      out.push({
+        id: layer.id,
+        name: layer.name,
+        color: primaryColor,
+        opacity: layer.opacity,
+        visible: layer.visible,
+        geojson: layer.geojson,
+        bounds: layer.bounds,
+        center: layer.center,
+        isRaster: layer.kind === "raster",
+      });
+    }
+    for (const roi of roiGeometries) {
+      if (!roi.geometry) continue;
+      out.push({
+        id: `roi-${roi.id}`,
+        name: roi.name || "ROI",
+        color: "#0ea5e9",
+        opacity: 0.75,
+        visible: true,
+        geojson: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: { name: roi.name || "ROI" },
+              geometry: roi.geometry as GeoJSON.Geometry,
+            },
+          ],
+        },
+        isRaster: false,
+      });
+    }
+    return out;
+  }, [sessionLayers, roiGeometries]);
 
   const handleZoomToLayer = (layer: AnalysisMapLayer) => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-    map.flyTo({ center: layer.center, zoom: layer.zoom, duration: 850 });
+    flyMapAnd3DTo(layer.center, layer.zoom, layer.bounds);
   };
 
   const handleZoomToFeature = (feat: GeoJSON.Feature) => {
     const map = mapInstanceRef.current;
-    if (!map || !feat.geometry) return;
+    if (!feat.geometry) return;
     try {
       const b = turf.bbox(feat);
+      const centerLng = (b[0] + b[2]) / 2;
+      const centerLat = (b[1] + b[3]) / 2;
       if (b[0] === b[2] && b[1] === b[3]) {
-        map.flyTo({ center: [b[0], b[1]], zoom: 14, duration: 700 });
+        flyMapAnd3DTo([b[0], b[1]], 14);
       } else {
-        map.fitBounds(
-          [
-            [b[0], b[1]],
-            [b[2], b[3]],
-          ],
-          { padding: 64, duration: 700, maxZoom: 15 }
-        );
+        if (map) {
+          map.fitBounds(
+            [
+              [b[0], b[1]],
+              [b[2], b[3]],
+            ],
+            { padding: 64, duration: 700, maxZoom: 15 }
+          );
+        }
+        setPhoto3DCamera((prev) => ({
+          ...prev,
+          lng: centerLng,
+          lat: centerLat,
+          zoom: 14,
+        }));
+        setThreeDCameraRevision((r) => r + 1);
       }
     } catch {
       // ignore invalid geometry
@@ -2585,7 +2755,9 @@ export default function InsightsViewer({
                     zoom={photo3DCamera.zoom}
                     tilt={photo3DCamera.tilt}
                     heading={photo3DCamera.heading}
+                    cameraRevision={threeDCameraRevision}
                     mode={basemapOption === "satellite" ? "satellite" : "hybrid"}
+                    layers={threeDOverlayLayers}
                     onCameraChange={(cam) => {
                       setPhoto3DCamera(cam);
                       mapInstanceRef.current?.jumpTo({
@@ -2596,6 +2768,45 @@ export default function InsightsViewer({
                       });
                     }}
                   />
+                </div>
+              )}
+
+            {/* GeoRetina 1:1 4-Step 3D Opening Progress Card (for 3D City engine transition) */}
+            {insightsTab === "3d" &&
+              threeDEngineMode === "buildings" &&
+              buildings3DLoadingStep !== null && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-background/80 backdrop-blur-[2px] transition-opacity duration-200"
+                  data-testid="3d-loading-progress-card"
+                >
+                  <div className="w-[296px] rounded-xl border border-border/80 bg-background px-5 py-4 shadow-[0_12px_36px_rgba(0,0,0,0.12)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" />
+                        <span className="truncate text-sm font-medium text-foreground">
+                          Opening the 3D view
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {buildings3DLoadingStep} of 4
+                      </span>
+                    </div>
+                    <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
+                      {buildings3DLoadingStep === 1
+                        ? "Loading 3D terrain mesh"
+                        : buildings3DLoadingStep === 2
+                          ? "Starting the 3D engine"
+                          : buildings3DLoadingStep === 3
+                            ? "Extruding 3D buildings"
+                            : "Applying analysis layers"}
+                    </p>
+                    <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-foreground/10">
+                      <div
+                        className="h-full rounded-full bg-foreground transition-all duration-200 ease-out"
+                        style={{ width: `${buildings3DLoadingStep * 25}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -3667,73 +3878,140 @@ export default function InsightsViewer({
               </div>
             )}
 
-            {/* Address Search Overlay */}
+            {/* Address Search Overlay (1:1 GeoRetina DOM & floating dropdown layout) */}
             {addressSearchOpen && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[10001] -mt-12 sm:-mt-16">
-                <div className="pointer-events-auto w-full max-w-[75%] sm:max-w-sm px-3">
-                  <div className="bg-background/95 backdrop-blur-sm rounded-lg shadow-xl border border-border p-4 w-full">
+              <div
+                data-testid="map-address-search-overlay"
+                className="absolute inset-0 flex items-center justify-center pointer-events-none z-[10001] -mt-12 sm:-mt-16 md:-mt-20"
+              >
+                <div
+                  ref={addressSearchContainerRef}
+                  className="pointer-events-auto w-full max-w-[70%] sm:max-w-[60%] md:max-w-[50%] lg:max-w-[45%] xl:max-w-sm px-3 sm:px-4"
+                >
+                  <div
+                    data-testid="map-address-search-card"
+                    className="bg-background/95 backdrop-blur-xs rounded-lg shadow-xl border border-border p-4 w-full min-h-16"
+                  >
                     <div className="relative">
                       <input
                         autoFocus
+                        type="text"
+                        role="combobox"
+                        aria-expanded={
+                          addressQuery.trim().length > 0 &&
+                          addressSuggestions.length > 0
+                        }
+                        aria-autocomplete="list"
+                        aria-controls="map-address-search-listbox"
+                        aria-label="Enter an address"
                         value={addressQuery}
                         onChange={(e) => setAddressQuery(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" && addressSuggestions.length > 0) {
+                          if (e.key === "ArrowDown" && addressSuggestions.length > 0) {
                             e.preventDefault();
-                            const top = addressSuggestions[0];
-                            setAddressQuery(top.title);
+                            setAddressActiveIndex((prev) =>
+                              (prev + 1) % addressSuggestions.length
+                            );
+                          } else if (
+                            e.key === "ArrowUp" &&
+                            addressSuggestions.length > 0
+                          ) {
+                            e.preventDefault();
+                            setAddressActiveIndex((prev) =>
+                              (prev - 1 + addressSuggestions.length) %
+                              addressSuggestions.length
+                            );
+                          } else if (
+                            e.key === "Enter" &&
+                            addressSuggestions.length > 0
+                          ) {
+                            e.preventDefault();
+                            const picked =
+                              addressSuggestions[addressActiveIndex] ??
+                              addressSuggestions[0];
+                            if (picked) {
+                              void handleSelectAddressSuggestion(picked);
+                            }
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
                             setAddressSearchOpen(false);
-                            mapInstanceRef.current?.flyTo({
-                              center: top.center,
-                              zoom: top.zoom,
-                              duration: 900,
-                            });
                           }
                         }}
-                        placeholder="Enter an address or place"
-                        className="flex h-10 rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring w-full pl-10 pr-10"
+                        placeholder="Enter an address"
+                        className="flex h-10 rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm w-full pl-10 pr-10"
                       />
-                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center px-3 text-muted-foreground">
-                        <SearchIcon size={16} />
-                      </span>
                       <button
                         type="button"
-                        onClick={() => setAddressSearchOpen(false)}
-                        className="cursor-pointer rounded-sm hover:bg-hover h-10 py-2 absolute inset-y-0 right-0 flex items-center px-2.5"
+                        aria-label="Submit address search"
+                        disabled={addressResolving}
+                        onClick={() => {
+                          const picked =
+                            addressSuggestions[addressActiveIndex] ??
+                            addressSuggestions[0];
+                          if (picked) {
+                            void handleSelectAddressSuggestion(picked);
+                          }
+                        }}
+                        className="cursor-pointer justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 py-2 absolute inset-y-0 left-0 flex items-center px-2"
                       >
-                        <CloseIcon size={16} className="text-foreground" />
+                        <SearchIcon
+                          size={16}
+                          className="w-4 h-4 text-foreground"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Close address search"
+                        onClick={() => setAddressSearchOpen(false)}
+                        className="cursor-pointer justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 py-2 absolute inset-y-0 right-0 flex items-center px-2"
+                      >
+                        <CloseIcon
+                          size={16}
+                          className="w-4 h-4 text-foreground"
+                        />
                       </button>
                     </div>
 
                     {addressQuery.trim().length > 0 &&
                       addressSuggestions.length > 0 && (
-                        <div className="mt-2 border border-border rounded-md bg-background max-h-60 overflow-y-auto shadow-md">
-                          <ul>
-                            {addressSuggestions.map((item, idx) => (
-                              <li
-                                key={`${item.title}-${item.subtitle}-${idx}`}
-                                onClick={() => {
-                                  setAddressQuery(item.title);
-                                  setAddressSearchOpen(false);
-                                  mapInstanceRef.current?.flyTo({
-                                    center: item.center,
-                                    zoom: item.zoom,
-                                    duration: 900,
-                                  });
-                                }}
-                                className={`cursor-pointer p-2 hover:bg-muted text-sm ${
-                                  idx === 0 ? "bg-muted/60" : ""
-                                }`}
+                        <div className="relative">
+                          <div
+                            data-testid="map-address-search-dropdown"
+                            className="absolute top-2 left-0 right-0 border border-border rounded-md bg-background z-10 shadow-lg overflow-hidden"
+                          >
+                            <div className="h-60 w-full overflow-y-auto custom-scrollbar">
+                              <ul
+                                id="map-address-search-listbox"
+                                role="listbox"
                               >
-                                <div className="font-medium text-foreground">
-                                  {item.title}
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  {item.subtitle}
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
+                                {addressSuggestions.map((item, idx) => (
+                                  <li
+                                    key={`${item.placeId ?? item.title}-${item.subtitle}-${idx}`}
+                                    role="option"
+                                    aria-selected={idx === addressActiveIndex}
+                                    onMouseEnter={() =>
+                                      setAddressActiveIndex(idx)
+                                    }
+                                    onClick={() => {
+                                      void handleSelectAddressSuggestion(item);
+                                    }}
+                                    className={`cursor-pointer p-2 hover:bg-muted text-sm transition-colors ${
+                                      idx === addressActiveIndex
+                                        ? "bg-muted"
+                                        : ""
+                                    }`}
+                                  >
+                                    <div className="font-medium text-foreground">
+                                      {item.title}
+                                    </div>
+                                    <div className="text-xs text-muted-foreground">
+                                      {item.subtitle}
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
                         </div>
                       )}
                   </div>

@@ -1,3 +1,5 @@
+import { getGoogleMapsServerKey } from "@/lib/geospatial/google-map-tiles";
+
 export interface GeocodedPlace {
   name: string;
   displayName: string;
@@ -5,7 +7,19 @@ export interface GeocodedPlace {
   lng: number;
   bounds: [[number, number], [number, number]]; // [[west, south], [east, north]]
   polygon: GeoJSON.Polygon;
-  source: "tianditu" | "nominatim" | "curated";
+  source: "google" | "nominatim" | "curated";
+  placeId?: string;
+}
+
+export interface PlaceAutocompleteSuggestion {
+  placeId?: string;
+  title: string;
+  subtitle: string;
+  fullText: string;
+  center?: [number, number];
+  bounds?: [[number, number], [number, number]];
+  zoom?: number;
+  source: "google" | "nominatim" | "curated";
 }
 
 function clampLng(v: number): number {
@@ -223,22 +237,6 @@ const geocodeCache = new Map<string, { expiresAt: number; data: GeocodedPlace[] 
 let nominatimQueue: Promise<void> = Promise.resolve();
 let lastNominatimRequestAt = 0;
 
-function sanitizeOrigin(raw?: string): string {
-  const fallback = process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : process.env.BASE_URL || "http://localhost:3000";
-  if (!raw) return fallback;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      return parsed.origin;
-    }
-  } catch {
-    // Ignore invalid origin
-  }
-  return fallback;
-}
-
 function parseDirectCoordinates(query: string): GeocodedPlace | null {
   const match = query.match(
     /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/
@@ -280,10 +278,26 @@ function setGeocodeCache(key: string, data: GeocodedPlace[]): void {
   });
 }
 
-// Circuit breaker so overseas datacenter hosts (e.g. Vercel) don't repeatedly
-// burn timeout latency when Tianditu CloudWAF blocks server-side IPs (HTTP 418).
-const TIANDITU_BLOCKED_TTL_MS = 10 * 60 * 1000;
-let tiandituBlockedUntil = 0;
+const PLACES_CACHE_TTL_MS = 5 * 60 * 1000;
+const PLACES_CACHE_MAX = 256;
+const placesCache = new Map<
+  string,
+  { expiresAt: number; data: PlaceAutocompleteSuggestion[] }
+>();
+
+function setPlacesCache(
+  key: string,
+  data: PlaceAutocompleteSuggestion[]
+): void {
+  if (placesCache.size >= PLACES_CACHE_MAX) {
+    const oldestKey = placesCache.keys().next().value;
+    if (oldestKey) placesCache.delete(oldestKey);
+  }
+  placesCache.set(key, {
+    expiresAt: Date.now() + PLACES_CACHE_TTL_MS,
+    data,
+  });
+}
 
 function throttleNominatim(): Promise<void> {
   const next = nominatimQueue.then(async () => {
@@ -297,9 +311,258 @@ function throttleNominatim(): Promise<void> {
   return next;
 }
 
+interface GoogleGeocodeApiResult {
+  place_id?: string;
+  formatted_address?: string;
+  address_components?: Array<{
+    long_name?: string;
+    short_name?: string;
+    types?: string[];
+  }>;
+  geometry?: {
+    location?: { lat?: number; lng?: number };
+    viewport?: {
+      northeast?: { lat?: number; lng?: number };
+      southwest?: { lat?: number; lng?: number };
+    };
+    bounds?: {
+      northeast?: { lat?: number; lng?: number };
+      southwest?: { lat?: number; lng?: number };
+    };
+  };
+}
+
+function mapGoogleGeocodeResults(
+  items: GoogleGeocodeApiResult[],
+  fallbackName: string,
+  limit: number
+): GeocodedPlace[] {
+  return items
+    .slice(0, limit)
+    .map((item) => {
+      const lat = item.geometry?.location?.lat;
+      const lng = item.geometry?.location?.lng;
+      if (typeof lat !== "number" || typeof lng !== "number") return null;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const rect = item.geometry?.bounds ?? item.geometry?.viewport;
+      let box = squarePolygonFromCenter(lng, lat);
+      if (
+        rect?.southwest &&
+        rect?.northeast &&
+        typeof rect.southwest.lng === "number" &&
+        typeof rect.southwest.lat === "number" &&
+        typeof rect.northeast.lng === "number" &&
+        typeof rect.northeast.lat === "number"
+      ) {
+        box = clampBoundingBox(
+          rect.southwest.lng,
+          rect.southwest.lat,
+          rect.northeast.lng,
+          rect.northeast.lat,
+          0.25,
+          lng,
+          lat
+        );
+      }
+      const primaryName =
+        item.address_components?.[0]?.long_name ||
+        item.formatted_address?.split(",")[0] ||
+        fallbackName;
+      return {
+        name: primaryName,
+        displayName: item.formatted_address || primaryName,
+        lat,
+        lng,
+        bounds: box.bounds,
+        polygon: box.polygon,
+        source: "google" as const,
+        placeId: item.place_id,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+}
+
+export async function geocodePlaceById(
+  placeId: string,
+  options?: { language?: string }
+): Promise<GeocodedPlace | null> {
+  const trimmedId = placeId.trim();
+  if (!trimmedId) return null;
+
+  const cacheKey = `place_id::${trimmedId}`;
+  const cached = geocodeCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now() && cached.data[0]) {
+    return cached.data[0];
+  }
+
+  const googleKey = getGoogleMapsServerKey();
+  if (!googleKey) return null;
+
+  try {
+    const params = new URLSearchParams({
+      place_id: trimmedId,
+      key: googleKey,
+    });
+    if (options?.language) {
+      params.set("language", options.language);
+    }
+    const res = await fetch(
+      `https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      status?: string;
+      results?: GoogleGeocodeApiResult[];
+    };
+    if (data.status === "OK" && Array.isArray(data.results)) {
+      const mapped = mapGoogleGeocodeResults(data.results, trimmedId, 1);
+      if (mapped.length > 0) {
+        setGeocodeCache(cacheKey, mapped);
+        return mapped[0];
+      }
+    }
+  } catch {
+    // Fall through
+  }
+  return null;
+}
+
+export async function autocompletePlaces(
+  query: string,
+  options?: { limit?: number; language?: string }
+): Promise<PlaceAutocompleteSuggestion[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const limit = Math.min(Math.max(options?.limit ?? 6, 1), 8);
+
+  // Direct "lat, lng" coordinate queries
+  const directCoord = parseDirectCoordinates(trimmed);
+  if (directCoord) {
+    return [
+      {
+        title: directCoord.name,
+        subtitle: directCoord.displayName,
+        fullText: directCoord.name,
+        center: [directCoord.lng, directCoord.lat],
+        bounds: directCoord.bounds,
+        zoom: 13,
+        source: "curated",
+      },
+    ];
+  }
+
+  const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
+  const languageCode = options?.language || (hasCjk ? "zh-CN" : "en");
+  const cacheKey = `${trimmed.toLowerCase()}::${languageCode}::${limit}`;
+  const cached = placesCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const googleKey = getGoogleMapsServerKey();
+  if (googleKey) {
+    try {
+      const res = await fetch(
+        "https://places.googleapis.com/v1/places:autocomplete",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": googleKey,
+            "X-Goog-FieldMask":
+              "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat.mainText.text,suggestions.placePrediction.structuredFormat.secondaryText.text",
+          },
+          body: JSON.stringify({
+            input: trimmed,
+            languageCode,
+          }),
+          signal: AbortSignal.timeout(4500),
+        }
+      );
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          suggestions?: Array<{
+            placePrediction?: {
+              placeId?: string;
+              text?: { text?: string };
+              structuredFormat?: {
+                mainText?: { text?: string };
+                secondaryText?: { text?: string };
+              };
+            };
+          }>;
+        };
+        const mapped = (data.suggestions ?? [])
+          .slice(0, limit)
+          .map((item): PlaceAutocompleteSuggestion | null => {
+            const pred = item.placePrediction;
+            if (!pred) return null;
+            const fullText = pred.text?.text?.trim() || "";
+            const mainText =
+              pred.structuredFormat?.mainText?.text?.trim() ||
+              fullText.split(",")[0]?.trim() ||
+              "";
+            const secondaryText =
+              pred.structuredFormat?.secondaryText?.text?.trim() ||
+              fullText
+                .split(",")
+                .slice(1)
+                .join(",")
+                .trim();
+            if (!mainText) return null;
+            return {
+              placeId: pred.placeId,
+              title: mainText,
+              subtitle: secondaryText || fullText,
+              fullText: fullText || mainText,
+              source: "google",
+            };
+          })
+          .filter((x): x is PlaceAutocompleteSuggestion => x !== null);
+
+        if (mapped.length > 0) {
+          setPlacesCache(cacheKey, mapped);
+          return mapped;
+        }
+      }
+    } catch {
+      // Fall through to geocode fallback
+    }
+  }
+
+  // Fallback when Google Places API key is not configured or unavailable
+  const fallbackPlaces = await geocodeLocation(trimmed, { limit });
+  const mappedFallback: PlaceAutocompleteSuggestion[] = fallbackPlaces.map(
+    (p) => {
+      const parts = p.displayName.split(",").map((s) => s.trim());
+      const subtitle =
+        parts.length > 1 ? parts.slice(1).join(", ") : p.displayName;
+      return {
+        placeId: p.placeId,
+        title: p.name,
+        subtitle,
+        fullText: p.displayName,
+        center: [p.lng, p.lat],
+        bounds: p.bounds,
+        zoom: 12.2,
+        source: p.source,
+      };
+    }
+  );
+  if (mappedFallback.length > 0) {
+    setPlacesCache(cacheKey, mappedFallback);
+  }
+  return mappedFallback;
+}
+
 export async function geocodeLocation(
   query: string,
-  options?: { origin?: string; limit?: number }
+  options?: { origin?: string; limit?: number; language?: string }
 ): Promise<GeocodedPlace[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
@@ -317,79 +580,43 @@ export async function geocodeLocation(
     return cached.data;
   }
 
-  const tiandituKey = process.env.TIANDITU_KEY;
   const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
 
-  const queryTianditu = async (): Promise<GeocodedPlace[] | null> => {
-    if (!tiandituKey || Date.now() < tiandituBlockedUntil) return null;
+  // 1. Primary: Google Geocoding API (global accuracy for both CJK and international places)
+  const googleKey = getGoogleMapsServerKey();
+  if (googleKey) {
     try {
-      const ds = JSON.stringify({ keyWord: trimmed });
-      const url = `https://api.tianditu.gov.cn/geocoder?ds=${encodeURIComponent(
-        ds
-      )}&tk=${tiandituKey}`;
-      const deploymentOrigin = sanitizeOrigin(options?.origin);
-
-      const res = await fetch(url, {
-        method: "GET",
-        headers: {
-          Origin: deploymentOrigin,
-          Referer: `${deploymentOrigin}/`,
-          "User-Agent": "chat2geo/2.0 (GeoRetina-compatible geospatial platform)",
-        },
-        signal: AbortSignal.timeout(2500),
+      const params = new URLSearchParams({
+        address: trimmed,
+        key: googleKey,
+        language: options?.language || (hasCjk ? "zh-CN" : "en"),
       });
-      if (res.status === 418 || res.status === 403) {
-        tiandituBlockedUntil = Date.now() + TIANDITU_BLOCKED_TTL_MS;
-        return null;
-      }
-      if (res.ok) {
-        const raw = await res.text();
-        let data: {
-          status?: string | number;
-          location?: { lon?: string | number; lat?: string | number; address?: string; keyWord?: string };
-        };
-        try {
-          data = JSON.parse(raw);
-        } catch {
-          tiandituBlockedUntil = Date.now() + TIANDITU_BLOCKED_TTL_MS;
-          return null;
+      const res = await fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`,
+        {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(5000),
         }
-        const statusStr = String(data.status ?? "");
-        const ok = statusStr === "0" || statusStr === "200";
-        const lon = parseFloat(String(data.location?.lon ?? ""));
-        const lat = parseFloat(String(data.location?.lat ?? ""));
-        if (ok && Number.isFinite(lon) && Number.isFinite(lat)) {
-          const box = squarePolygonFromCenter(lon, lat);
-          return [
-            {
-              name: data.location?.keyWord || trimmed,
-              displayName: data.location?.address || data.location?.keyWord || trimmed,
-              lat,
-              lng: lon,
-              bounds: box.bounds,
-              polygon: box.polygon,
-              source: "tianditu",
-            },
-          ];
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          status?: string;
+          results?: GoogleGeocodeApiResult[];
+        };
+        if (data.status === "OK" && Array.isArray(data.results)) {
+          const mapped = mapGoogleGeocodeResults(data.results, trimmed, limit);
+          if (mapped.length > 0) {
+            setGeocodeCache(cacheKey, mapped);
+            return mapped;
+          }
         }
       }
     } catch {
-      tiandituBlockedUntil = Date.now() + TIANDITU_BLOCKED_TTL_MS;
-      // Fall through
-    }
-    return null;
-  };
-
-  // 1. Tianditu Geocoder first for CJK / Chinese place queries
-  if (tiandituKey && hasCjk) {
-    const tdtRes = await queryTianditu();
-    if (tdtRes && tdtRes.length > 0) {
-      setGeocodeCache(cacheKey, tdtRes);
-      return tdtRes;
+      // Fall through to Nominatim
     }
   }
 
-  // 2. Live OpenStreetMap Nominatim (free, zero API key, global, real administrative bboxes, rate-limited 1 req/s)
+  // 2. Fallback: Live OpenStreetMap Nominatim (free, zero API key, global, rate-limited 1 req/s)
   try {
     await throttleNominatim();
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${limit}&q=${encodeURIComponent(
@@ -451,16 +678,7 @@ export async function geocodeLocation(
       }
     }
   } catch {
-    // Fall through to secondary / curated fallback
-  }
-
-  // 2b. Secondary Tianditu fallback for non-CJK queries if Nominatim returned empty
-  if (tiandituKey && !hasCjk) {
-    const tdtFallback = await queryTianditu();
-    if (tdtFallback && tdtFallback.length > 0) {
-      setGeocodeCache(cacheKey, tdtFallback);
-      return tdtFallback;
-    }
+    // Fall through to curated fallback
   }
 
   // 3. Curated offline fallback (reject short <3-char substring false positives)

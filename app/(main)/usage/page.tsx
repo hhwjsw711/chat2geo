@@ -199,7 +199,7 @@ export default function UsagePage() {
                   </div>
                   <div className="w-full bg-foreground/10 rounded-full h-2">
                     <div
-                      className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
+                      className="bg-foreground rounded-full h-full georetina-spring-ticker georetina-bar-fill"
                       style={{
                         width: `${periodStats ? periodStats.elapsedPercent : 0}%`,
                       }}
@@ -283,7 +283,7 @@ export default function UsagePage() {
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
+                        className="bg-foreground rounded-full h-full georetina-spring-ticker georetina-bar-fill"
                         style={{ width: `${analysisPct}%` }}
                       />
                     </div>
@@ -317,7 +317,7 @@ export default function UsagePage() {
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
+                        className="bg-foreground rounded-full h-full georetina-spring-ticker georetina-bar-fill"
                         style={{ width: `${messagesPct}%` }}
                       />
                     </div>
@@ -392,7 +392,7 @@ export default function UsagePage() {
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
                       <div
-                        className="bg-foreground rounded-full h-full transition-all duration-300 ease-in-out"
+                        className="bg-foreground rounded-full h-full georetina-spring-ticker georetina-bar-fill"
                         style={{ width: `${storagePct}%` }}
                       />
                     </div>

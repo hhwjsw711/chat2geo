@@ -64,11 +64,12 @@ export default function ApiDocsViewer({
     }
   };
 
-  // Delegate copy buttons inside the article HTML
+  // Delegate copy buttons inside the article HTML with visual checkmark feedback
   useEffect(() => {
     const el = articleRef.current;
     if (!el) return;
 
+    const timers = new Map<Element, ReturnType<typeof setTimeout>>();
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       const btn = target?.closest('button[aria-label="Copy code"]');
@@ -76,15 +77,50 @@ export default function ApiDocsViewer({
       const container = btn.closest(".relative");
       const code = container?.querySelector("pre code");
       if (code?.textContent) {
-        navigator.clipboard.writeText(code.textContent).then(() => {
-          toast.success("Copied code to clipboard");
-        });
+        navigator.clipboard
+          .writeText(code.textContent)
+          .then(() => {
+            toast.success("Copied code to clipboard");
+            const prevTimer = timers.get(btn);
+            if (prevTimer) clearTimeout(prevTimer);
+            if (!btn.getAttribute("data-orig-html")) {
+              btn.setAttribute("data-orig-html", btn.innerHTML);
+            }
+            btn.setAttribute("data-copied", "true");
+            btn.innerHTML =
+              '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-emerald-600 dark:text-emerald-400"><path d="M20 6 9 17l-5-5"/></svg>';
+            const t = setTimeout(() => {
+              const orig = btn.getAttribute("data-orig-html");
+              if (orig !== null) btn.innerHTML = orig;
+              btn.removeAttribute("data-copied");
+              timers.delete(btn);
+            }, 1600);
+            timers.set(btn, t);
+          })
+          .catch(() => {
+            toast.error("Failed to copy code");
+          });
       }
     };
 
     el.addEventListener("click", handleClick);
-    return () => el.removeEventListener("click", handleClick);
+    return () => {
+      el.removeEventListener("click", handleClick);
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
   }, []);
+
+  const handleTocClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    const target = document.getElementById(id);
+    if (target) {
+      e.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.replaceState(null, "", `#${id}`);
+    }
+    setActiveId(id);
+    setMobileTocOpen(false);
+  };
 
   // Scrollspy for right sticky TOC — re-bind whenever resolvedArticleHtml replaces inner DOM
   useEffect(() => {
@@ -155,15 +191,15 @@ export default function ApiDocsViewer({
           {mobileTocOpen && (
             <nav
               id="mobile-on-this-page"
-              className="rounded-lg border border-border bg-card p-4 xl:hidden"
+              className="animate-popover-in rounded-lg border border-border bg-card p-4 xl:hidden"
             >
               <ul className="flex flex-col gap-1 max-h-72 overflow-y-auto">
                 {tocItems.map((item) => (
                   <li key={item.id}>
                     <a
                       href={`#${item.id}`}
-                      onClick={() => setMobileTocOpen(false)}
-                      className={`block rounded py-1 text-sm ${
+                      onClick={(e) => handleTocClick(e, item.id)}
+                      className={`block rounded py-1 text-sm transition-colors ${
                         item.level === 3 ? "pl-5 text-[0.8125rem]" : "px-2"
                       } ${
                         activeId === item.id
@@ -215,7 +251,7 @@ export default function ApiDocsViewer({
           <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <article
               ref={articleRef}
-              className="min-w-0 rounded-lg border border-border bg-card px-5 py-6 shadow-[0_1px_2px_0_rgb(0_0_0/0.05)] sm:px-6 sm:py-7 lg:px-8 lg:py-8"
+              className="min-w-0 rounded-lg border border-border bg-card px-5 py-6 shadow-xs sm:px-6 sm:py-7 lg:px-8 lg:py-8"
               dangerouslySetInnerHTML={{ __html: resolvedArticleHtml }}
             />
 
@@ -241,12 +277,12 @@ export default function ApiDocsViewer({
                           {isActive && (
                             <span
                               aria-hidden="true"
-                              className="absolute -left-3 top-1.5 h-5 w-px bg-primary"
+                              className="absolute -left-3 top-1.5 h-5 w-px bg-primary transition-all duration-200"
                             />
                           )}
                           <a
                             href={`#${item.id}`}
-                            onClick={() => setActiveId(item.id)}
+                            onClick={(e) => handleTocClick(e, item.id)}
                             className={`block rounded-r py-1 transition-colors ${
                               item.level === 3
                                 ? "pl-6 pr-2 text-[0.8125rem]"

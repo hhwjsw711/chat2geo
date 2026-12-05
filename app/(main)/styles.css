@@ -1,25 +1,5 @@
+@import "../../styles/tailwind-theme.css";
 @import "../../styles/georetina-tokens.css";
-
-/* -------------------------------------------
-  Tailwind Base Imports
-------------------------------------------- */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-/* -------------------------------------------
-  Base Styles
-------------------------------------------- */
-@layer base {
-  /* Universal defaults */
-  * {
-    @apply border-border;
-  }
-
-  body {
-    @apply font-sans antialiased bg-background text-foreground;
-  }
-}
 
 /* -------------------------------------------
    Keyframes & Animation Classes
