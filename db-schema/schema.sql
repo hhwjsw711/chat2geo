@@ -1,22 +1,6 @@
--- ============================================================
--- chat2geo · GeoRetina 2.0 完整数据库初始化脚本（已合并 002 / 003 / 004）
---
--- 说明：
---   - 全新空白 Supabase 项目：仅需执行本文件一次即可建全表、函数、触发器与 RLS 加固策略。
---   - 已运行过旧版 schema.sql 的存量项目：请按序运行 db-schema/migrations/ 下的增量脚本，
---     无需重复执行本文件。
---
--- 已内置整合的全部关键修复与 GeoRetina 2.0 扩展：
---   1. v1 基础修复：create_user_usage_row() SECURITY DEFINER、auth.users 注册触发器绑定、
---      user_usage.user_id 唯一约束、updated_at 默认值修复、search_gee_datasets_ft() plainto_tsquery 修复
---   2. 002_georetina_v2.sql：projects / memories / roi_geometries / analysis_jobs / reports /
---      scheduled_tasks / api_keys / document_groups / user_integrations 与 chats/messages/document_files 扩展
---   3. 003_georetina_v2_fixes.sql：修复 handle_new_auth_user() 插入 user_usage(user_id)、
---      补齐计费遥测列/任务列/API Key 列/文档 external_id & chunks 列、verify_api_key_hash() RPC
---   4. 004_security_and_billing_hardening.sql：user_roles 列级权限与防提权触发器、
---      user_usage 计费覆盖列与防篡改触发器、reports 匿名 token 收割防护（仅走 get_shared_report_by_slug RPC）、
---      撤销 anon 对 document_files/embeddings 权限、允许同用户同名文档（改用 file_path / external_id 标识）
--- ============================================================
+-- Full Supabase bootstrap schema (fresh projects run this file once;
+-- existing projects apply db-schema/migrations/*.sql in order).
+-- Parity with migrations 002-004 is enforced by tests/schema-parity.test.mjs.
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;

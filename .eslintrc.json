@@ -1,10 +1,21 @@
 {
   "extends": ["next/core-web-vitals", "next/typescript"],
   "rules": {
-    "@typescript-eslint/no-unused-vars": "warn",
-    "@typescript-eslint/no-explicit-any": "warn",
-    "react/display-name": "warn",
-    "react-hooks/exhaustive-deps": "warn",
-    "prefer-const": "warn"
+    "@typescript-eslint/no-unused-vars": "error",
+    "@typescript-eslint/no-explicit-any": "error",
+    "react/display-name": "error",
+    "react-hooks/exhaustive-deps": "error",
+    "prefer-const": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@google/earthengine",
+            "message": "Do not statically import @google/earthengine; use lazyEe() from @/lib/geospatial/gee/load-ee."
+          }
+        ]
+      }
+    ]
   }
 }

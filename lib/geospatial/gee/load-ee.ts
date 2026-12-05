@@ -1,28 +1,5 @@
-// Central lazy loader for the @google/earthengine package.
-//
-// Why this exists: several GEE modules are "use server" Server Actions.
-// Next.js bundles Server Actions through a separate pipeline where
-// `serverExternalPackages` is not honored, so a static
-// `import ee from "@google/earthengine"` gets the Closure-compiled CJS
-// bundle inlined into the action chunk, which crashes Vercel's build
-// ("Cannot read properties of undefined (reading 'prototype')").
-//
-// `lazyEe()` returns a Proxy that defers the actual require to the first
-// property access, so importing this module (and the "use server" modules
-// that use `const ee = lazyEe()`) never triggers the package load at build
-// time (page data collection), yet call sites can keep using the plain
-// `ee.xxx` syntax unchanged.
-//
-// Resolution strategy at runtime (in order):
-//   1. `__non_webpack_require__` — webpack's official escape hatch,
-//      honored by Turbopack as well (available in dev/bundled runtimes).
-//   2. An eval'd reference to the ambient CommonJS `require` — the
-//      compiled server output is CommonJS, so the lambda's module scope
-//      has a real `require` bound to its own node_modules; obtaining it
-//      through eval keeps the call invisible to static bundler analysis
-//      (a plain literal `require` identifier would be rewritten to a
-//      MODULE_NOT_FOUND stub). The package files themselves ship with
-//      the function via outputFileTracingIncludes.
+// Lazy Proxy loader for @google/earthengine (static imports crash Next.js
+// Server Actions builds; enforced by ESLint + tests/load-ee.test.mjs).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type EarthEngine = any;
 

@@ -1,17 +1,8 @@
 import type { NextConfig } from "next";
 import { version } from "./package.json";
 
-// Full runtime dependency closure of the GEE stack for serverless tracing.
-// Computed by a fixpoint program that recursively expands every package
-// reachable from the GEE roots — including nested node_modules (googleapis
-// and googleapis-common embed google-auth-library@7, which embeds
-// lru-cache@6 and gtoken@5 in turn) and every TOP-LEVEL package those
-// nested instances resolve upward to (Node resolution walks up the
-// node_modules chain). Verified complete: 65 package paths, zero
-// unresolved dependencies. Closure ~100MB, within the 250MB limit.
-//
-// Re-run checklist if package.json changes: expand from the roots below
-// until no new package appears; add any new top-level entries here.
+// Runtime dependency closure for dynamically loaded @google/earthengine
+// (verified by tests/gee-tracing-closure.test.mjs).
 const geeClosure = [
   // --- roots and their internal node_modules (glob covers nested) ---
   "./node_modules/@google/**",
