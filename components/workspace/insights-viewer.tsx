@@ -72,44 +72,6 @@ interface LegacyMapLayerLike {
   tileUrl?: string;
 }
 
-const CURATED_ADDRESSES: Array<{
-  title: string;
-  subtitle: string;
-  center: [number, number];
-  zoom: number;
-}> = [
-  {
-    title: "Central Park North",
-    subtitle: "New York, NY, USA",
-    center: [-73.958, 40.7995],
-    zoom: 14,
-  },
-  {
-    title: "Central Park South",
-    subtitle: "New York, NY, USA",
-    center: [-73.976, 40.7662],
-    zoom: 14,
-  },
-  {
-    title: "Querência",
-    subtitle: "Mato Grosso, Brazil",
-    center: [-52.19, -12.61],
-    zoom: 10.5,
-  },
-  {
-    title: "Ottawa",
-    subtitle: "Ontario, Canada",
-    center: [-75.6972, 45.4215],
-    zoom: 12,
-  },
-  {
-    title: "Tokyo",
-    subtitle: "Japan",
-    center: [139.6917, 35.6895],
-    zoom: 11.5,
-  },
-];
-
 /** Central Park preset sample mosaic (ONLY used for the official Central Park preset layer id) */
 function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
   return {
@@ -466,8 +428,17 @@ export default function InsightsViewer({
   const [buildings3DLoadingStep, setBuildings3DLoadingStep] = useState<number | null>(
     null
   );
+  const mapReadyRef = useRef(mapReady);
+  mapReadyRef.current = mapReady;
   const is3DModeRef = useRef(insightsTab === "3d");
   is3DModeRef.current = insightsTab === "3d";
+  const prevInsightsTabRef = useRef(insightsTab);
+  const hasExplicit3DCameraRef = useRef(false);
+  const pendingMapFlyRef = useRef<{
+    center: [number, number];
+    zoom: number;
+    bounds?: [[number, number], [number, number]];
+  } | null>(null);
 
   // Map click Identify state
   const [identifiedMapFeature, setIdentifiedMapFeature] = useState<{
@@ -875,6 +846,10 @@ export default function InsightsViewer({
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapReady) return;
+    const justEntered3D =
+      prevInsightsTabRef.current !== "3d" && insightsTab === "3d";
+    prevInsightsTabRef.current = insightsTab;
+
     try {
       if (insightsTab === "3d") {
         // Lazily register OpenFreeMap global vector source + 3D buildings layer on first 3D activation
@@ -951,29 +926,97 @@ export default function InsightsViewer({
           });
         }
 
-        const c = map.getCenter();
-        setPhoto3DCamera({
-          lat: c.lat,
-          lng: c.lng,
-          zoom: map.getZoom(),
-          tilt: 60,
-          heading: -17.6,
-        });
+        const pendingFly = pendingMapFlyRef.current;
+        if (pendingFly) {
+          pendingMapFlyRef.current = null;
+          if (
+            pendingFly.bounds &&
+            Number.isFinite(pendingFly.bounds[0][0]) &&
+            Number.isFinite(pendingFly.bounds[0][1]) &&
+            Number.isFinite(pendingFly.bounds[1][0]) &&
+            Number.isFinite(pendingFly.bounds[1][1]) &&
+            (pendingFly.bounds[0][0] !== pendingFly.bounds[1][0] ||
+              pendingFly.bounds[0][1] !== pendingFly.bounds[1][1])
+          ) {
+            map.fitBounds(pendingFly.bounds, {
+              padding: 64,
+              duration: 900,
+              maxZoom: 16,
+              pitch: 60,
+              bearing: -17.6,
+            });
+          } else {
+            map.flyTo({
+              center: pendingFly.center,
+              zoom: pendingFly.zoom,
+              pitch: 60,
+              bearing: -17.6,
+              duration: 900,
+            });
+          }
+        } else {
+          if (
+            justEntered3D &&
+            !hasExplicit3DCameraRef.current &&
+            !map.isMoving()
+          ) {
+            const c = map.getCenter();
+            setPhoto3DCamera({
+              lat: c.lat,
+              lng: c.lng,
+              zoom: map.getZoom(),
+              tilt: 60,
+              heading: -17.6,
+            });
+          }
 
-        if (map.getPitch() < 20) {
-          map.easeTo({
-            pitch: 60,
-            bearing: -17.6,
-            duration: 700,
-          });
+          if (map.getPitch() < 20 && !map.isMoving()) {
+            map.easeTo({
+              pitch: 60,
+              bearing: -17.6,
+              duration: 700,
+            });
+          }
         }
       } else if (insightsTab === "map") {
+        hasExplicit3DCameraRef.current = false;
         if (map.getLayer("3d-buildings-extrusion")) {
           map.setLayoutProperty("3d-buildings-extrusion", "visibility", "none");
         }
         map.setTerrain(null);
         setThreeDEngineMode("buildings");
-        if (map.getPitch() > 0 || Math.abs(map.getBearing()) > 0.1) {
+        const pendingFly = pendingMapFlyRef.current;
+        if (pendingFly) {
+          pendingMapFlyRef.current = null;
+          if (
+            pendingFly.bounds &&
+            Number.isFinite(pendingFly.bounds[0][0]) &&
+            Number.isFinite(pendingFly.bounds[0][1]) &&
+            Number.isFinite(pendingFly.bounds[1][0]) &&
+            Number.isFinite(pendingFly.bounds[1][1]) &&
+            (pendingFly.bounds[0][0] !== pendingFly.bounds[1][0] ||
+              pendingFly.bounds[0][1] !== pendingFly.bounds[1][1])
+          ) {
+            map.fitBounds(pendingFly.bounds, {
+              padding: 64,
+              duration: 900,
+              maxZoom: 16,
+              pitch: 0,
+              bearing: 0,
+            });
+          } else {
+            map.flyTo({
+              center: pendingFly.center,
+              zoom: pendingFly.zoom,
+              pitch: 0,
+              bearing: 0,
+              duration: 900,
+            });
+          }
+        } else if (
+          (map.getPitch() > 0 || Math.abs(map.getBearing()) > 0.1) &&
+          !map.isMoving()
+        ) {
           map.easeTo({
             pitch: 0,
             bearing: 0,
@@ -1289,9 +1332,17 @@ export default function InsightsViewer({
       zoom: number,
       bounds?: [[number, number], [number, number]]
     ) => {
+      if (is3DModeRef.current || !mapReadyRef.current) {
+        hasExplicit3DCameraRef.current = true;
+      }
       const map = mapInstanceRef.current;
-      if (map) {
+      if (map && mapReadyRef.current) {
+        pendingMapFlyRef.current = null;
         try {
+          const pitchOpt =
+            is3DModeRef.current && map.getPitch() < 20
+              ? { pitch: 60, bearing: -17.6 }
+              : {};
           if (
             bounds &&
             Number.isFinite(bounds[0][0]) &&
@@ -1300,13 +1351,20 @@ export default function InsightsViewer({
             Number.isFinite(bounds[1][1]) &&
             (bounds[0][0] !== bounds[1][0] || bounds[0][1] !== bounds[1][1])
           ) {
-            map.fitBounds(bounds, { padding: 64, duration: 900, maxZoom: 16 });
+            map.fitBounds(bounds, {
+              padding: 64,
+              duration: 900,
+              maxZoom: 16,
+              ...pitchOpt,
+            });
           } else {
-            map.flyTo({ center, zoom, duration: 900 });
+            map.flyTo({ center, zoom, duration: 900, ...pitchOpt });
           }
         } catch {
           // ignore map transition error if style is reloading
         }
+      } else {
+        pendingMapFlyRef.current = { center, zoom, bounds };
       }
       setPhoto3DCamera((prev) => ({
         ...prev,
@@ -1882,21 +1940,26 @@ export default function InsightsViewer({
     };
   }, [insightsTab, threeDEngineMode]);
 
+  const cancelInFlightAddressGeocode = useCallback(() => {
+    addressGeocodeAbortRef.current?.abort();
+    addressGeocodeAbortRef.current = null;
+    addressGeocodeSeqRef.current += 1;
+    setAddressResolving(false);
+  }, []);
+
   useEffect(() => {
     if (!addressSearchOpen) {
       setLiveAddressResults([]);
       suppressPlacesQueryRef.current = null;
-      addressGeocodeAbortRef.current?.abort();
-      addressGeocodeAbortRef.current = null;
-      addressGeocodeSeqRef.current += 1;
-      setAddressResolving(false);
+      cancelInFlightAddressGeocode();
       return;
     }
     const q = addressQuery.trim();
     if (suppressPlacesQueryRef.current !== null && q === suppressPlacesQueryRef.current) {
       return;
     }
-    // Always clear previous query's suggestions immediately so pressing Enter during debounce never uses stale results
+    // User edited the query: abort any in-flight /geocode, unlock submit, and clear stale suggestions immediately
+    cancelInFlightAddressGeocode();
     setLiveAddressResults([]);
     if (q.length < 2) {
       return;
@@ -1952,7 +2015,7 @@ export default function InsightsViewer({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [addressQuery, addressSearchOpen]);
+  }, [addressQuery, addressSearchOpen, cancelInFlightAddressGeocode]);
 
   // Escape key exits ROI mode, Measure mode, or popovers
   useEffect(() => {
@@ -2134,23 +2197,7 @@ export default function InsightsViewer({
     };
   }, [activeLayerInfoOpen]);
 
-  const curatedMatches = CURATED_ADDRESSES.filter((a) => {
-    const q = addressQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q)
-    );
-  });
-
-  const addressSuggestions: Array<{
-    placeId?: string;
-    title: string;
-    subtitle: string;
-    fullText?: string;
-    center?: [number, number];
-    bounds?: [[number, number], [number, number]];
-    zoom?: number;
-  }> = liveAddressResults.length > 0 ? liveAddressResults : curatedMatches;
+  const addressSuggestions = liveAddressResults;
 
   const resolveAddressViaGeocode = useCallback(
     async (payload: { placeId?: string; address: string }) => {
@@ -2939,7 +2986,12 @@ export default function InsightsViewer({
                         type="button"
                         onClick={() => {
                           const map = mapInstanceRef.current;
-                          if (map) {
+                          if (
+                            map &&
+                            mapReadyRef.current &&
+                            !pendingMapFlyRef.current &&
+                            !map.isMoving()
+                          ) {
                             const c = map.getCenter();
                             setPhoto3DCamera({
                               lat: c.lat,
@@ -4014,6 +4066,7 @@ export default function InsightsViewer({
                         value={addressQuery}
                         onChange={(e) => {
                           suppressPlacesQueryRef.current = null;
+                          cancelInFlightAddressGeocode();
                           setAddressQuery(e.target.value);
                         }}
                         onKeyDown={(e) => {
