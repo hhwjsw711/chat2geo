@@ -62,10 +62,15 @@ interface Maps3DLibrary {
     RELATIVE_TO_MESH?: string;
     ABSOLUTE?: string;
   };
+  MapMode?: {
+    HYBRID?: string;
+    SATELLITE?: string;
+  };
 }
 
 declare global {
   interface Window {
+    __chat2geoGmaps3dInit?: () => void;
     google?: {
       maps?: {
         importLibrary?: (lib: string) => Promise<Record<string, unknown>>;
@@ -85,35 +90,93 @@ let mapsJsPromise: Promise<void> | null = null;
 
 function loadGoogleMapsJs(apiKey: string): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("SSR"));
-  if (window.google?.maps?.importLibrary) return Promise.resolve();
+  if (typeof window.google?.maps?.importLibrary === "function") {
+    return Promise.resolve();
+  }
   if (mapsJsPromise) return mapsJsPromise;
 
   mapsJsPromise = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let pollTimer: number | null = null;
+    let timeoutTimer: number | null = null;
+
+    const cleanup = () => {
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (timeoutTimer !== null) {
+        window.clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
+      if (window.__chat2geoGmaps3dInit) {
+        delete window.__chat2geoGmaps3dInit;
+      }
+    };
+
+    const finishOk = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+
+    const finishErr = (msg: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      mapsJsPromise = null;
+      reject(new Error(msg));
+    };
+
+    // Wait until Google Maps' async loader finishes attaching google.maps.importLibrary
+    const waitForImportLibrary = () => {
+      if (typeof window.google?.maps?.importLibrary === "function") {
+        finishOk();
+        return;
+      }
+      if (pollTimer === null) {
+        pollTimer = window.setInterval(() => {
+          if (typeof window.google?.maps?.importLibrary === "function") {
+            finishOk();
+          }
+        }, 25);
+      }
+    };
+
+    timeoutTimer = window.setTimeout(() => {
+      finishErr("Timed out loading Google Maps 3D library.");
+    }, 15000);
+
+    window.__chat2geoGmaps3dInit = () => {
+      waitForImportLibrary();
+    };
+
     const existing = document.querySelector<HTMLScriptElement>(
       'script[data-chat2geo-gmaps-3d="1"]'
     );
     if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true });
+      waitForImportLibrary();
+      existing.addEventListener("load", () => waitForImportLibrary(), {
+        once: true,
+      });
       existing.addEventListener(
         "error",
-        () => reject(new Error("Failed to load Google Maps JS API")),
+        () => finishErr("Failed to load Google Maps JS API"),
         { once: true }
       );
       return;
     }
 
     const script = document.createElement("script");
-    script.dataset.chat2geoGmaps3d = "1";
+    script.setAttribute("data-chat2geo-gmaps-3d", "1");
     script.async = true;
     script.defer = true;
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
       apiKey
-    )}&v=beta&libraries=maps3d&loading=async`;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      mapsJsPromise = null;
-      reject(new Error("Failed to load Google Maps 3D script"));
-    };
+    )}&v=beta&libraries=maps3d&loading=async&callback=__chat2geoGmaps3dInit`;
+    script.onload = () => waitForImportLibrary();
+    script.onerror = () => finishErr("Failed to load Google Maps 3D script");
     document.head.appendChild(script);
   });
 
@@ -423,7 +486,10 @@ export default function GooglePhotorealistic3D({
           range: zoomToRangeMeters(cam.zoom, cam.lat),
           tilt: Math.max(0, Math.min(67.5, cam.tilt)),
           heading: cam.heading,
-          mode: activeMode === "satellite" ? "SATELLITE" : "HYBRID",
+          mode:
+            activeMode === "satellite"
+              ? (maps3d.MapMode?.SATELLITE ?? "SATELLITE")
+              : (maps3d.MapMode?.HYBRID ?? "HYBRID"),
         });
 
         el.style.width = "100%";
@@ -501,8 +567,12 @@ export default function GooglePhotorealistic3D({
   useEffect(() => {
     const el = mapElRef.current as unknown as { mode?: string } | null;
     if (!el) return;
+    const lib = maps3dLibRef.current;
     try {
-      el.mode = mode === "satellite" ? "SATELLITE" : "HYBRID";
+      el.mode =
+        mode === "satellite"
+          ? (lib?.MapMode?.SATELLITE ?? "SATELLITE")
+          : (lib?.MapMode?.HYBRID ?? "HYBRID");
     } catch {
       // ignore
     }
