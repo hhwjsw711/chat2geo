@@ -22,9 +22,26 @@ function isProviderOAuthConfigured(provider: BackendIntegrationRecord["provider"
         (process.env.ARCGIS_CLIENT_SECRET || process.env.ESRI_CLIENT_SECRET)
     );
   }
-  // Google Drive and OneDrive OAuth handlers are not included in this self-hosted edition.
+  if (provider === "google_drive") {
+    return Boolean(
+      process.env.GOOGLE_DRIVE_CLIENT_ID?.trim() &&
+        process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim()
+    );
+  }
+  if (provider === "onedrive") {
+    return Boolean(
+      process.env.ONEDRIVE_CLIENT_ID?.trim() &&
+        process.env.ONEDRIVE_CLIENT_SECRET?.trim()
+    );
+  }
   return false;
 }
+
+const OAUTH_AUTHORIZE_PATHS: Record<BackendIntegrationRecord["provider"], string> = {
+  arcgis_online: "/api/auth/esri/authorize",
+  google_drive: "/api/auth/google-drive/authorize",
+  onedrive: "/api/auth/onedrive/authorize",
+};
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -39,24 +56,30 @@ export async function GET(request: Request) {
 
   const cookieStore = await cookies();
   const hasArcgisCookie = Boolean(cookieStore.get("arcgis_access_token")?.value);
+  const hasGoogleDriveCookie = Boolean(cookieStore.get("google_drive_access_token")?.value);
+  const hasOneDriveCookie = Boolean(cookieStore.get("onedrive_access_token")?.value);
 
   const items = listUserIntegrations(ctx.userId).map((item) => {
     const oauthReady = isProviderOAuthConfigured(item.provider);
-    if (item.provider === "arcgis_online") {
-      return {
-        ...item,
-        connected: Boolean(item.connected && (hasArcgisCookie || oauthReady)),
-        accountLabel:
-          item.accountLabel || (hasArcgisCookie ? "ArcGIS Online OAuth" : undefined),
-        oauthReady,
-        oauthConfigured: oauthReady,
-      };
-    }
+    const hasCookie =
+      item.provider === "arcgis_online"
+        ? hasArcgisCookie
+        : item.provider === "google_drive"
+          ? hasGoogleDriveCookie
+          : hasOneDriveCookie;
+    const defaultLabel =
+      item.provider === "arcgis_online"
+        ? "ArcGIS Online OAuth"
+        : item.provider === "google_drive"
+          ? "Google Drive OAuth"
+          : "Microsoft OneDrive OAuth";
     return {
       ...item,
-      connected: false,
-      oauthReady: false,
-      oauthConfigured: false,
+      connected: Boolean(hasCookie || (item.connected && oauthReady)),
+      accountLabel: item.accountLabel || (hasCookie ? defaultLabel : undefined),
+      oauthReady,
+      oauthConfigured: oauthReady,
+      authorizeUrl: OAUTH_AUTHORIZE_PATHS[item.provider],
     };
   });
 
@@ -171,12 +194,13 @@ export async function POST(request: Request) {
 
   const connected = Boolean(body.connected);
   if (connected) {
-    if (provider === "arcgis_online" && isProviderOAuthConfigured(provider)) {
+    if (isProviderOAuthConfigured(provider)) {
+      const authorizePath = OAUTH_AUTHORIZE_PATHS[provider];
       return NextResponse.json(
         {
-          error:
-            "Connections must be established through the ArcGIS Online OAuth flow (/api/auth/esri/authorize).",
+          error: `Connections must be established through the OAuth flow (${authorizePath}).`,
           code: "OAUTH_FLOW_REQUIRED",
+          authorizeUrl: authorizePath,
         },
         { status: 400 }
       );
@@ -190,8 +214,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const cookieStore = await cookies();
   if (provider === "arcgis_online") {
-    (await cookies()).delete("arcgis_access_token");
+    cookieStore.delete("arcgis_access_token");
+  } else if (provider === "google_drive") {
+    cookieStore.delete("google_drive_access_token");
+    cookieStore.delete("google_drive_refresh_token");
+  } else if (provider === "onedrive") {
+    cookieStore.delete("onedrive_access_token");
+    cookieStore.delete("onedrive_refresh_token");
   }
 
   const updated = upsertUserIntegration(

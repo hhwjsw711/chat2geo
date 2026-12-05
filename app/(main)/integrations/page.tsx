@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import {
   CheckCircleIcon,
   CircleXIcon,
@@ -17,6 +17,19 @@ interface IntegrationProvider {
   name: string;
   description: string;
   logo: string;
+  authorizePath: string;
+  filesPath?: string;
+  envHint: string;
+}
+
+interface CloudFileItem {
+  id: string;
+  name: string;
+  mimeType?: string;
+  size?: number | string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  webUrl?: string;
 }
 
 const PROVIDERS: IntegrationProvider[] = [
@@ -26,6 +39,8 @@ const PROVIDERS: IntegrationProvider[] = [
     description:
       "Import ArcGIS layers and export GeoRetina AI layers to ArcGIS Online.",
     logo: "/vendors-logos/arcgis-online.svg",
+    authorizePath: "/api/auth/esri/authorize",
+    envHint: "ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET",
   },
   {
     id: "google_drive",
@@ -33,6 +48,9 @@ const PROVIDERS: IntegrationProvider[] = [
     description:
       "Import selected geospatial files and export layers, drafted reports or analysis files to Drive.",
     logo: "/vendors-logos/google-drive.svg",
+    authorizePath: "/api/auth/google-drive/authorize",
+    filesPath: "/api/integrations/google-drive/files",
+    envHint: "GOOGLE_DRIVE_CLIENT_ID & GOOGLE_DRIVE_CLIENT_SECRET",
   },
   {
     id: "onedrive",
@@ -40,6 +58,9 @@ const PROVIDERS: IntegrationProvider[] = [
     description:
       "Import geospatial files and export layers, reports or analysis files to OneDrive and SharePoint.",
     logo: "/vendors-logos/microsoft-onedrive.svg",
+    authorizePath: "/api/auth/onedrive/authorize",
+    filesPath: "/api/integrations/onedrive/files",
+    envHint: "ONEDRIVE_CLIENT_ID & ONEDRIVE_CLIENT_SECRET",
   },
 ];
 
@@ -51,6 +72,10 @@ export default function IntegrationsPage() {
   );
   const setIntegrationState = useWorkspaceStore((s) => s.setIntegrationState);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [browsingProvider, setBrowsingProvider] =
+    useState<IntegrationProvider | null>(null);
+  const [cloudFiles, setCloudFiles] = useState<CloudFileItem[]>([]);
+  const [loadingFiles, setLoadingFiles] = useState(false);
 
   useEffect(() => {
     void hydrateIntegrationsFromServer();
@@ -58,8 +83,11 @@ export default function IntegrationsPage() {
       const params = new URLSearchParams(window.location.search);
       const connectedProvider = params.get("connected");
       const errorMsg = params.get("error");
-      if (connectedProvider === "arcgis_online") {
-        toast.success("Connected to ArcGIS Online via OAuth");
+      if (connectedProvider) {
+        const label =
+          PROVIDERS.find((p) => p.id === connectedProvider)?.name ||
+          connectedProvider;
+        toast.success(`Connected to ${label} via OAuth`);
         params.delete("connected");
         const nextUrl = `${window.location.pathname}${
           params.toString() ? `?${params.toString()}` : ""
@@ -80,22 +108,14 @@ export default function IntegrationsPage() {
     const current = integrations[provider.id];
     const isConnected = Boolean(current?.connected);
 
-    // If ArcGIS Online OAuth is configured on server and we are connecting, launch real OAuth flow
-    if (!isConnected && provider.id === "arcgis_online" && current?.oauthReady) {
-      window.location.href = "/api/auth/esri/authorize";
-      return;
-    }
-
     if (!isConnected) {
-      if (provider.id === "arcgis_online") {
-        toast.error(
-          "ArcGIS Online OAuth is not configured on this server. Set ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET in environment variables to enable live connection."
-        );
-      } else {
-        toast.error(
-          `${provider.name} OAuth connector is not available in this self-hosted edition. Export files locally (HTML / GeoJSON / GeoTIFF) instead.`
-        );
+      if (current?.oauthReady) {
+        window.location.href = provider.authorizePath;
+        return;
       }
+      toast.error(
+        `${provider.name} OAuth is not configured on this server. Set ${provider.envHint} in environment variables to enable live OAuth.`
+      );
       return;
     }
 
@@ -106,14 +126,14 @@ export default function IntegrationsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: provider.id,
-          connected: !isConnected,
+          connected: false,
         }),
       });
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as {
           error?: string;
         };
-        toast.error(errData.error || `Failed to update ${provider.name}`);
+        toast.error(errData.error || `Failed to disconnect ${provider.name}`);
         return;
       }
       const data = (await res.json()) as {
@@ -121,19 +141,43 @@ export default function IntegrationsPage() {
       };
       const nextItem: IntegrationStatusItem = data.integration ?? {
         provider: provider.id,
-        connected: !isConnected,
+        connected: false,
       };
       setIntegrationState(provider.id, {
         ...nextItem,
         oauthReady: current?.oauthReady,
       });
-      toast.success(
-        nextItem.connected
-          ? `Connected to ${provider.name}`
-          : `Disconnected from ${provider.name}`
-      );
+      if (browsingProvider?.id === provider.id) {
+        setBrowsingProvider(null);
+        setCloudFiles([]);
+      }
+      toast.success(`Disconnected from ${provider.name}`);
     } finally {
       setBusyProvider(null);
+    }
+  };
+
+  const handleBrowseFiles = async (provider: IntegrationProvider) => {
+    if (!provider.filesPath) return;
+    setBrowsingProvider(provider);
+    setLoadingFiles(true);
+    try {
+      const res = await fetch(provider.filesPath);
+      const data = (await res.json().catch(() => ({}))) as {
+        files?: CloudFileItem[];
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(data.error || `Failed to list ${provider.name} files.`);
+        setCloudFiles([]);
+      } else {
+        setCloudFiles(Array.isArray(data.files) ? data.files : []);
+      }
+    } catch {
+      toast.error(`Network error listing ${provider.name} files.`);
+      setCloudFiles([]);
+    } finally {
+      setLoadingFiles(false);
     }
   };
 
@@ -229,7 +273,16 @@ export default function IntegrationsPage() {
                     )}
                   </span>
 
-                  <div className="flex items-center">
+                  <div className="flex items-center gap-2">
+                    {isConnected && provider.filesPath && (
+                      <button
+                        type="button"
+                        onClick={() => void handleBrowseFiles(provider)}
+                        className="cursor-pointer rounded-full border border-border bg-background px-3.5 py-1.5 text-sm font-medium text-foreground transition-all hover:bg-hover"
+                      >
+                        Browse files
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={isBusy}
@@ -252,6 +305,63 @@ export default function IntegrationsPage() {
             );
           })}
         </div>
+
+        {browsingProvider && (
+          <section className="mt-8 rounded-lg border border-border bg-background p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                {browsingProvider.name} Files
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBrowsingProvider(null)}
+                className="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground"
+              >
+                Close
+              </button>
+            </div>
+            {loadingFiles ? (
+              <p className="text-sm text-muted-foreground">
+                Loading files from {browsingProvider.name}...
+              </p>
+            ) : cloudFiles.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No files returned from {browsingProvider.name}.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border text-sm">
+                {cloudFiles.map((file) => (
+                  <li
+                    key={file.id}
+                    className="flex items-center justify-between py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">
+                        {file.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {file.mimeType || "file"}
+                        {file.modifiedTime
+                          ? ` · Updated ${new Date(file.modifiedTime).toLocaleDateString()}`
+                          : ""}
+                      </p>
+                    </div>
+                    {(file.webViewLink || file.webUrl) && (
+                      <a
+                        href={file.webViewLink || file.webUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-4 shrink-0 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                      >
+                        Open
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
     </section>
   );

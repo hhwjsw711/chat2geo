@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import {
   BackToLoginDoorIcon,
   CheckThickIcon,
@@ -10,6 +10,7 @@ import {
 } from "@/components/icons/georetina-icons";
 import type { BackendUsageSummary } from "@/lib/backend/types";
 import { useUserStore } from "@/stores/use-user-profile-store";
+import { openPaddleTransactionCheckout } from "@/lib/billing/paddle-client";
 
 const CREDIT_PACKS = [
   {
@@ -72,12 +73,41 @@ export default function AnalysisCreditsPage() {
     : billingMeta?.paddleConfigured
     ? "Secure checkout via Paddle"
     : billingMeta?.canSelfManage
-    ? "Self-hosted admin billing enabled"
-    : "Credit top-ups managed by workspace administrator";
+    ? "Secure checkout via Paddle (self-hosted admin fallback active)"
+    : "Secure checkout via Paddle";
 
   const handlePurchase = async (credits: number, price: string) => {
     setPurchasingPack(credits);
     try {
+      const paddleRes = await fetch("/api/billing/paddle/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType: "credits",
+          credits,
+        }),
+      });
+      const paddleData = (await paddleRes.json().catch(() => ({}))) as {
+        mode?: string;
+        transactionId?: string;
+        checkoutUrl?: string;
+        clientToken?: string | null;
+        environment?: "sandbox" | "production";
+      };
+
+      if (paddleRes.ok && paddleData.mode === "paddle" && paddleData.transactionId) {
+        const opened = await openPaddleTransactionCheckout({
+          transactionId: paddleData.transactionId,
+          clientToken: paddleData.clientToken,
+          environment: paddleData.environment,
+          checkoutUrl: paddleData.checkoutUrl,
+        });
+        if (opened) {
+          toast.success(`Opened Paddle checkout for ${credits} credits (${price}).`);
+          return;
+        }
+      }
+
       const res = await fetch("/api/v1/billing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -94,7 +124,7 @@ export default function AnalysisCreditsPage() {
       } else {
         toast.error(
           data.error?.message ||
-            `Could not add ${credits} credits (${price}). Check billing configuration.`
+            `Could not add ${credits} credits (${price}). Configure PADDLE_API_KEY & PADDLE_PRICE_CREDITS_${credits} for live checkout.`
         );
       }
     } catch {

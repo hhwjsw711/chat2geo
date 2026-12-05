@@ -213,6 +213,8 @@ export interface BackendUsageSummary {
   chatSharesLimit: number;
   apiRequestsCount: number;
   apiKeysCount: number;
+  projectsCount?: number;
+  scheduledTasksCount?: number;
   maxAreaSqKm: number;
   licenseStart: string;
   licenseEnd: string;

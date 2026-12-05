@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { GeoRetinaReport } from "@/stores/use-chat-analysis-store";
 import {
@@ -9,6 +10,18 @@ import {
 } from "@/components/chat/chat-message-blocks";
 import { CloseIcon, MaximizeMapIcon } from "@/components/icons/georetina-icons";
 import useToastMessageStore from "@/stores/use-toast-message-store";
+
+const BlockNoteReportEditor = dynamic(
+  () => import("@/components/workspace/blocknote-report-editor"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mx-auto max-w-4xl rounded-xl border border-border bg-background p-6 text-sm text-muted-foreground">
+        Loading BlockNote editor...
+      </div>
+    ),
+  }
+);
 
 interface ReportViewerProps {
   report: GeoRetinaReport;
@@ -39,6 +52,7 @@ export default function ReportViewer({
   onToggleMaximize,
   standalone = false,
 }: ReportViewerProps) {
+  const [editMode, setEditMode] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
   const [isPublic, setIsPublic] = useState(false);
@@ -47,6 +61,7 @@ export default function ReportViewer({
   const [visibilityLoaded, setVisibilityLoaded] = useState(false);
 
   useEffect(() => {
+    setEditMode(false);
     setShareOpen(false);
     setShareLinkCopied(false);
     setIsPublic(false);
@@ -413,6 +428,23 @@ export default function ReportViewer({
         )}
 
         <div className="flex shrink-0 items-center gap-2">
+          {!standalone && (
+            <button
+              type="button"
+              onClick={() => setEditMode((v) => !v)}
+              aria-pressed={editMode}
+              title={editMode ? "Return to formatted report" : "Edit report blocks with BlockNote"}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                editMode
+                  ? "border-emerald-600/60 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300"
+                  : "border-border/80 bg-transparent text-foreground hover:bg-foreground/10"
+              }`}
+            >
+              <span className="report-subheader-label whitespace-nowrap">
+                {editMode ? "Done Editing" : "Edit"}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleDownloadHtml}
@@ -466,6 +498,9 @@ export default function ReportViewer({
 
       {/* Report Document Body */}
       <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 print:overflow-visible">
+        {editMode ? (
+          <BlockNoteReportEditor report={report} />
+        ) : (
         <div className="mx-auto flex max-w-4xl flex-col gap-4">
           {/* Hero Summary Card */}
           <section
@@ -622,6 +657,7 @@ export default function ReportViewer({
             </section>
           )}
         </div>
+        )}
       </div>
 
       {/* Share & Export Report Modal (portaled to document.body to escape container-query containment) */}

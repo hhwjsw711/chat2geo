@@ -15,6 +15,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import useToastMessageStore from "@/stores/use-toast-message-store";
+import VisualFrameChart from "./visual-frame-chart";
+import StreamdownMarkdown from "./streamdown-markdown";
 
 /** Renders inline **bold** segments without external parser overhead */
 function renderInlineBold(text: string): React.ReactNode {
@@ -822,7 +824,7 @@ export function InlineVisualChartCard({
         <div className="relative overflow-hidden rounded-xl border border-border/70 bg-[hsl(var(--background-sidebar))]/70 p-2 sm:p-3">
           <div className="relative">
             <div className="relative w-full">
-              <HorizontalShareChart chart={chart} />
+              <VisualFrameChart chart={chart} />
             </div>
           </div>
           <button
@@ -899,7 +901,7 @@ export function ChartExpandModal({
           </h2>
         </div>
         <div className="h-[80vh] w-full overflow-hidden rounded-2xl border border-border/70 bg-muted/10 p-3 dark:bg-[hsl(var(--background-sidebar))]">
-          <HorizontalShareChart chart={chart} expanded />
+          <VisualFrameChart chart={chart} expanded />
         </div>
         <button
           type="button"
@@ -1402,9 +1404,9 @@ export function RichMessageItem({
                       <div className="w-full overflow-hidden">
                         <div className="space-y-4 whitespace-normal text-[15px] leading-relaxed text-foreground">
                           {message.introParagraph ? (
-                            <p>{renderInlineBold(message.introParagraph)}</p>
+                            <StreamdownMarkdown content={message.introParagraph} />
                           ) : (
-                            <p>{renderInlineBold(message.text)}</p>
+                            <StreamdownMarkdown content={message.text} />
                           )}
 
                           {message.tableLead && (
@@ -1487,7 +1489,7 @@ export function RichMessageItem({
                     <div className="w-full dark:bg-transparent p-2 px-5 flex py-3 rounded-3xl text-left overflow-hidden">
                       <div className="w-full space-y-4 text-[15px] leading-relaxed text-foreground">
                         {message.closingParagraph && (
-                          <p>{renderInlineBold(message.closingParagraph)}</p>
+                          <StreamdownMarkdown content={message.closingParagraph} />
                         )}
                         {message.attributions &&
                           message.attributions.length > 0 && (

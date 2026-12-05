@@ -47,20 +47,29 @@ const geeClosure = [
   // --- remaining lockfile-closure leaves (qs / json-bigint ranges) ---
   "./node_modules/bignumber.js/**",
   "./node_modules/call-bind/**",
+  "./node_modules/call-bind-apply-helpers/**",
+  "./node_modules/call-bound/**",
   "./node_modules/define-data-property/**",
+  "./node_modules/dunder-proto/**",
   "./node_modules/es-define-property/**",
   "./node_modules/es-errors/**",
+  "./node_modules/es-object-atoms/**",
   "./node_modules/function-bind/**",
   "./node_modules/get-intrinsic/**",
+  "./node_modules/get-proto/**",
   "./node_modules/gopd/**",
   "./node_modules/has-property-descriptors/**",
   "./node_modules/has-proto/**",
   "./node_modules/has-symbols/**",
   "./node_modules/hasown/**",
+  "./node_modules/math-intrinsics/**",
   "./node_modules/ms/**",
   "./node_modules/object-inspect/**",
   "./node_modules/set-function-length/**",
   "./node_modules/side-channel/**",
+  "./node_modules/side-channel-list/**",
+  "./node_modules/side-channel-map/**",
+  "./node_modules/side-channel-weakmap/**",
   "./node_modules/tr46/**",
   "./node_modules/webidl-conversions/**",
   "./node_modules/whatwg-url/**",
@@ -68,16 +77,13 @@ const geeClosure = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  eslint: {
-    dirs: ["app", "components", "features", "lib", "stores", "utils"],
-  },
   experimental: {
     serverActions: {
       bodySizeLimit: "20mb",
     },
   },
 
-  // Keep CJS geospatial packages out of the webpack server bundle.
+  // Keep CJS geospatial packages out of the server bundle.
   // @google/earthengine is a Closure-compiled CJS bundle that breaks when
   // inlined into server chunks during page data collection on Vercel
   // (TypeError: Cannot read properties of undefined (reading 'prototype')).
@@ -96,6 +102,7 @@ const nextConfig: NextConfig = {
   // tracing cannot see the dependency. Explicitly include the full
   // runtime dependency closure in every serverless route that invokes GEE.
   outputFileTracingIncludes: {
+    "/api/chat": geeClosure,
     "/api/v2/chat": geeClosure,
     "/api/v1/analyses": geeClosure,
     "/api/v1/chats/start": geeClosure,

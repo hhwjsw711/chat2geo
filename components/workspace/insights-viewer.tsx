@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import * as turf from "@turf/turf";
 import {
   ArrowDown,
@@ -38,7 +38,7 @@ import { useButtonsStore } from "@/stores/use-buttons-store";
 import useROIStore from "@/features/maps/stores/use-roi-store";
 import useMapLayersStore from "@/features/maps/stores/use-map-layer-store";
 import { useStudioStore } from "@/stores/use-studio-store";
-import StudioWorkbench from "@/components/studio/studio-workbench";
+import EmbeddedStudioFrame from "@/components/studio/embedded-studio-frame";
 import ReportViewer from "@/components/workspace/report-viewer";
 import GooglePhotorealistic3D, {
   type Overlay3DLayer,
@@ -2652,7 +2652,7 @@ export default function InsightsViewer({
       <div className="flex-1 overflow-hidden relative flex flex-col">
         {isStudioLayout && (
           <div className="absolute inset-0 z-[2000] bg-background">
-            <StudioWorkbench mode="embedded" />
+            <EmbeddedStudioFrame />
           </div>
         )}
         {!isStudioLayout && insightsTab === "report" && (

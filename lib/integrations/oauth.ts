@@ -1,0 +1,316 @@
+import crypto from "crypto";
+
+export type OAuthProviderId = "google-drive" | "microsoft-onedrive";
+
+export interface OAuthConfig {
+  provider: OAuthProviderId;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  authorizeUrl: string;
+  tokenUrl: string;
+  scopes: string[];
+}
+
+export function generateOAuthState(): string {
+  return crypto.randomBytes(24).toString("hex");
+}
+
+export function verifyOAuthState(
+  received: string | null | undefined,
+  expected: string | null | undefined
+): boolean {
+  if (!received || !expected) return false;
+  const a = Buffer.from(received, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function getGoogleDriveOAuthConfig(origin: string): OAuthConfig | null {
+  const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+  const redirectUri =
+    process.env.GOOGLE_DRIVE_REDIRECT_URI?.trim() ||
+    `${origin}/api/auth/google-drive/callback`;
+  return {
+    provider: "google-drive",
+    clientId,
+    clientSecret,
+    redirectUri,
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: [
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/userinfo.email",
+    ],
+  };
+}
+
+export function getOneDriveOAuthConfig(origin: string): OAuthConfig | null {
+  const clientId = process.env.ONEDRIVE_CLIENT_ID?.trim();
+  const clientSecret = process.env.ONEDRIVE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return null;
+  const tenant = process.env.ONEDRIVE_TENANT_ID?.trim() || "common";
+  const redirectUri =
+    process.env.ONEDRIVE_REDIRECT_URI?.trim() ||
+    `${origin}/api/auth/onedrive/callback`;
+  return {
+    provider: "microsoft-onedrive",
+    clientId,
+    clientSecret,
+    redirectUri,
+    authorizeUrl: `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize`,
+    tokenUrl: `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`,
+    scopes: ["Files.ReadWrite", "User.Read", "offline_access"],
+  };
+}
+
+export function buildAuthorizeRedirectUrl(config: OAuthConfig, state: string): string {
+  const url = new URL(config.authorizeUrl);
+  url.searchParams.set("client_id", config.clientId);
+  url.searchParams.set("redirect_uri", config.redirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", config.scopes.join(" "));
+  url.searchParams.set("state", state);
+  if (config.provider === "google-drive") {
+    url.searchParams.set("access_type", "offline");
+    url.searchParams.set("prompt", "consent");
+    url.searchParams.set("include_granted_scopes", "true");
+  } else {
+    url.searchParams.set("response_mode", "query");
+  }
+  return url.toString();
+}
+
+export interface OAuthTokenResponse {
+  access_token: string;
+  refresh_token?: string;
+  expires_in?: number;
+  token_type?: string;
+  scope?: string;
+}
+
+export async function exchangeAuthorizationCode(
+  config: OAuthConfig,
+  code: string
+): Promise<OAuthTokenResponse> {
+  const body = new URLSearchParams({
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
+    code,
+    redirect_uri: config.redirectUri,
+    grant_type: "authorization_code",
+  });
+  if (config.provider === "microsoft-onedrive") {
+    body.set("scope", config.scopes.join(" "));
+  }
+  const res = await fetch(config.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+    cache: "no-store",
+  });
+  const payload = (await res.json().catch(() => ({}))) as Partial<OAuthTokenResponse> & {
+    error?: string;
+    error_description?: string;
+  };
+  if (!res.ok || !payload.access_token) {
+    throw new Error(
+      payload.error_description ||
+        payload.error ||
+        `OAuth token exchange failed (${res.status})`
+    );
+  }
+  return payload as OAuthTokenResponse;
+}
+
+export async function fetchGoogleAccountEmail(accessToken: string): Promise<string | null> {
+  const res = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as { email?: string };
+  return data.email ?? null;
+}
+
+export async function fetchOneDriveAccountEmail(accessToken: string): Promise<string | null> {
+  const res = await fetch("https://graph.microsoft.com/v1.0/me", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as {
+    mail?: string;
+    userPrincipalName?: string;
+  };
+  return data.mail || data.userPrincipalName || null;
+}
+
+export interface ExternalDriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  webUrl?: string;
+}
+
+export async function listGoogleDriveFiles(accessToken: string): Promise<ExternalDriveFile[]> {
+  const query = encodeURIComponent(
+    "trashed = false and (mimeType = 'application/geo+json' or mimeType = 'application/json' or mimeType = 'text/csv' or mimeType = 'image/tiff' or mimeType = 'application/pdf' or name contains '.geojson' or name contains '.tif' or name contains '.csv' or name contains '.kml')"
+  );
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${query}&pageSize=30&fields=files(id,name,mimeType,size,modifiedTime,webViewLink)&orderBy=modifiedTime%20desc`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Google Drive list failed (${res.status})`);
+  }
+  const json = (await res.json()) as {
+    files?: Array<{
+      id: string;
+      name: string;
+      mimeType?: string;
+      size?: string;
+      modifiedTime?: string;
+      webViewLink?: string;
+    }>;
+  };
+  return (json.files ?? []).map((f) => ({
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType || "application/octet-stream",
+    sizeBytes: Number(f.size ?? 0),
+    modifiedAt: f.modifiedTime || new Date().toISOString(),
+    webUrl: f.webViewLink,
+  }));
+}
+
+export async function uploadFileToGoogleDrive(
+  accessToken: string,
+  params: { name: string; mimeType: string; content: string }
+): Promise<ExternalDriveFile> {
+  const boundary = `georetina_${crypto.randomBytes(8).toString("hex")}`;
+  const metadata = JSON.stringify({ name: params.name, mimeType: params.mimeType });
+  const multipartBody = [
+    `--${boundary}`,
+    "Content-Type: application/json; charset=UTF-8",
+    "",
+    metadata,
+    `--${boundary}`,
+    `Content-Type: ${params.mimeType}`,
+    "",
+    params.content,
+    `--${boundary}--`,
+  ].join("\r\n");
+
+  const res = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,webViewLink",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": `multipart/related; boundary=${boundary}`,
+      },
+      body: multipartBody,
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Google Drive upload failed (${res.status})`);
+  }
+  const f = (await res.json()) as {
+    id: string;
+    name: string;
+    mimeType?: string;
+    size?: string;
+    modifiedTime?: string;
+    webViewLink?: string;
+  };
+  return {
+    id: f.id,
+    name: f.name,
+    mimeType: f.mimeType || params.mimeType,
+    sizeBytes: Number(f.size ?? Buffer.byteLength(params.content, "utf8")),
+    modifiedAt: f.modifiedTime || new Date().toISOString(),
+    webUrl: f.webViewLink,
+  };
+}
+
+export async function listOneDriveFiles(accessToken: string): Promise<ExternalDriveFile[]> {
+  const res = await fetch(
+    "https://graph.microsoft.com/v1.0/me/drive/root/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`OneDrive list failed (${res.status})`);
+  }
+  const json = (await res.json()) as {
+    value?: Array<{
+      id: string;
+      name: string;
+      size?: number;
+      lastModifiedDateTime?: string;
+      webUrl?: string;
+      file?: { mimeType?: string };
+    }>;
+  };
+  return (json.value ?? [])
+    .filter((item) => Boolean(item.file))
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      mimeType: f.file?.mimeType || "application/octet-stream",
+      sizeBytes: Number(f.size ?? 0),
+      modifiedAt: f.lastModifiedDateTime || new Date().toISOString(),
+      webUrl: f.webUrl,
+    }));
+}
+
+export async function uploadFileToOneDrive(
+  accessToken: string,
+  params: { name: string; mimeType: string; content: string }
+): Promise<ExternalDriveFile> {
+  const safeName = params.name.replace(/[/\\:*?"<>|]/g, "_");
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/me/drive/root:/GeoRetina/${encodeURIComponent(safeName)}:/content`,
+    {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": params.mimeType,
+      },
+      body: params.content,
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`OneDrive upload failed (${res.status})`);
+  }
+  const f = (await res.json()) as {
+    id: string;
+    name: string;
+    size?: number;
+    lastModifiedDateTime?: string;
+    webUrl?: string;
+    file?: { mimeType?: string };
+  };
+  return {
+    id: f.id,
+    name: f.name,
+    mimeType: f.file?.mimeType || params.mimeType,
+    sizeBytes: Number(f.size ?? Buffer.byteLength(params.content, "utf8")),
+    modifiedAt: f.lastModifiedDateTime || new Date().toISOString(),
+    webUrl: f.webUrl,
+  };
+}

@@ -1,6 +1,6 @@
 import localFont from "next/font/local";
 import "./styles.css";
-import { Toaster } from "react-hot-toast";
+import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Analytics } from "@vercel/analytics/next";
 import { createClient } from "@/utils/supabase/server";
@@ -11,12 +11,12 @@ import ClientHydrator, {
 import ToastMessage from "@/features/ui/toast-message";
 
 const geistSans = localFont({
-  src: "../(main)/fonts/GeistVF.woff",
+  src: "../fonts/GeistVF.woff",
   variable: "--font-geist-sans",
   weight: "100 900",
 });
 const geistMono = localFont({
-  src: "../(main)/fonts/GeistMonoVF.woff",
+  src: "../fonts/GeistMonoVF.woff",
   variable: "--font-geist-mono",
   weight: "100 900",
 });

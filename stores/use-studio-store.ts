@@ -126,6 +126,7 @@ interface StudioState {
   toggleLayerVisibility: (id: string) => void;
   setLayerOpacity: (id: string, opacity: number) => void;
   moveLayer: (id: string, direction: "up" | "down") => void;
+  reorderLayers: (activeId: string, overId: string) => void;
   setSelectedLayerId: (id: string | null) => void;
 
   setActiveToolId: (id: string | null) => void;
@@ -248,6 +249,16 @@ export const useStudioStore = create<StudioState>((set) => ({
       const next = [...s.layers];
       const [item] = next.splice(idx, 1);
       next.splice(target, 0, item);
+      return { layers: next };
+    }),
+  reorderLayers: (activeId, overId) =>
+    set((s) => {
+      const oldIdx = s.layers.findIndex((l) => l.id === activeId);
+      const newIdx = s.layers.findIndex((l) => l.id === overId);
+      if (oldIdx === -1 || newIdx === -1 || oldIdx === newIdx) return s;
+      const next = [...s.layers];
+      const [item] = next.splice(oldIdx, 1);
+      next.splice(newIdx, 0, item);
       return { layers: next };
     }),
   setSelectedLayerId: (selectedLayerId) => set({ selectedLayerId }),

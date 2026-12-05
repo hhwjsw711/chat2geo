@@ -1,0 +1,99 @@
+/* GeoRetina AI 2.0 Keyframes Parity (all 82 keyframes aligned with app.georetina.ai) */
+
+@keyframes accordion-down{0%{height:0}to{height:var(--radix-accordion-content-height)}}
+@keyframes accordion-up{0%{height:var(--radix-accordion-content-height)}to{height:0}}
+@keyframes ambient-dissolve{0%{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.96)}}
+@keyframes animate-fade-in{0%{opacity:0}to{opacity:1}}
+@keyframes announcement-enter{0%{opacity:0;filter:blur(6px);transform:translateY(16px)scale(.96)}to{opacity:1;filter:none;transform:none}}
+@keyframes announcement-exit{to{opacity:0;transform:translateY(8px)scale(.98)}}
+@keyframes announcement-item{0%{opacity:0;transform:translateY(6px)}}
+@keyframes announcement-ping{75%,to{opacity:0;transform:scale(2.2)}}
+@keyframes announcement-ring{to{rotate:360deg}}
+@keyframes badge-loading-sweep{0%{transform:translate(-100%)}to{transform:translate(250%)}}
+@keyframes burst-effect{0%,5%{r:0;opacity:0}10%,15%{r:20;opacity:.8}30%{r:5;opacity:.3}40%{r:0;opacity:0}to{r:0;opacity:0}}
+@keyframes caret-blink{0%,70%,to{opacity:1}20%,50%{opacity:0}}
+@keyframes chart-box-appear{0%,10%{opacity:0}30%,to{opacity:1}}
+@keyframes chartBar1{0%,63%{opacity:0;height:0%}70%{opacity:1;height:30%}85%{opacity:1;height:38%}95%{opacity:.7;height:25%}to{opacity:0;height:0%}}
+@keyframes chartBar2{0%,64%{opacity:0;height:0%}71%{opacity:1;height:65%}85%{opacity:1;height:72%}95%{opacity:.7;height:50%}to{opacity:0;height:0%}}
+@keyframes chartBar3{0%,65%{opacity:0;height:0%}72%{opacity:1;height:45%}85%{opacity:1;height:40%}95%{opacity:.7;height:35%}to{opacity:0;height:0%}}
+@keyframes chartBar4{0%,66%{opacity:0;height:0%}73%{opacity:1;height:80%}85%{opacity:1;height:75%}95%{opacity:.7;height:60%}to{opacity:0;height:0%}}
+@keyframes chartBar5{0%,67%{opacity:0;height:0%}74%{opacity:1;height:25%}85%{opacity:1;height:35%}95%{opacity:.7;height:20%}to{opacity:0;height:0%}}
+@keyframes collapsible-down{0%{opacity:0;height:0}to{height:var(--radix-collapsible-content-height);opacity:1}}
+@keyframes collapsible-up{0%{height:var(--radix-collapsible-content-height);opacity:1}to{opacity:0;height:0}}
+@keyframes data-pulse{0%,62%{opacity:0;stroke-dashoffset:190px}64%{opacity:.9;stroke-width:2px;stroke-dashoffset:190px}75%{stroke-width:1px;opacity:.7;stroke-dashoffset:0}85%{opacity:.2;stroke-dashoffset:0}90%,to{opacity:0;stroke-dashoffset:0}}
+@keyframes dataFlow{0%{background-position:0 0}to{background-position:0 100%}}
+@keyframes dataWave{0%{opacity:0;transform:translate(-100%)}50%{opacity:.3}to{opacity:0;transform:translate(100%)}}
+@keyframes digitalParticleEffect{0%,to{opacity:0}30%,70%{opacity:.8}}
+@keyframes digitFlow{0%{opacity:0;transform:translate(-5px)}10%,90%{opacity:1}to{opacity:0;transform:translate(5px)}}
+@keyframes digitPulse{0%,to{color:#10b98133}50%{color:#10b981e6;text-shadow:0 0 5px #10b981b3}}
+@keyframes edge-highlight{0%,62%{opacity:0;stroke-width:1px}63%,65%{opacity:1;stroke-width:2.5px}70%{opacity:.5;stroke-width:1.5px}75%,to{opacity:0;stroke-width:1px}}
+@keyframes enter{0%{opacity:var(--tw-enter-opacity,1);transform:translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0)scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1))rotate(var(--tw-enter-rotate,0));filter:blur(var(--tw-enter-blur,0))}}
+@keyframes example-prompts-module__h4_Una__prompt-enter{0%{opacity:0;transform:translateY(5px)}}
+@keyframes exit{to{opacity:var(--tw-exit-opacity,1);transform:translate3d(var(--tw-exit-translate-x,0),var(--tw-exit-translate-y,0),0)scale3d(var(--tw-exit-scale,1),var(--tw-exit-scale,1),var(--tw-exit-scale,1))rotate(var(--tw-exit-rotate,0));filter:blur(var(--tw-exit-blur,0))}}
+@keyframes fade-in-down{0%{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{0%{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeInOnly{0%{opacity:0}to{opacity:1}}
+@keyframes fadeSlideIn{0%{opacity:0;transform:translate(-1rem)}to{opacity:1;transform:translate(0)}}
+@keyframes float{0%,to{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes flowAnimation{0%{stroke-dashoffset:1000px;opacity:.2}50%{opacity:1}to{stroke-dashoffset:0;opacity:.2}}
+@keyframes flowAnimationFast{0%{stroke-dashoffset:500px;opacity:.2}50%{opacity:1}to{stroke-dashoffset:0;opacity:.2}}
+@keyframes flowAnimationReverse{0%{stroke-dashoffset:-1000px;opacity:.2}50%{opacity:1}to{stroke-dashoffset:0;opacity:.2}}
+@keyframes flowDataAnimation{0%{stroke-dashoffset:300px;opacity:.1}20%{opacity:.6}40%,70%{opacity:.8}90%{opacity:.6}to{stroke-dashoffset:0;opacity:.1}}
+@keyframes flowOutgoingAnimation{0%{stroke-dashoffset:0;opacity:.6}20%{opacity:.8}40%,80%{opacity:.8}90%{opacity:.6}to{stroke-dashoffset:-300px;opacity:.4}}
+@keyframes gradient-pulse{0%,to{background-position:0%}50%{background-position:100%}}
+@keyframes metro-progress{0%{opacity:0;transform:translate(-100%)}50%{opacity:.5}to{opacity:0;transform:translate(100%)}}
+@keyframes minimal-dash{to{stroke-dashoffset:-7px}}
+@keyframes neuralGlow{0%,to{opacity:.2;r:1.25}50%{opacity:.5;r:1.75}}
+@keyframes neuralPulse{0%,to{r:4;opacity:.3}50%{r:5.5;opacity:.75}}
+@keyframes particle-movement{0%,63%{opacity:0;transform:translate(0)}65%,80%{opacity:.9}90%,to{opacity:0;transform:translate(190px)}}
+@keyframes previewCharIn{0%{opacity:0}to{opacity:1}}
+@keyframes processingLineMove{0%,20%{opacity:0;filter:drop-shadow(0 0 8px #6366f1e6)blur(.5px);left:0}21%{opacity:1;filter:drop-shadow(0 0 12px #6366f1)blur(.5px);left:0}35%{filter:drop-shadow(0 0 12px #6366f1)blur(.5px)}43%{filter:drop-shadow(0 0 12px #a855f7)blur(.5px)}55%{filter:drop-shadow(0 0 12px #ec4899)blur(.5px)}63%{opacity:1;filter:drop-shadow(0 0 8px #ec4899e6)blur(.5px);left:calc(100% - 3px)}64%{opacity:0;left:calc(100% - 3px)}to{opacity:0;left:0}}
+@keyframes processingPulse{0%,to{opacity:.7;transform:scaleY(.85)}50%{opacity:1;transform:scaleY(1)}}
+@keyframes processingScan{0%{opacity:0;transform:translateY(-2px)}50%{opacity:1}to{opacity:0;transform:translateY(2px)}}
+@keyframes progress-ticker-module__d7bwuG__bar-shimmer{0%{transform:translate(-100%)}76.923%{transform:translate(100%)}to{transform:translate(100%)}}
+@keyframes progressFlow{0%{width:15%}50%{width:50%}to{width:85%}}
+@keyframes pulse{50%{opacity:.5}}
+@keyframes pulse-slow{0%,to{opacity:.3;transform:scale(1)}50%{opacity:.6;transform:scale(1.05)}}
+@keyframes pulseAnimation{0%{opacity:.2;stroke-width:1px}50%{opacity:1;stroke-width:2px}to{opacity:.2;stroke-width:1px}}
+@keyframes pulseCore{0%{opacity:.3;transform:scale(.95)}50%{opacity:.8;transform:scale(1)}to{opacity:.3;transform:scale(.95)}}
+@keyframes pulseStatus{0%{opacity:.4}50%{opacity:1}to{opacity:.4}}
+@keyframes rayColorPulse{0%{opacity:.8;stroke-width:2px}50%{opacity:1;stroke-width:2.5px}to{opacity:.8;stroke-width:2px}}
+@keyframes rayColorPulseOut{0%{opacity:.8;stroke-width:2px}50%{opacity:1;stroke-width:2.5px}to{opacity:.8;stroke-width:2px}}
+@keyframes rayFlowOut1{0%{opacity:0;stroke-dashoffset:0}10%{opacity:.7}20%,80%{opacity:.8}90%{opacity:.7}to{opacity:0;stroke-dashoffset:-300px}}
+@keyframes rayFlowOut2{0%{opacity:0;stroke-dashoffset:0}10%{opacity:.7}20%,80%{opacity:.8}90%{opacity:.7}to{opacity:0;stroke-dashoffset:-300px}}
+@keyframes rayFlowOut3{0%{opacity:0;stroke-dashoffset:0}10%{opacity:.7}20%,80%{opacity:.8}90%{opacity:.7}to{opacity:0;stroke-dashoffset:-300px}}
+@keyframes shimmer{0%{background-position:200% 0}to{background-position:0 0}}
+@keyframes sidebar-chat-status-dot-module__4iH5Xa__dot-pulse{0%,to{opacity:1}50%{opacity:.4}}
+@keyframes skeleton-wave{0%{transform:translate(-100%)}to{transform:translate(100%)}}
+@keyframes slide-up-welcome{0%{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes spin-slow{0%{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes streamed-chunk-fade-in{0%{opacity:0}to{opacity:1}}
+@keyframes text-movement{0%,63%{opacity:0;transform:translate(0)}66%,80%{opacity:.9}90%,to{opacity:0;transform:translate(170px)}}
+@keyframes text-shimmer{0%{background-position:100% 0}56%,to{background-position:0 0}}
+@keyframes text-shimmer-short{0%{background-position:100% 0}44%,to{background-position:0 0}}
+@keyframes textFlow1{0%{opacity:0;filter:blur();transform:translate(-30px)}5%{opacity:1;filter:blur()}15%{opacity:1;filter:blur()}19%{opacity:.7;filter:blur(2px)}21%{opacity:0;filter:blur(4px);transform:translate(70px)}21.1%,to{opacity:0;filter:blur();transform:translate(-30px)}}
+@keyframes textFlow2{0%{opacity:0;filter:blur();transform:translate(-30px)}5%{opacity:1;filter:blur()}15%{opacity:1;filter:blur()}19%{opacity:.7;filter:blur(2px)}21%{opacity:0;filter:blur(4px);transform:translate(70px)}21.1%,to{opacity:0;filter:blur();transform:translate(-30px)}}
+@keyframes textFlow3{0%{opacity:0;filter:blur();transform:translate(-30px)}5%{opacity:1;filter:blur()}15%{opacity:1;filter:blur()}19%{opacity:.7;filter:blur(2px)}21%{opacity:0;filter:blur(4px);transform:translate(70px)}21.1%,to{opacity:0;filter:blur();transform:translate(-30px)}}
+@keyframes textFlow4{0%{opacity:0;filter:blur();transform:translate(-30px)}5%{opacity:1;filter:blur()}15%{opacity:1;filter:blur()}19%{opacity:.7;filter:blur(2px)}21%{opacity:0;filter:blur(4px);transform:translate(70px)}21.1%,to{opacity:0;filter:blur();transform:translate(-30px)}}
+@keyframes textFlowOut1{0%,63%{opacity:0;filter:blur(4px);transform:translate(-50px)}65%{opacity:.7;filter:blur(2px)}70%{opacity:1;filter:blur()}93%{opacity:1;filter:blur()}to{opacity:0;filter:blur();transform:translate(30px)}}
+@keyframes textFlowOut2{0%,63%{opacity:0;filter:blur(4px);transform:translate(-50px)}65%{opacity:.7;filter:blur(2px)}70%{opacity:1;filter:blur()}93%{opacity:1;filter:blur()}to{opacity:0;filter:blur();transform:translate(30px)}}
+@keyframes textFlowOut3{0%,63%{opacity:0;filter:blur(4px);transform:translate(-50px)}65%{opacity:.7;filter:blur(2px)}70%{opacity:1;filter:blur()}93%{opacity:1;filter:blur()}to{opacity:0;filter:blur();transform:translate(30px)}}
+@keyframes textFlowOut4{0%,63%{opacity:0;filter:blur(4px);transform:translate(-50px)}65%{opacity:.7;filter:blur(2px)}70%{opacity:1;filter:blur()}93%{opacity:1;filter:blur()}to{opacity:0;filter:blur();transform:translate(30px)}}
+@keyframes visual-spotlight-drift-x{0%{transform:translate(-34%)}to{transform:translate(34%)}}
+@keyframes visual-spotlight-drift-y{0%{transform:translateY(-30%)}to{transform:translateY(30%)}}
+
+/* Visual spotlight & progress ticker utility classes */
+:root {
+  --visual-spotlight-colour-1: hsl(var(--chart-4));
+  --visual-spotlight-colour-2: hsl(var(--chart-1));
+  --visual-spotlight-colour-3: hsl(var(--chart-5));
+  --visual-spotlight-dot: radial-gradient(circle at center, #000 0.7px, transparent 1.15px);
+  --ease-bounce-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  --table-border-radius: var(--radius);
+}
+.dark {
+  --visual-spotlight-colour-1: hsl(var(--chart-2));
+  --visual-spotlight-colour-2: hsl(var(--chart-4));
+  --visual-spotlight-colour-3: hsl(var(--chart-1));
+}

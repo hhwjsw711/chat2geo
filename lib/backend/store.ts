@@ -2571,6 +2571,13 @@ export function getUsageSummary(
     chatSharesLimit: isEnterprise ? 200 : isPro ? 50 : isTrial ? 0 : 10,
     apiRequestsCount: u.apiRequestsCount,
     apiKeysCount: activeApiKeys,
+    projectsCount: Math.max(
+      1,
+      store.projects.filter((p) => p.userId === userId).length
+    ),
+    scheduledTasksCount: store.tasks.filter(
+      (t) => t.userId === userId && t.kind === "schedule"
+    ).length,
     maxAreaSqKm: isEnterprise ? 2500 : isPro ? 250 : isTrial ? 20 : 50,
     licenseStart: options?.licenseStart || defaultStart,
     licenseEnd: options?.licenseEnd || defaultEnd,

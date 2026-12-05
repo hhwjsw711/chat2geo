@@ -1,4 +1,6 @@
 /* GeoRetina AI 2.0 Design System Tokens (1:1 from app.georetina.ai) */
+@import "./georetina-animations.css";
+
 :root {
     --background: 0 0% 100%;
     --foreground: 240 6% 10%;

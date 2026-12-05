@@ -1,6 +1,23 @@
 @import "../../styles/tailwind-theme.css";
 @import "../../styles/georetina-tokens.css";
 
+/* Original app.georetina.ai auth stylesheet (1yu28bks9nj49.css) overrides */
+:root {
+  --radius: 0.5rem;
+}
+
+.dark {
+  --background: 0 0% 5%;
+  --foreground: 0 0% 95%;
+  --muted: 0 0% 15%;
+  --muted-foreground: 0 0% 60%;
+  --border: 0 0% 20%;
+  --primary: 0 0% 95%;
+  --primary-foreground: 0 0% 5%;
+  --ring: 0 0% 95%;
+  --radius: 0.5rem;
+}
+
 /* -------------------------------------------
    GeoRetina AI Auth Panel Animations (1:1)
 ------------------------------------------- */

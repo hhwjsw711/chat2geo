@@ -1,8 +1,28 @@
 "use client";
 
 import React, { useState } from "react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { StudioBasemap16Icon } from "./studio-icons";
-import { StudioBasemapId, useStudioStore } from "@/stores/use-studio-store";
+import {
+  StudioBasemapId,
+  StudioLayer,
+  useStudioStore,
+} from "@/stores/use-studio-store";
 import type { StudioMapActions } from "./studio-ribbon";
 
 interface StudioContentsPaneProps {
@@ -69,6 +89,190 @@ function LayerCheckbox({
   );
 }
 
+function SortableLayerRow({
+  layer,
+  idx,
+  total,
+  selected,
+  mapActionsRef,
+  onSelect,
+  onToggleVisibility,
+  onSetOpacity,
+  onMove,
+  onRemove,
+}: {
+  layer: StudioLayer;
+  idx: number;
+  total: number;
+  selected: boolean;
+  mapActionsRef: React.MutableRefObject<StudioMapActions | null>;
+  onSelect: () => void;
+  onToggleVisibility: () => void;
+  onSetOpacity: (v: number) => void;
+  onMove: (dir: "up" | "down") => void;
+  onRemove: () => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: layer.id });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.65 : 1,
+    zIndex: isDragging ? 20 : undefined,
+  };
+
+  const opacityPct = Math.round((layer.opacity ?? 0.85) * 100);
+
+  return (
+    <li ref={setNodeRef} style={style} className="space-y-1">
+      <div
+        onClick={onSelect}
+        onDoubleClick={() => {
+          if (layer.bbox) {
+            mapActionsRef.current?.zoomToLayer(layer.bbox);
+          }
+        }}
+        className={`group flex h-7 cursor-pointer items-center gap-1.5 rounded-sm pr-1 pl-0.5 ${
+          selected ? "bg-foreground/10 font-medium" : "hover:bg-hover"
+        }`}
+      >
+        <button
+          type="button"
+          aria-label={`Reorder ${layer.name}`}
+          {...attributes}
+          {...listeners}
+          onClick={(e) => e.stopPropagation()}
+          className="flex h-5 w-3 shrink-0 cursor-grab items-center justify-center text-muted-foreground/60 hover:text-foreground active:cursor-grabbing"
+          title="Drag to reorder layer"
+        >
+          <svg
+            width="10"
+            height="14"
+            viewBox="0 0 10 14"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <circle cx="3" cy="3" r="1" />
+            <circle cx="7" cy="3" r="1" />
+            <circle cx="3" cy="7" r="1" />
+            <circle cx="7" cy="7" r="1" />
+            <circle cx="3" cy="11" r="1" />
+            <circle cx="7" cy="11" r="1" />
+          </svg>
+        </button>
+        <span aria-hidden="true" className="h-4 w-4 shrink-0" />
+        <LayerCheckbox
+          id={`studio-layer-${layer.id}`}
+          checked={layer.visible}
+          ariaLabel={`Show ${layer.name}`}
+          onChange={onToggleVisibility}
+        />
+        <span
+          className="h-3 w-3 shrink-0 rounded-[3px] border border-foreground/20"
+          style={{ backgroundColor: layer.color }}
+        />
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px]">
+          <span className="truncate">{layer.name}</span>
+          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+            {layer.featureCount}
+          </span>
+        </span>
+        <span className="hidden items-center gap-0.5 group-hover:flex">
+          {idx > 0 && (
+            <button
+              type="button"
+              title="Move up"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMove("up");
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+            >
+              ↑
+            </button>
+          )}
+          {idx < total - 1 && (
+            <button
+              type="button"
+              title="Move down"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMove("down");
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+            >
+              ↓
+            </button>
+          )}
+          <button
+            type="button"
+            title="Remove layer"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove();
+            }}
+            className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+          >
+            ×
+          </button>
+        </span>
+      </div>
+
+      {selected && layer.kind !== "table" && (
+        <div className="ml-8 mr-1.5 mb-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+            <span>Opacity</span>
+            <span className="tabular-nums font-medium text-foreground">
+              {opacityPct}%
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            aria-label={`${layer.name} opacity`}
+            value={opacityPct}
+            onChange={(e) => onSetOpacity(Number(e.target.value) / 100)}
+            className="mt-1 h-1.5 w-full cursor-pointer accent-foreground"
+          />
+          {layer.raster?.legend && layer.raster.legend.length > 0 && (
+            <div className="mt-1.5 space-y-0.5 border-t border-border/50 pt-1">
+              {layer.raster.legend.slice(0, 6).map((entry) => (
+                <div
+                  key={entry.label}
+                  className="flex items-center justify-between gap-1.5 text-[10px]"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-[2px] border border-black/15"
+                      style={{ backgroundColor: entry.color }}
+                    />
+                    <span className="truncate text-foreground/85">
+                      {entry.label}
+                    </span>
+                  </span>
+                  {entry.share && (
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {entry.share}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 export default function StudioContentsPane({
   mapActionsRef,
 }: StudioContentsPaneProps) {
@@ -86,6 +290,19 @@ export default function StudioContentsPane({
   const setLayerOpacity = useStudioStore((s) => s.setLayerOpacity);
   const removeLayer = useStudioStore((s) => s.removeLayer);
   const moveLayer = useStudioStore((s) => s.moveLayer);
+  const reorderLayers = useStudioStore((s) => s.reorderLayers);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      reorderLayers(String(active.id), String(over.id));
+    }
+  };
 
   return (
     <section
@@ -161,163 +378,66 @@ export default function StudioContentsPane({
           </button>
 
           {mapExpanded && (
-            <ul
-              id="studio-contents-layers"
-              aria-label="Layers"
-              className="mt-0.5 space-y-px"
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+              accessibility={{
+                screenReaderInstructions: {
+                  draggable:
+                    "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel.",
+                },
+              }}
             >
-              {layers.map((layer, idx) => {
-                const selected = selectedLayerId === layer.id;
-                const opacityPct = Math.round((layer.opacity ?? 0.85) * 100);
-                return (
-                  <li key={layer.id} className="space-y-1">
-                    <div
-                      onClick={() => setSelectedLayerId(layer.id)}
-                      onDoubleClick={() => {
-                        if (layer.bbox) {
-                          mapActionsRef.current?.zoomToLayer(layer.bbox);
-                        }
-                      }}
-                      className={`group flex h-7 cursor-pointer items-center gap-1.5 rounded-sm pr-1 pl-0.5 ${
-                        selected
-                          ? "bg-foreground/10 font-medium"
-                          : "hover:bg-hover"
-                      }`}
-                    >
-                      <span aria-hidden="true" className="w-3 shrink-0" />
-                      <span aria-hidden="true" className="h-4 w-4 shrink-0" />
-                      <LayerCheckbox
-                        id={`studio-layer-${layer.id}`}
-                        checked={layer.visible}
-                        ariaLabel={`Show ${layer.name}`}
-                        onChange={() => toggleLayerVisibility(layer.id)}
-                      />
-                      <span
-                        className="h-3 w-3 shrink-0 rounded-[3px] border border-foreground/20"
-                        style={{ backgroundColor: layer.color }}
-                      />
-                      <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px]">
-                        <span className="truncate">{layer.name}</span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                          {layer.featureCount}
-                        </span>
-                      </span>
-                      <span className="hidden items-center gap-0.5 group-hover:flex">
-                        {idx > 0 && (
-                          <button
-                            type="button"
-                            title="Move up"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              moveLayer(layer.id, "up");
-                            }}
-                            className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                          >
-                            ↑
-                          </button>
-                        )}
-                        {idx < layers.length - 1 && (
-                          <button
-                            type="button"
-                            title="Move down"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              moveLayer(layer.id, "down");
-                            }}
-                            className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                          >
-                            ↓
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          title="Remove layer"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeLayer(layer.id);
-                          }}
-                          className="flex h-5 w-5 items-center justify-center rounded-sm text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    </div>
-
-                    {selected && layer.kind !== "table" && (
-                      <div className="ml-8 mr-1.5 mb-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1.5">
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                          <span>Opacity</span>
-                          <span className="tabular-nums font-medium text-foreground">
-                            {opacityPct}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          aria-label={`${layer.name} opacity`}
-                          value={opacityPct}
-                          onChange={(e) =>
-                            setLayerOpacity(
-                              layer.id,
-                              Number(e.target.value) / 100
-                            )
-                          }
-                          className="mt-1 h-1.5 w-full cursor-pointer accent-foreground"
-                        />
-                        {layer.raster?.legend && layer.raster.legend.length > 0 && (
-                          <div className="mt-1.5 space-y-0.5 border-t border-border/50 pt-1">
-                            {layer.raster.legend.slice(0, 6).map((entry) => (
-                              <div
-                                key={entry.label}
-                                className="flex items-center justify-between gap-1.5 text-[10px]"
-                              >
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                  <span
-                                    className="h-2 w-2 shrink-0 rounded-[2px] border border-black/15"
-                                    style={{ backgroundColor: entry.color }}
-                                  />
-                                  <span className="truncate text-foreground/85">
-                                    {entry.label}
-                                  </span>
-                                </span>
-                                {entry.share && (
-                                  <span className="shrink-0 tabular-nums text-muted-foreground">
-                                    {entry.share}
-                                  </span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-
-              {/* Verbatim Basemap row */}
-              <li className="flex h-7 items-center gap-1.5 rounded-sm pr-1 pl-0.5 hover:bg-hover">
-                <span aria-hidden="true" className="w-3 shrink-0" />
-                <span aria-hidden="true" className="h-4 w-4 shrink-0" />
-                <LayerCheckbox
-                  id="studio-basemap-checkbox"
-                  checked={basemapVisible}
-                  ariaLabel="Show the basemap"
-                  onChange={() => setBasemapVisible(!basemapVisible)}
-                />
-                <StudioBasemap16Icon />
-                <label
-                  htmlFor="studio-basemap-checkbox"
-                  className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 text-[13px]"
+              <SortableContext
+                items={layers.map((l) => l.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <ul
+                  id="studio-contents-layers"
+                  aria-label="Layers"
+                  className="mt-0.5 space-y-px"
                 >
-                  <span>Basemap</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {BASEMAP_LABELS[basemap]}
-                  </span>
-                </label>
-              </li>
-            </ul>
+                  {layers.map((layer, idx) => (
+                    <SortableLayerRow
+                      key={layer.id}
+                      layer={layer}
+                      idx={idx}
+                      total={layers.length}
+                      selected={selectedLayerId === layer.id}
+                      mapActionsRef={mapActionsRef}
+                      onSelect={() => setSelectedLayerId(layer.id)}
+                      onToggleVisibility={() => toggleLayerVisibility(layer.id)}
+                      onSetOpacity={(v) => setLayerOpacity(layer.id, v)}
+                      onMove={(dir) => moveLayer(layer.id, dir)}
+                      onRemove={() => removeLayer(layer.id)}
+                    />
+                  ))}
+
+                  {/* Verbatim Basemap row */}
+                  <li className="flex h-7 items-center gap-1.5 rounded-sm pr-1 pl-0.5 hover:bg-hover">
+                    <span aria-hidden="true" className="w-3 shrink-0" />
+                    <span aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <LayerCheckbox
+                      id="studio-basemap-checkbox"
+                      checked={basemapVisible}
+                      ariaLabel="Show the basemap"
+                      onChange={() => setBasemapVisible(!basemapVisible)}
+                    />
+                    <StudioBasemap16Icon />
+                    <label
+                      htmlFor="studio-basemap-checkbox"
+                      className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 text-[13px]"
+                    >
+                      <span>Basemap</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {BASEMAP_LABELS[basemap]}
+                      </span>
+                    </label>
+                  </li>
+                </ul>
+              </SortableContext>
+            </DndContext>
           )}
         </div>
       </div>

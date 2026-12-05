@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import useROIStore from "./use-roi-store";
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import { checkLayerName } from "../utils/general-checks";
 import { isQueryUuid } from "@/features/chat/utils/general-utils";
 

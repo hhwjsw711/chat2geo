@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import {
   BackToLoginDoorIcon,
   CheckThickIcon,
@@ -11,6 +11,7 @@ import {
 import { useUserStore } from "@/stores/use-user-profile-store";
 import type { BackendUsageSummary } from "@/lib/backend/types";
 import { formatShortDateUtc } from "@/lib/utils/date-format";
+import { openPaddleTransactionCheckout } from "@/lib/billing/paddle-client";
 
 const ESSENTIALS_FEATURES = [
   "50 analysis credits / month",
@@ -90,12 +91,41 @@ export default function BillingRenewPage() {
     : billingMeta?.paddleConfigured
     ? "Secure checkout via Paddle"
     : billingMeta?.canSelfManage
-    ? "Self-hosted admin billing enabled"
-    : "Plan changes managed by workspace administrator";
+    ? "Secure checkout via Paddle (self-hosted admin fallback active)"
+    : "Secure checkout via Paddle";
 
   const handleCheckout = async (planId: "Essentials" | "Pro", planLabel: string) => {
     setUpdatingPlan(planId);
     try {
+      const paddleRes = await fetch("/api/billing/paddle/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType: "plan",
+          plan: planId.toLowerCase(),
+        }),
+      });
+      const paddleData = (await paddleRes.json().catch(() => ({}))) as {
+        mode?: string;
+        transactionId?: string;
+        checkoutUrl?: string;
+        clientToken?: string | null;
+        environment?: "sandbox" | "production";
+      };
+
+      if (paddleRes.ok && paddleData.mode === "paddle" && paddleData.transactionId) {
+        const opened = await openPaddleTransactionCheckout({
+          transactionId: paddleData.transactionId,
+          clientToken: paddleData.clientToken,
+          environment: paddleData.environment,
+          checkoutUrl: paddleData.checkoutUrl,
+        });
+        if (opened) {
+          toast.success(`Opened Paddle checkout for ${planLabel}.`);
+          return;
+        }
+      }
+
       const res = await fetch("/api/v1/billing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -112,7 +142,7 @@ export default function BillingRenewPage() {
       } else {
         toast.error(
           data.error?.message ||
-            `Unable to switch to ${planLabel}. Check payment gateway configuration.`
+            `Unable to switch to ${planLabel}. Configure PADDLE_API_KEY & PADDLE_PRICE_${planId.toUpperCase()} for live Paddle checkout.`
         );
       }
     } catch {
