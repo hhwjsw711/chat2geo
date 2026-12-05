@@ -27,10 +27,21 @@ interface CloudFileItem {
   name: string;
   mimeType?: string;
   size?: number | string;
+  sizeBytes?: number;
   modifiedTime?: string;
+  modifiedAt?: string;
   webViewLink?: string;
   webUrl?: string;
 }
+
+const CONNECTED_SLUG_TO_ID: Record<string, IntegrationStatusItem["provider"]> = {
+  "google-drive": "google_drive",
+  google_drive: "google_drive",
+  "microsoft-onedrive": "onedrive",
+  onedrive: "onedrive",
+  arcgis: "arcgis_online",
+  arcgis_online: "arcgis_online",
+};
 
 const PROVIDERS: IntegrationProvider[] = [
   {
@@ -67,6 +78,7 @@ const PROVIDERS: IntegrationProvider[] = [
 export default function IntegrationsPage() {
   const isSidebarCollapsed = useButtonsStore((s) => s.isSidebarCollapsed);
   const integrations = useWorkspaceStore((s) => s.integrations);
+  const integrationsLoading = useWorkspaceStore((s) => s.integrationsLoading);
   const hydrateIntegrationsFromServer = useWorkspaceStore(
     (s) => s.hydrateIntegrationsFromServer
   );
@@ -76,6 +88,7 @@ export default function IntegrationsPage() {
     useState<IntegrationProvider | null>(null);
   const [cloudFiles, setCloudFiles] = useState<CloudFileItem[]>([]);
   const [loadingFiles, setLoadingFiles] = useState(false);
+  const [exportingSample, setExportingSample] = useState(false);
 
   useEffect(() => {
     void hydrateIntegrationsFromServer();
@@ -84,8 +97,9 @@ export default function IntegrationsPage() {
       const connectedProvider = params.get("connected");
       const errorMsg = params.get("error");
       if (connectedProvider) {
+        const mappedId = CONNECTED_SLUG_TO_ID[connectedProvider] ?? connectedProvider;
         const label =
-          PROVIDERS.find((p) => p.id === connectedProvider)?.name ||
+          PROVIDERS.find((p) => p.id === mappedId)?.name ||
           connectedProvider;
         toast.success(`Connected to ${label} via OAuth`);
         params.delete("connected");
@@ -178,6 +192,61 @@ export default function IntegrationsPage() {
       setCloudFiles([]);
     } finally {
       setLoadingFiles(false);
+    }
+  };
+
+  const handleExportSample = async (provider: IntegrationProvider) => {
+    if (!provider.filesPath) return;
+    setExportingSample(true);
+    try {
+      const sampleGeoJson = JSON.stringify(
+        {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: { name: "GeoRetina OAuth Test ROI", exportedAt: new Date().toISOString() },
+              geometry: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [116.3, 39.85],
+                    [116.45, 39.85],
+                    [116.45, 39.96],
+                    [116.3, 39.96],
+                    [116.3, 39.85],
+                  ],
+                ],
+              },
+            },
+          ],
+        },
+        null,
+        2
+      );
+      const res = await fetch(provider.filesPath, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: `georetina-test-roi-${Date.now()}.geojson`,
+          mimeType: "application/geo+json",
+          content: sampleGeoJson,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        file?: CloudFileItem;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(data.error || `Failed to export test file to ${provider.name}.`);
+        return;
+      }
+      toast.success(`Exported ${data.file?.name || "test GeoJSON"} to ${provider.name}`);
+      await handleBrowseFiles(provider);
+    } catch {
+      toast.error(`Network error exporting to ${provider.name}.`);
+    } finally {
+      setExportingSample(false);
     }
   };
 
@@ -285,7 +354,7 @@ export default function IntegrationsPage() {
                     )}
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={isBusy || (!isConnected && integrationsLoading)}
                       onClick={() => toggleConnect(provider)}
                       className={
                         isConnected
@@ -308,17 +377,27 @@ export default function IntegrationsPage() {
 
         {browsingProvider && (
           <section className="mt-8 rounded-lg border border-border bg-background p-5">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">
                 {browsingProvider.name} Files
               </h2>
-              <button
-                type="button"
-                onClick={() => setBrowsingProvider(null)}
-                className="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground"
-              >
-                Close
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={exportingSample}
+                  onClick={() => void handleExportSample(browsingProvider)}
+                  className="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-hover disabled:opacity-50"
+                >
+                  {exportingSample ? "Exporting..." : "Export test GeoJSON"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBrowsingProvider(null)}
+                  className="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground"
+                >
+                  Close
+                </button>
+              </div>
             </div>
             {loadingFiles ? (
               <p className="text-sm text-muted-foreground">
@@ -326,38 +405,41 @@ export default function IntegrationsPage() {
               </p>
             ) : cloudFiles.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No files returned from {browsingProvider.name}.
+                No geospatial files found in {browsingProvider.name}. Click &quot;Export test GeoJSON&quot; to test writing a file.
               </p>
             ) : (
               <ul className="divide-y divide-border text-sm">
-                {cloudFiles.map((file) => (
-                  <li
-                    key={file.id}
-                    className="flex items-center justify-between py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">
-                        {file.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {file.mimeType || "file"}
-                        {file.modifiedTime
-                          ? ` · Updated ${new Date(file.modifiedTime).toLocaleDateString()}`
-                          : ""}
-                      </p>
-                    </div>
-                    {(file.webViewLink || file.webUrl) && (
-                      <a
-                        href={file.webViewLink || file.webUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="ml-4 shrink-0 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-                      >
-                        Open
-                      </a>
-                    )}
-                  </li>
-                ))}
+                {cloudFiles.map((file) => {
+                  const updatedAt = file.modifiedAt || file.modifiedTime;
+                  return (
+                    <li
+                      key={file.id}
+                      className="flex items-center justify-between py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-foreground">
+                          {file.name}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {file.mimeType || "file"}
+                          {updatedAt
+                            ? ` · Updated ${new Date(updatedAt).toLocaleDateString()}`
+                            : ""}
+                        </p>
+                      </div>
+                      {(file.webViewLink || file.webUrl) && (
+                        <a
+                          href={file.webViewLink || file.webUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ml-4 shrink-0 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                        >
+                          Open
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
