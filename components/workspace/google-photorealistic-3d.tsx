@@ -110,7 +110,7 @@ function loadGoogleMapsJs(apiKey: string): Promise<void> {
         timeoutTimer = null;
       }
       if (window.__chat2geoGmaps3dInit) {
-        delete window.__chat2geoGmaps3dInit;
+        window.__chat2geoGmaps3dInit = () => {};
       }
     };
 
@@ -392,6 +392,13 @@ export default function GooglePhotorealistic3D({
   const mapElRef = useRef<HTMLElement | null>(null);
   const maps3dLibRef = useRef<Maps3DLibrary | null>(null);
   const overlayNodesRef = useRef<HTMLElement[]>([]);
+  const engineSteadyRef = useRef<boolean>(false);
+  const pendingFlyCameraRef = useRef<{
+    center: { lat: number; lng: number; altitude: number };
+    range: number;
+    tilt: number;
+    heading: number;
+  } | null>(null);
   const lastCameraRevisionRef = useRef<number>(cameraRevision);
   const cameraRevisionRef = useRef<number>(cameraRevision);
   cameraRevisionRef.current = cameraRevision;
@@ -453,6 +460,8 @@ export default function GooglePhotorealistic3D({
     let cancelled = false;
     let cleanupListener: (() => void) | null = null;
     let finishTimer: number | null = null;
+    engineSteadyRef.current = false;
+    pendingFlyCameraRef.current = null;
     setLoading(true);
     setLoadingStep(1);
     setError(null);
@@ -481,11 +490,12 @@ export default function GooglePhotorealistic3D({
         // Read the latest camera & mode refs (handles any flyTo/mode updates that arrived while loading)
         const cam = latestCameraRef.current;
         const activeMode = latestModeRef.current;
+        const normalizedHeading = ((cam.heading % 360) + 360) % 360;
         const el = new Map3DElementCtor({
           center: { lat: cam.lat, lng: cam.lng, altitude: 0 },
           range: zoomToRangeMeters(cam.zoom, cam.lat),
           tilt: Math.max(0, Math.min(67.5, cam.tilt)),
-          heading: cam.heading,
+          heading: normalizedHeading,
           mode:
             activeMode === "satellite"
               ? (maps3d.MapMode?.SATELLITE ?? "SATELLITE")
@@ -498,11 +508,39 @@ export default function GooglePhotorealistic3D({
 
         const handleSteady = () => {
           const anyEl = el as unknown as {
+            flyCameraTo?: (opts: Record<string, unknown>) => void;
             center?: { lat: number; lng: number };
             range?: number;
             tilt?: number;
             heading?: number;
           };
+          if (!engineSteadyRef.current) {
+            engineSteadyRef.current = true;
+            const pending = pendingFlyCameraRef.current;
+            pendingFlyCameraRef.current = null;
+            if (pending) {
+              const distLat = anyEl.center
+                ? Math.abs(anyEl.center.lat - pending.center.lat)
+                : Infinity;
+              const distLng = anyEl.center
+                ? Math.abs(anyEl.center.lng - pending.center.lng)
+                : Infinity;
+              if (
+                (distLat > 0.01 || distLng > 0.01) &&
+                typeof anyEl.flyCameraTo === "function"
+              ) {
+                try {
+                  anyEl.flyCameraTo({
+                    endCamera: pending,
+                    durationMillis: 900,
+                  });
+                } catch {
+                  // ignore
+                }
+                return;
+              }
+            }
+          }
           if (anyEl.center && typeof anyEl.range === "number") {
             onCameraChangeRef.current?.({
               lat: anyEl.center.lat,
@@ -544,6 +582,8 @@ export default function GooglePhotorealistic3D({
 
     return () => {
       cancelled = true;
+      engineSteadyRef.current = false;
+      pendingFlyCameraRef.current = null;
       if (finishTimer) window.clearTimeout(finishTimer);
       cleanupListener?.();
       for (const prev of overlayNodesRef.current) {
@@ -597,8 +637,11 @@ export default function GooglePhotorealistic3D({
       center: { lat: center.lat, lng: center.lng, altitude: 0 },
       range: zoomToRangeMeters(zoom, center.lat),
       tilt: Math.max(0, Math.min(67.5, tilt)),
-      heading,
+      heading: ((heading % 360) + 360) % 360,
     };
+    if (!engineSteadyRef.current) {
+      pendingFlyCameraRef.current = endCamera;
+    }
     try {
       if (typeof el.flyCameraTo === "function") {
         el.flyCameraTo({ endCamera, durationMillis: 900 });
@@ -609,7 +652,14 @@ export default function GooglePhotorealistic3D({
         el.heading = endCamera.heading;
       }
     } catch {
-      // ignore
+      try {
+        el.center = endCamera.center;
+        el.range = endCamera.range;
+        el.tilt = endCamera.tilt;
+        el.heading = endCamera.heading;
+      } catch {
+        // ignore
+      }
     }
   }, [cameraRevision, center.lat, center.lng, zoom, tilt, heading]);
 
