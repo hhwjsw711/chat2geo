@@ -26,6 +26,7 @@ export async function openPaddleTransactionCheckout(params: {
   clientToken?: string | null;
   environment?: "sandbox" | "production";
   checkoutUrl?: string | null;
+  successUrl?: string | null;
   onCompleted?: () => void;
 }): Promise<boolean> {
   const token =
@@ -38,6 +39,7 @@ export async function openPaddleTransactionCheckout(params: {
         settings: {
           displayMode: "overlay",
           variant: "one-page",
+          ...(params.successUrl ? { successUrl: params.successUrl } : {}),
         },
       });
       return true;

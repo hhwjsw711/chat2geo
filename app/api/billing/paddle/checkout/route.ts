@@ -30,10 +30,27 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as {
-    plan?: "Essentials" | "Pro";
-    creditPack?: 50 | 200 | 500;
+    plan?: string;
+    creditPack?: number;
+    credits?: number;
   } | null;
-  if (!body || (!body.plan && !body.creditPack)) {
+
+  const rawPlan = typeof body?.plan === "string" ? body.plan.trim().toLowerCase() : "";
+  const normalizedPlan: "Essentials" | "Pro" | undefined =
+    rawPlan === "essentials" ? "Essentials" : rawPlan === "pro" ? "Pro" : undefined;
+
+  const rawCredits =
+    typeof body?.creditPack === "number"
+      ? body.creditPack
+      : typeof body?.credits === "number"
+        ? body.credits
+        : undefined;
+  const normalizedCreditPack: 50 | 200 | 500 | undefined =
+    rawCredits === 50 || rawCredits === 200 || rawCredits === 500
+      ? rawCredits
+      : undefined;
+
+  if (!normalizedPlan && !normalizedCreditPack) {
     return NextResponse.json(
       { error: "Provide plan ('Essentials' | 'Pro') or creditPack (50 | 200 | 500)." },
       { status: 400 }
@@ -41,13 +58,13 @@ export async function POST(request: Request) {
   }
 
   const priceId = resolvePaddlePriceId({
-    plan: body.plan,
-    creditPack: body.creditPack,
+    plan: normalizedPlan,
+    creditPack: normalizedCreditPack,
   });
   if (!priceId) {
     return NextResponse.json(
       {
-        error: `Missing Paddle price ID env var for ${body.plan ?? `${body.creditPack} credits`}.`,
+        error: `Missing Paddle price ID env var for ${normalizedPlan ?? `${normalizedCreditPack} credits`}.`,
         code: "PADDLE_PRICE_NOT_CONFIGURED",
       },
       { status: 501 }
@@ -63,13 +80,15 @@ export async function POST(request: Request) {
       priceId,
       userId: ctx.userId,
       email: ctx.email,
-      plan: body.plan,
-      creditPack: body.creditPack,
+      plan: normalizedPlan,
+      creditPack: normalizedCreditPack,
       successUrl,
     });
     return NextResponse.json({
+      mode: "paddle",
       transactionId: tx.transactionId,
       checkoutUrl: tx.checkoutUrl,
+      successUrl,
       status: tx.status,
       environment: tx.environment,
       clientToken: config.clientToken,

@@ -109,6 +109,7 @@ export default function BillingRenewPage() {
         mode?: string;
         transactionId?: string;
         checkoutUrl?: string;
+        successUrl?: string;
         clientToken?: string | null;
         environment?: "sandbox" | "production";
       };
@@ -119,6 +120,7 @@ export default function BillingRenewPage() {
           clientToken: paddleData.clientToken,
           environment: paddleData.environment,
           checkoutUrl: paddleData.checkoutUrl,
+          successUrl: paddleData.successUrl,
         });
         if (opened) {
           toast.success(`Opened Paddle checkout for ${planLabel}.`);
