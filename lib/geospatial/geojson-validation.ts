@@ -5,7 +5,8 @@ function isFinitePosition(value: unknown): value is number[] {
     return false;
   }
   const [lng, lat, alt] = value;
-  if (typeof lng !== "number" || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+  // Allow finite unwrapped longitudes (e.g. MapLibre world copies or antimeridian polygons)
+  if (typeof lng !== "number" || !Number.isFinite(lng)) {
     return false;
   }
   if (typeof lat !== "number" || !Number.isFinite(lat) || lat < -90 || lat > 90) {
@@ -43,13 +44,9 @@ function isPolygonCoords(value: unknown): boolean {
   );
 }
 
-/**
- * Validates RFC 7946 GeoJSON Geometry objects (Point, MultiPoint, LineString,
- * MultiLineString, Polygon, MultiPolygon, GeometryCollection) with WGS84 bounds.
- */
-export function isValidGeoJsonGeometry(
+function validateGeoJsonGeometry(
   value: unknown,
-  depth = 0
+  depth: number
 ): value is GeoJSON.Geometry {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -81,10 +78,21 @@ export function isValidGeoJsonGeometry(
         depth < MAX_GEOMETRY_COLLECTION_DEPTH &&
         Array.isArray(record.geometries) &&
         record.geometries.every((child) =>
-          isValidGeoJsonGeometry(child, depth + 1)
+          validateGeoJsonGeometry(child, depth + 1)
         )
       );
     default:
       return false;
   }
+}
+
+/**
+ * Validates GeoJSON Geometry objects (Point, MultiPoint, LineString,
+ * MultiLineString, Polygon, MultiPolygon, GeometryCollection).
+ * Keeps recursion depth internal so this predicate is safe with Array.prototype.filter.
+ */
+export function isValidGeoJsonGeometry(
+  value: unknown
+): value is GeoJSON.Geometry {
+  return validateGeoJsonGeometry(value, 0);
 }

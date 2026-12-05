@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { lazyEe } from "../lib/geospatial/gee/load-ee.ts";
 
 const REPO_ROOT = path.resolve(
@@ -10,25 +11,85 @@ const REPO_ROOT = path.resolve(
   ".."
 );
 
-function walkSourceFiles(dirs) {
+function walkSourceFiles(entries) {
   const results = [];
-  for (const relDir of dirs) {
-    const absDir = path.join(REPO_ROOT, relDir);
-    if (!fs.existsSync(absDir)) continue;
-    const stack = [absDir];
+  for (const relEntry of entries) {
+    const absEntry = path.join(REPO_ROOT, relEntry);
+    if (!fs.existsSync(absEntry)) continue;
+    const stat = fs.statSync(absEntry);
+    if (stat.isFile()) {
+      results.push(absEntry);
+      continue;
+    }
+    const stack = [absEntry];
     while (stack.length > 0) {
       const dir = stack.pop();
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           stack.push(full);
-        } else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) {
+        } else if (/\.(ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
           results.push(full);
         }
       }
     }
   }
   return results;
+}
+
+function findDirectEarthEngineRefs(filePath, content) {
+  const scriptKind = filePath.endsWith(".tsx")
+    ? ts.ScriptKind.TSX
+    : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(
+    filePath,
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind
+  );
+  const hits = [];
+
+  function visit(node) {
+    // import ... from "@google/earthengine" (single-line or multiline)
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === "@google/earthengine"
+    ) {
+      hits.push("import declaration");
+    }
+    // export ... from "@google/earthengine"
+    if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === "@google/earthengine"
+    ) {
+      hits.push("export-from declaration");
+    }
+    // require("@google/earthengine") or dynamic import("@google/earthengine")
+    if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+      const firstArg = node.arguments[0];
+      if (
+        ts.isStringLiteralLike(firstArg) &&
+        firstArg.text === "@google/earthengine"
+      ) {
+        if (
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "require"
+        ) {
+          hits.push("require() call");
+        } else if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          hits.push("dynamic import() call");
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sf);
+  return hits;
 }
 
 test("lazyEe defers require until property access and preserves static methods (unbound Proxy)", () => {
@@ -72,7 +133,7 @@ test("lazyEe defers require until property access and preserves static methods (
   }
 });
 
-test("no source file outside load-ee.ts statically imports or requires @google/earthengine", () => {
+test("no source file outside load-ee.ts imports, re-exports, or requires @google/earthengine", () => {
   const files = walkSourceFiles([
     "app",
     "components",
@@ -80,23 +141,23 @@ test("no source file outside load-ee.ts statically imports or requires @google/e
     "lib",
     "stores",
     "utils",
+    "middleware.ts",
   ]);
   const violations = [];
-  const forbidden =
-    /(?:^|\n)\s*import\s+[^;\n]*["']@google\/earthengine["']|require\(\s*["']@google\/earthengine["']\s*\)/;
 
   for (const file of files) {
     const rel = path.relative(REPO_ROOT, file);
     if (rel === path.join("lib", "geospatial", "gee", "load-ee.ts")) continue;
     const content = fs.readFileSync(file, "utf8");
-    if (forbidden.test(content)) {
-      violations.push(rel);
+    const hits = findDirectEarthEngineRefs(file, content);
+    if (hits.length > 0) {
+      violations.push(`${rel} (${hits.join(", ")})`);
     }
   }
 
   assert.deepEqual(
     violations,
     [],
-    `Static @google/earthengine usage found outside load-ee.ts: ${violations.join(", ")}`
+    `Direct @google/earthengine references found outside load-ee.ts: ${violations.join(", ")}`
   );
 });

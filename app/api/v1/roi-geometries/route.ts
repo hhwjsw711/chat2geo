@@ -39,17 +39,23 @@ export async function POST(request: Request) {
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
 
-  let body: {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
+  }
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return apiV1Error("INVALID_INPUT", "Request body must be a JSON object.", 400, {
+      rateKey: ctx.userId,
+    });
+  }
+  const body = rawBody as {
     name?: string;
     geometry?: unknown;
     chatId?: string;
     source?: "drawn" | "uploaded" | "geocoded" | "generated" | "api";
   };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
-  }
   if (!isValidGeoJsonGeometry(body.geometry)) {
     return apiV1Error("INVALID_INPUT", "Valid GeoJSON geometry is required.", 400, {
       rateKey: ctx.userId,

@@ -71,11 +71,11 @@ import {
 
 export { flushSupabaseSyncs, getPublicReportFromSupabaseBySlug };
 
-const PRIMARY_DATA_DIR =
-  process.env.CHAT2GEO_DATA_DIR?.trim() ||
-  path.join(process.cwd(), ".chat2geo-data");
+const DEFAULT_DATA_DIR = path.join(process.cwd(), ".chat2geo-data");
 const FALLBACK_DATA_DIR = path.join(os.tmpdir(), "chat2geo-data");
-let activeDataDir = PRIMARY_DATA_DIR;
+let configuredPrimaryDir =
+  process.env.CHAT2GEO_DATA_DIR?.trim() || DEFAULT_DATA_DIR;
+let activeDataDir = configuredPrimaryDir;
 let usingEphemeralTmp = false;
 
 export const DEFAULT_PROJECT_ID = "56302d00-5ebb-425b-a602-954d052f7573";
@@ -117,7 +117,23 @@ interface LocalStoreSchema {
   >;
 }
 
+function resolvePrimaryDataDir(): string {
+  return process.env.CHAT2GEO_DATA_DIR?.trim() || DEFAULT_DATA_DIR;
+}
+
+function syncActiveDataDir(): void {
+  const desired = resolvePrimaryDataDir();
+  if (desired !== configuredPrimaryDir) {
+    configuredPrimaryDir = desired;
+    activeDataDir = desired;
+    usingEphemeralTmp = false;
+    cachedStore = null;
+    cachedFileSignature = null;
+  }
+}
+
 function getStoreFilePath(): string {
+  syncActiveDataDir();
   return path.join(activeDataDir, "store.json");
 }
 
@@ -380,6 +396,7 @@ function writeStoreToDir(dir: string, store: LocalStoreSchema): boolean {
 }
 
 function persistStore(store: LocalStoreSchema): void {
+  syncActiveDataDir();
   cachedStore = store;
   if (writeStoreToDir(activeDataDir, store)) {
     return;

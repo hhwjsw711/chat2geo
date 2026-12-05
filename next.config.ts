@@ -68,6 +68,9 @@ const geeClosure = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  eslint: {
+    dirs: ["app", "components", "features", "lib", "stores", "utils"],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "20mb",

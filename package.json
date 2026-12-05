@@ -6,7 +6,7 @@
     "dev": "next dev --turbo",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "next lint --dir app --dir components --dir features --dir lib --dir stores --dir utils --file middleware.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/_register-aliases.mjs --test tests/*.test.mjs",
     "check": "npm run typecheck && npm run lint && npm test"
