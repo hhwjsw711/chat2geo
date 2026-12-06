@@ -1160,7 +1160,7 @@ const ChatResponseBox = ({
       dotClass: "bg-sky-500",
       delay: "80ms",
       template:
-        "统计 [@研究区] 2020 年夏季的森林覆盖率与植被 NDVI 分布",
+        "统计 [@研究区] 2020 年夏季的森林覆盖率",
     },
     {
       label: "城市热岛效应",

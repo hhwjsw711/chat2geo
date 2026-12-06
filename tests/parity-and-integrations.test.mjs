@@ -683,4 +683,79 @@ test("listOneDriveFiles preserves legacy /GeoRetina exports alongside /Chat2Geo 
   );
 });
 
+test("Chinese examplePrompts preserve selected ROI, missing-location clarification, and Dynamic World routing", async () => {
+  const {
+    detectAnalysisType,
+    extractLocationFromPrompt,
+    hasExplicitAnalysisIntent,
+  } = await import("../lib/geospatial/chat-prompt-intent.ts");
+
+  const chatBoxSrc = fs.readFileSync(
+    path.join(ROOT, "features/chat/components/chat-response-box/chat-response-box.tsx"),
+    "utf8"
+  );
+  const templates = Array.from(
+    chatBoxSrc.matchAll(/template:\s*\n?\s*"([^"]+)"/g),
+    (m) => m[1]
+  );
+  assert.equal(templates.length, 3, "Expected 3 starter examplePrompts in chat-response-box.tsx");
+
+  const expectedTypes = ["lulc_change", "lulc_dynamic_world", "urban_heat_island"];
+  templates.forEach((tpl, idx) => {
+    assert.equal(
+      extractLocationFromPrompt(tpl),
+      undefined,
+      `Unreplaced placeholder template should not extract a location: ${tpl}`
+    );
+    assert.equal(
+      hasExplicitAnalysisIntent(tpl),
+      true,
+      `Starter template should have explicit analysis intent: ${tpl}`
+    );
+    assert.equal(
+      detectAnalysisType(tpl),
+      expectedTypes[idx],
+      `Starter template #${idx + 1} routed to unexpected analysis type: ${tpl}`
+    );
+
+    const withSelectedRoi = tpl.replace("[@研究区]", "@我的试验田");
+    assert.equal(
+      extractLocationFromPrompt(withSelectedRoi),
+      undefined,
+      `Selected ROI substitution must not trigger bogus location override: ${withSelectedRoi}`
+    );
+  });
+
+  // Real Chinese geographic place names must still extract cleanly without temporal prefixes
+  assert.equal(
+    extractLocationFromPrompt("分析丽水市 2023 年夏季的城市热岛效应空间分布"),
+    "丽水市"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析 2023 年夏季的丽水市城市热岛效应"),
+    "丽水市"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析中山市 2024 年夏季城市热岛效应"),
+    "中山市"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析瓯江流域 2024 年洪水风险"),
+    "瓯江流域"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析卧龙自然保护区 2024 年土地覆盖"),
+    "卧龙自然保护区"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析自然保护区 2024 年土地覆盖"),
+    undefined
+  );
+  assert.equal(
+    extractLocationFromPrompt("统计 @我的试验田 2020 年夏季的森林覆盖率与植被 NDVI 分布"),
+    undefined
+  );
+});
+
+
 
