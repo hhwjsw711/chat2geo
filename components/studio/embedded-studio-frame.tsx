@@ -34,7 +34,7 @@ export default function EmbeddedStudioFrame() {
     <iframe
       ref={iframeRef}
       src="/studio/embed"
-      title="Studio"
+      title="Chat2Geo 空间工作室"
       className="h-full w-full border-0 bg-background"
       allow="clipboard-read; clipboard-write"
     />

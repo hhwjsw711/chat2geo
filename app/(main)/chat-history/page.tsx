@@ -69,7 +69,7 @@ function ChatHistoryContent() {
     try {
       await hydrateProjectsFromServer();
     } catch {
-      setLoadError("Unable to load chat history from the server.");
+      setLoadError("无法从服务器加载对话历史。");
     } finally {
       setRetrying(false);
     }
@@ -150,17 +150,15 @@ function ChatHistoryContent() {
     try {
       const ok = await moveChatsToProject(selectedChatIds, moveTargetProjectId);
       const targetName =
-        projects.find((p) => p.id === moveTargetProjectId)?.name ?? "project";
+        projects.find((p) => p.id === moveTargetProjectId)?.name ?? "目标项目";
       if (ok) {
         toast.success(
-          `Moved ${selectedChatIds.length} ${
-            selectedChatIds.length === 1 ? "chat" : "chats"
-          } to ${targetName}`
+          `已将 ${selectedChatIds.length} 条对话移动至「${targetName}」`
         );
         setSelectedChatIds([]);
         setMoveDialogOpen(false);
       } else {
-        toast.error("Failed to move chats.");
+        toast.error("移动对话失败。");
       }
     } finally {
       setMoving(false);
@@ -174,11 +172,11 @@ function ChatHistoryContent() {
       const count = selectedChatIds.length;
       const ok = await deleteProjectChatsBulk(selectedChatIds);
       if (ok) {
-        toast.success(`Deleted ${count} ${count === 1 ? "chat" : "chats"}`);
+        toast.success(`已删除 ${count} 条对话`);
         setSelectedChatIds([]);
         setDeleteDialogOpen(false);
       } else {
-        toast.error("Failed to delete chats.");
+        toast.error("删除对话失败。");
       }
     } finally {
       setDeleting(false);
@@ -202,10 +200,10 @@ function ChatHistoryContent() {
     >
       <div className="container mx-auto flex h-full min-h-0 max-w-6xl flex-col px-6 pt-10 pb-3">
         <h1 className="text-2xl text-foreground font-bold mb-2">
-          Chat History
+          对话历史
         </h1>
         <p className="text-muted-foreground text-sm mb-4">
-          Review and load past chats
+          查看并恢复过往分析对话
         </p>
         <div
           data-orientation="horizontal"
@@ -223,7 +221,7 @@ function ChatHistoryContent() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search chats..."
+              placeholder="搜索对话..."
               className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm pl-10"
             />
           </div>
@@ -232,7 +230,7 @@ function ChatHistoryContent() {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                aria-label="Filter by project"
+                aria-label="按项目筛选"
                 className="cursor-pointer disabled:cursor-not-allowed group flex h-10 min-w-0 items-center gap-2.5 rounded-lg border border-input bg-secondary pl-2 pr-2.5 text-sm text-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.05)] transition-all hover:bg-hover focus:outline-none focus-visible:outline-none data-[state=open]:bg-hover disabled:opacity-50"
               >
                 <ProjectIcon
@@ -243,10 +241,10 @@ function ChatHistoryContent() {
                 />
                 <span className="flex min-w-0 flex-col items-start leading-tight">
                   <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                    Project
+                    项目
                   </span>
                   <span className="max-w-[13rem] truncate text-xs font-medium text-foreground">
-                    {selectedProject?.name ?? "Personal Workspace"}
+                    {selectedProject?.name ?? "个人工作区"}
                   </span>
                 </span>
                 <ChevronDownIcon
@@ -284,7 +282,7 @@ function ChatHistoryContent() {
           {loadError ? (
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-8 text-center">
               <h3 className="text-lg font-semibold text-foreground">
-                Failed to load chat history
+                对话历史加载失败
               </h3>
               <p className="mt-1.5 text-sm text-muted-foreground">{loadError}</p>
               <button
@@ -293,7 +291,7 @@ function ChatHistoryContent() {
                 onClick={() => void loadProjects()}
                 className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
-                {retrying ? "Retrying..." : "Retry"}
+                {retrying ? "重试中..." : "重试"}
               </button>
             </div>
           ) : !projectsHydrated ? (
@@ -308,12 +306,12 @@ function ChatHistoryContent() {
           ) : filteredChats.length === 0 ? (
             <div className="rounded-lg border border-[hsl(var(--sidebar-border))] p-10 text-center">
               <h3 className="text-xl font-semibold text-foreground">
-                {searchQuery.trim() ? "No matching chats" : "No chats yet"}
+                {searchQuery.trim() ? "未找到匹配的对话" : "暂无对话记录"}
               </h3>
               <p className="mt-2 text-muted-foreground">
                 {searchQuery.trim()
-                  ? `No chats in "${selectedProject?.name ?? "this project"}" matched "${searchQuery.trim()}".`
-                  : "Start a new chat to see your history here."}
+                  ? `项目「${selectedProject?.name ?? "当前项目"}」中未找到包含「${searchQuery.trim()}」的对话。`
+                  : "发起新对话后，历史记录将显示在这里。"}
               </p>
               <div className="mt-6">
                 {searchQuery.trim() ? (
@@ -322,7 +320,7 @@ function ChatHistoryContent() {
                     onClick={() => setSearchQuery("")}
                     className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted h-10"
                   >
-                    Clear search
+                    清除搜索
                   </button>
                 ) : (
                   <button
@@ -330,7 +328,7 @@ function ChatHistoryContent() {
                     onClick={handleStartNewChat}
                     className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
                   >
-                    Start new chat
+                    新建对话
                   </button>
                 )}
               </div>
@@ -347,7 +345,7 @@ function ChatHistoryContent() {
                     <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground [&:has([role=checkbox])]:pr-0 w-10">
                         <Checkbox
-                          aria-label="Select all chats"
+                          aria-label="全选对话"
                           className="border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:text-background"
                           checked={
                             allVisibleSelected
@@ -360,10 +358,10 @@ function ChatHistoryContent() {
                         />
                       </th>
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
-                        Title
+                        标题
                       </th>
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-[180px] sm:w-[220px] whitespace-nowrap">
-                        Created At
+                        创建时间
                       </th>
                     </tr>
                   </thead>
@@ -385,7 +383,7 @@ function ChatHistoryContent() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             <Checkbox
-                              aria-label={`Select ${chat.title}`}
+                              aria-label={`选择对话 ${chat.title}`}
                               className="border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:text-background"
                               checked={checked}
                               onCheckedChange={() => toggleSelectChat(chat.id)}
@@ -432,7 +430,7 @@ function ChatHistoryContent() {
       >
         <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 shadow-lg">
           <span className="px-2 text-sm font-medium text-foreground">
-            {selectedChatIds.length} selected
+            已选 {selectedChatIds.length} 项
           </span>
           <div className="h-5 w-px bg-border" />
           <button
@@ -440,7 +438,7 @@ function ChatHistoryContent() {
             onClick={() => setSelectedChatIds([])}
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors hover:bg-hover hover:text-accent-foreground h-9 px-3 rounded-full"
           >
-            Clear
+            取消选择
           </button>
           <button
             type="button"
@@ -448,13 +446,13 @@ function ChatHistoryContent() {
             onClick={handleOpenMoveDialog}
             title={
               projects.length < 2
-                ? "Create another project first to move chats"
-                : "Move selected chats to another project"
+                ? "请先创建其他项目后再移动对话"
+                : "将所选对话移动到其他项目"
             }
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-9 px-3 rounded-full"
           >
             <MoveFolderIcon size={14} strokeWidth={1.5} className="mr-1" />
-            Move
+            移动
           </button>
           <button
             type="button"
@@ -462,7 +460,7 @@ function ChatHistoryContent() {
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors h-9 px-3 rounded-full bg-destructive hover:bg-destructive/90 text-destructive-foreground"
           >
             <TrashIcon size={14} strokeWidth={1.5} className="mr-1" />
-            Delete
+            删除
           </button>
         </div>
       </div>
@@ -471,10 +469,9 @@ function ChatHistoryContent() {
       <Dialog open={moveDialogOpen} onOpenChange={setMoveDialogOpen}>
         <DialogContent className="max-w-md z-[12001] bg-background">
           <DialogHeader>
-            <DialogTitle>Move chats to project</DialogTitle>
+            <DialogTitle>移动对话至项目</DialogTitle>
             <DialogDescription>
-              Choose a destination project for the {selectedChatIds.length}{" "}
-              selected {selectedChatIds.length === 1 ? "chat" : "chats"}.
+              为已选的 {selectedChatIds.length} 条对话选择目标项目。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5 py-2 max-h-60 overflow-y-auto">
@@ -505,7 +502,7 @@ function ChatHistoryContent() {
                   </span>
                   {isCurrent && (
                     <span className="text-[11px] text-muted-foreground">
-                      Current
+                      当前项目
                     </span>
                   )}
                 </button>
@@ -518,7 +515,7 @@ function ChatHistoryContent() {
               onClick={() => setMoveDialogOpen(false)}
               className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -530,7 +527,7 @@ function ChatHistoryContent() {
               onClick={handleConfirmMove}
               className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
             >
-              {moving ? "Moving..." : "Move"}
+              {moving ? "移动中..." : "确认移动"}
             </button>
           </DialogFooter>
         </DialogContent>
@@ -541,12 +538,10 @@ function ChatHistoryContent() {
         <DialogContent className="max-w-md z-[12001] bg-background">
           <DialogHeader>
             <DialogTitle>
-              Delete {selectedChatIds.length}{" "}
-              {selectedChatIds.length === 1 ? "chat" : "chats"}?
+              确认删除 {selectedChatIds.length} 条对话？
             </DialogTitle>
             <DialogDescription>
-              This permanently deletes the selected chat sessions and their
-              analysis history. This action cannot be undone.
+              此操作将永久删除所选对话及其分析记录，且无法撤销。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -555,7 +550,7 @@ function ChatHistoryContent() {
               onClick={() => setDeleteDialogOpen(false)}
               className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -563,7 +558,7 @@ function ChatHistoryContent() {
               onClick={handleConfirmDelete}
               className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-40"
             >
-              {deleting ? "Deleting..." : "Delete permanently"}
+              {deleting ? "删除中..." : "永久删除"}
             </button>
           </DialogFooter>
         </DialogContent>

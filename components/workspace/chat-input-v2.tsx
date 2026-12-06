@@ -79,10 +79,43 @@ interface SlashActionItem {
 const SLASH_ACTIONS: SlashActionItem[] = [
   {
     command: "/compose_insights",
-    label: "compose_insights",
-    description: "Compile session results into an executive Chat2Geo report",
+    label: "compose_insights · 生成洞察报告",
+    description: "将当前会话的分析结果汇编为专业 Chat2Geo 洞察报告",
   },
 ];
+
+function formatRoiSourceLabel(source?: string): string {
+  switch (source) {
+    case "drawn":
+      return "手动绘制";
+    case "attached":
+      return "已附加";
+    case "uploaded":
+      return "本地上传";
+    case "arcgis":
+      return "ArcGIS";
+    case "saved":
+      return "已保存";
+    case "generated":
+    default:
+      return "系统生成";
+  }
+}
+
+function formatGeometryTypeLabel(type?: string): string {
+  switch (type) {
+    case "Polygon":
+      return "多边形";
+    case "MultiPolygon":
+      return "复合多边形";
+    case "Point":
+      return "点";
+    case "LineString":
+      return "折线";
+    default:
+      return type || "多边形";
+  }
+}
 
 interface AtMentionCandidate {
   id: string;
@@ -275,12 +308,12 @@ export default function ChatInputV2({
   const atCandidates = useMemo<AtMentionCandidate[]>(() => {
     const list: AtMentionCandidate[] = [];
     for (const roi of roiGeometries ?? []) {
-      const name = roi.name || "Region of Interest";
+      const name = roi.name || "研究区（ROI）";
       if (name.toLowerCase().includes(atQuery)) {
         list.push({
           id: `roi-${roi.id}`,
           name,
-          badge: "ROI · Polygon",
+          badge: "研究区（ROI）· 多边形",
           category: "roi",
           roiName: name,
         });
@@ -291,7 +324,7 @@ export default function ChatInputV2({
         list.push({
           id: `layer-${layer.id}`,
           name: layer.name,
-          badge: layer.kind === "vector" ? "Vector Layer" : "Raster Layer",
+          badge: layer.kind === "vector" ? "矢量图层" : "栅格图层",
           category: "layer",
         });
       }
@@ -461,7 +494,7 @@ export default function ChatInputV2({
                   .getState()
                   .setToastMessage(
                     errPayload.error?.message ||
-                      "Uploaded ROI exceeds your plan's maximum area limit.",
+                      "上传的研究区（ROI）超出了当前套餐的最大面积限制。",
                     "error"
                   );
                 continue;
@@ -481,12 +514,12 @@ export default function ChatInputV2({
               name: file.name,
               kind: "geojson",
               sizeBytes: file.size,
-              previewText: `GeoJSON geometry (${geom.type}) loaded as active ROI "${roiName}"`,
+              previewText: `已加载 GeoJSON 几何（${formatGeometryTypeLabel(geom.type)}）作为当前研究区（ROI）“${roiName}”`,
               geojson: parsed,
             });
             useToastMessageStore
               .getState()
-              .setToastMessage(`Loaded "${file.name}" as Region of Interest.`);
+              .setToastMessage(`已将“${file.name}”加载为研究区（ROI）。`);
           } else {
             newlyAttached.push({
               id,
@@ -499,7 +532,7 @@ export default function ChatInputV2({
         } catch {
           useToastMessageStore
             .getState()
-            .setToastMessage(`Could not parse JSON/GeoJSON in "${file.name}".`, "error");
+            .setToastMessage(`无法解析“${file.name}”中的 JSON/GeoJSON 数据。`, "error");
         }
       } else if (
         lower.endsWith(".csv") ||
@@ -527,7 +560,7 @@ export default function ChatInputV2({
             useToastMessageStore
               .getState()
               .setToastMessage(
-                data.error || `Failed to upload "${file.name}" (HTTP ${res.status}).`,
+                data.error || `上传“${file.name}”失败（HTTP ${res.status}）。`,
                 "error"
               );
             continue;
@@ -538,15 +571,15 @@ export default function ChatInputV2({
             name: file.name,
             kind: "document",
             sizeBytes: file.size,
-            previewText: `Uploaded geospatial file: ${file.name} (${formatBytes(file.size)}, upload ID ${uploadId})`,
+            previewText: `已上传地理空间文件：${file.name}（${formatBytes(file.size)}，上传 ID ${uploadId}）`,
           });
           useToastMessageStore
             .getState()
-            .setToastMessage(`Uploaded "${file.name}" to workspace assets.`);
+            .setToastMessage(`已将“${file.name}”上传至工作区资产。`);
         } catch {
           useToastMessageStore
             .getState()
-            .setToastMessage(`Network error uploading "${file.name}".`, "error");
+            .setToastMessage(`上传“${file.name}”时发生网络错误。`, "error");
         }
       }
     }
@@ -576,7 +609,7 @@ export default function ChatInputV2({
     setLibraryOpen(false);
     useToastMessageStore
       .getState()
-      .setToastMessage(`Attached ROI "${roi.name}" to current chat.`);
+      .setToastMessage(`已将研究区（ROI）“${roi.name}”附加到当前对话。`);
   };
 
   const handleAttachFromLibraryDoc = (doc: SavedLibraryDoc) => {
@@ -591,14 +624,14 @@ export default function ChatInputV2({
           sizeBytes: doc.sizeBytes,
           previewText:
             doc.contentPreview ||
-            `Knowledge Base document: ${doc.name}${doc.groupName ? ` (${doc.groupName})` : ""}`,
+            `知识库文档：${doc.name}${doc.groupName ? `（${doc.groupName}）` : ""}`,
         },
       ];
     });
     setLibraryOpen(false);
     useToastMessageStore
       .getState()
-      .setToastMessage(`Attached "${doc.name}" to current chat.`);
+      .setToastMessage(`已将“${doc.name}”附加到当前对话。`);
   };
 
   const canSend = value.trim().length > 0 && !isLoading;
@@ -618,7 +651,7 @@ export default function ChatInputV2({
             <div className="animate-popover-in pointer-events-auto ml-[26px] w-fit min-w-[240px] max-w-[21.875rem] overflow-hidden rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] text-popover-foreground shadow-xl">
               <div className="px-4 py-3 bg-[hsl(var(--background-sidebar))] border-b border-[hsl(var(--sidebar-border))]">
                 <h3 className="text-sm font-semibold text-foreground">
-                  Regions, Layers &amp; Files
+                  研究区、图层与文件
                 </h3>
               </div>
               <div className="max-h-60 overflow-y-auto">
@@ -658,7 +691,7 @@ export default function ChatInputV2({
               </div>
               <div className="px-4 py-2 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
                 <p className="text-xs text-muted-foreground">
-                  Use ↑↓ to navigate, Enter to select
+                  使用 ↑↓ 切换，按 Enter 选择
                 </p>
               </div>
             </div>
@@ -717,7 +750,7 @@ export default function ChatInputV2({
                     />
                   </svg>
                   <h3 className="text-sm font-semibold text-foreground">
-                    Actions
+                    快捷指令
                   </h3>
                 </div>
               </div>
@@ -749,7 +782,7 @@ export default function ChatInputV2({
               </div>
               <div className="px-4 py-2 bg-[hsl(var(--background-sidebar))] border-t border-[hsl(var(--sidebar-border))]">
                 <p className="text-xs text-muted-foreground">
-                  Use ↑↓ to navigate, Enter to select
+                  使用 ↑↓ 切换，按 Enter 选择
                 </p>
               </div>
             </div>
@@ -811,7 +844,7 @@ export default function ChatInputV2({
                     <span className="truncate">{att.name}</span>
                     <button
                       type="button"
-                      aria-label={`Remove ${att.name}`}
+                      aria-label={`移除 ${att.name}`}
                       onClick={() =>
                         setAttachments((prev) => prev.filter((a) => a.id !== att.id))
                       }
@@ -831,11 +864,11 @@ export default function ChatInputV2({
                   data-testid="chat-editor-placeholder"
                   className="absolute left-4 top-4 pr-4 leading-normal text-muted-foreground pointer-events-none z-[100] whitespace-nowrap text-base"
                 >
-                  <span className="cq-380-hidden">Type a message</span>
+                  <span className="cq-380-hidden">输入问题</span>
                   <span className="cq-380-inline">
-                    Type a message. Use &apos;@&apos; for ROI selection
+                    输入问题，使用 &apos;@&apos; 选择研究区（ROI）
                   </span>
-                  <span className="cq-500-inline">, &apos;/&apos; for quick actions</span>
+                  <span className="cq-500-inline">，使用 &apos;/&apos; 调用快捷指令</span>
                 </span>
               )}
               <textarea
@@ -848,7 +881,7 @@ export default function ChatInputV2({
                   onChange(e.target.value);
                 }}
                 onKeyDown={handleKeyDown}
-                aria-label="Message input"
+                aria-label="消息输入框"
                 className="block relative z-[1000] w-full max-h-60 min-h-[56px] resize-none whitespace-pre-wrap break-words bg-transparent px-4 py-4 text-base leading-normal text-foreground focus:outline-none"
                 style={{ caretColor: "hsl(var(--foreground))" }}
               />
@@ -863,7 +896,7 @@ export default function ChatInputV2({
                     <button
                       id="tour-chat-add-resources"
                       type="button"
-                      aria-label="Add resources"
+                      aria-label="添加资源"
                       className={`cursor-pointer disabled:cursor-not-allowed group relative inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm font-medium transition-all duration-300 ${
                         addOpen
                           ? "bg-foreground/10 border-foreground/10 text-foreground"
@@ -875,7 +908,7 @@ export default function ChatInputV2({
                         strokeWidth={2}
                         className="transition-all duration-200"
                       />
-                      <span className="cq-480-inline">Add</span>
+                      <span className="cq-480-inline">添加</span>
                     </button>
                   </PopoverTrigger>
                   <PopoverContent
@@ -889,7 +922,7 @@ export default function ChatInputV2({
                     <div className="text-card-foreground border-0 shadow-none rounded-none bg-popover">
                       <div className="p-3 pb-2 flex flex-row items-center justify-between space-y-0">
                         <div className="tracking-tight text-sm font-medium text-foreground/80">
-                          Add Resources
+                          添加资源
                         </div>
                         <button
                           type="button"
@@ -913,9 +946,9 @@ export default function ChatInputV2({
                               className="mt-1 text-foreground/70 shrink-0"
                             />
                             <div className="flex flex-col text-left">
-                              <span className="text-sm font-medium">Upload files</span>
+                              <span className="text-sm font-medium">上传文件</span>
                               <span className="text-sm text-muted-foreground">
-                                From your device
+                                从本地设备选择
                               </span>
                             </div>
                           </span>
@@ -934,10 +967,10 @@ export default function ChatInputV2({
                             />
                             <div className="flex flex-col text-left">
                               <span className="text-sm font-medium">
-                                Select ROI on map
+                                在地图上选择研究区（ROI）
                               </span>
                               <span className="text-sm text-muted-foreground">
-                                Select Region of Interest on Map
+                                直接在地图上绘制或框选分析范围
                               </span>
                             </div>
                           </span>
@@ -958,9 +991,9 @@ export default function ChatInputV2({
                               className="mt-1 text-foreground/70 shrink-0"
                             />
                             <div className="flex flex-col text-left">
-                              <span className="text-sm font-medium">Asset library</span>
+                              <span className="text-sm font-medium">资产库</span>
                               <span className="text-sm text-muted-foreground">
-                                From your chats and projects
+                                从已有对话与项目中选取
                               </span>
                             </div>
                           </span>
@@ -978,12 +1011,12 @@ export default function ChatInputV2({
                     <button
                       id="tour-chat-agent-mode"
                       type="button"
-                      aria-label="Agent mode"
+                      aria-label="智能体模式"
                       className="cursor-pointer group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-foreground/10 bg-transparent pl-1.5 pr-2 text-sm font-medium leading-none text-foreground/80 transition-colors hover:border-foreground/20 hover:bg-foreground/5 hover:text-foreground"
                     >
                       <AgentModeCube size={11} />
                       <span className="cq-340-inline leading-none">
-                        {agentMode === "core" ? "Core" : "Super"}
+                        {agentMode === "core" ? "Core 模式" : "Super 模式"}
                       </span>
                       <ChevronDownIcon
                         size={12}
@@ -1000,7 +1033,7 @@ export default function ChatInputV2({
                     className="z-[13000] w-80 p-1.5 rounded-xl border border-foreground/10 bg-popover text-popover-foreground shadow-lg"
                   >
                     <div className="py-1.5 px-2 pt-1 pb-1.5 text-sm font-medium text-foreground/80">
-                      Agent mode
+                      智能体模式
                     </div>
                     <div
                       role="separator"
@@ -1022,7 +1055,7 @@ export default function ChatInputV2({
                               agentMode === "core" ? "font-semibold" : "font-medium"
                             }`}
                           >
-                            Core
+                            Core 模式
                           </span>
                           {agentMode === "core" && (
                             <CheckIcon
@@ -1033,7 +1066,7 @@ export default function ChatInputV2({
                           )}
                         </div>
                         <span className="text-xs leading-snug text-muted-foreground">
-                          Fast analysis with map layers and metrics.
+                          快速地理空间分析，生成地图图层与核心指标。
                         </span>
                       </div>
                     </DropdownMenuItem>
@@ -1063,7 +1096,7 @@ export default function ChatInputV2({
                                 : "font-medium"
                             }`}
                           >
-                            Super
+                            Super 模式
                           </span>
                           {!isTrialPlan && agentMode === "super" && (
                             <CheckIcon
@@ -1075,8 +1108,8 @@ export default function ChatInputV2({
                         </div>
                         <span className="text-xs leading-snug text-muted-foreground">
                           {isTrialPlan
-                            ? "Subscribe to use deeper outputs and follow-up-ready artifacts."
-                            : "Deeper multi-source synthesis, executive reports, and rich follow-up artifacts."}
+                            ? "升级订阅后即可解锁深度分析与可跟进的综合报告成果。"
+                            : "支持多源数据深度融合、管理层摘要报告与丰富的后续分析成果。"}
                         </span>
                       </div>
                     </DropdownMenuItem>
@@ -1094,8 +1127,8 @@ export default function ChatInputV2({
                       disabled={totalAssetsCount === 0}
                       aria-label={
                         totalAssetsCount === 0
-                          ? "No assets added"
-                          : "View your session assets"
+                          ? "暂未添加资产"
+                          : "查看会话资产"
                       }
                       className={`group relative inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm font-medium transition-all duration-300 border-foreground/10 bg-transparent ${
                         totalAssetsCount === 0
@@ -1106,7 +1139,7 @@ export default function ChatInputV2({
                       <div className="relative">
                         <AssetsServerIcon size={20} strokeWidth={2} />
                       </div>
-                      <span className="cq-480-inline">Assets</span>
+                      <span className="cq-480-inline">资产</span>
                       {totalAssetsCount > 0 && (
                         <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foreground text-background px-1 text-[11px] font-semibold leading-none">
                           {totalAssetsCount}
@@ -1123,12 +1156,12 @@ export default function ChatInputV2({
                     <div className="text-card-foreground border-0 shadow-none rounded-none bg-popover">
                       <div className="p-3 pb-2 flex flex-row items-center justify-between space-y-0">
                         <div className="tracking-tight text-sm font-medium text-foreground/80">
-                          Session Assets
+                          会话资产
                         </div>
                         <button
                           type="button"
                           onClick={() => setAssetsOpen(false)}
-                          aria-label="Close session assets"
+                          aria-label="关闭会话资产"
                           className="h-5 w-5 cursor-pointer rounded-full inline-flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                         >
                           <CloseIcon size={14} />
@@ -1140,7 +1173,7 @@ export default function ChatInputV2({
                           {roiGeometries && roiGeometries.length > 0 && (
                             <div className="mt-1 border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
                               <h3 className="text-sm font-medium text-foreground/80 mb-2">
-                                Region Layers
+                                研究区（ROI）图层
                               </h3>
                               <div className="space-y-1.5">
                                 {roiGeometries.map((g, idx) => (
@@ -1158,19 +1191,19 @@ export default function ChatInputV2({
                                         }
                                         onOpenLayerMap?.();
                                       }}
-                                      title={`${g.name || `Region of Interest ${idx + 1}`} · Click to open map`}
+                                      title={`${g.name || `研究区（ROI）${idx + 1}`} · 点击在地图中打开`}
                                       className="flex min-w-0 flex-1 cursor-pointer flex-col text-left"
                                     >
                                       <span className="truncate text-sm text-foreground font-medium">
-                                        {g.name || `Region of Interest ${idx + 1}`}
+                                        {g.name || `研究区（ROI）${idx + 1}`}
                                       </span>
                                       <span className="text-[11px] text-muted-foreground">
-                                        Vector · {g.source || "generated"}
+                                        矢量 · {formatRoiSourceLabel(g.source)}
                                       </span>
                                     </button>
                                     <button
                                       type="button"
-                                      aria-label={`Remove ${g.name}`}
+                                      aria-label={`移除 ${g.name}`}
                                       onClick={() => {
                                         removeRoiGeometry(g.id);
                                         if (g.id && !g.id.startsWith("roi-upload-")) {
@@ -1193,7 +1226,7 @@ export default function ChatInputV2({
                           {sessionLayers.length > 0 && (
                             <div className="border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
                               <h3 className="text-sm font-medium text-foreground/80 mb-2">
-                                Analysis Layers
+                                分析图层
                               </h3>
                               <div className="space-y-1.5">
                                 {sessionLayers.map((layer) => (
@@ -1212,8 +1245,8 @@ export default function ChatInputV2({
                                     <span className="truncate text-sm font-medium text-foreground">
                                       {layer.name}
                                     </span>
-                                    <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 bg-muted rounded shrink-0 capitalize">
-                                      {layer.kind}
+                                    <span className="text-[11px] text-muted-foreground px-1.5 py-0.5 bg-muted rounded shrink-0">
+                                      {layer.kind === "vector" ? "矢量" : "栅格"}
                                     </span>
                                   </button>
                                 ))}
@@ -1224,7 +1257,7 @@ export default function ChatInputV2({
                           {attachments.length > 0 && (
                             <div className="border border-[hsl(var(--chat-input-border))] p-3 rounded-xl">
                               <h3 className="text-sm font-medium text-foreground/80 mb-2">
-                                Attached Files
+                                已附加文件
                               </h3>
                               <div className="space-y-1.5">
                                 {attachments.map((att) => (
@@ -1245,7 +1278,7 @@ export default function ChatInputV2({
                                     </div>
                                     <button
                                       type="button"
-                                      aria-label={`Remove ${att.name}`}
+                                      aria-label={`移除 ${att.name}`}
                                       onClick={() =>
                                         setAttachments((prev) =>
                                           prev.filter((a) => a.id !== att.id)
@@ -1274,8 +1307,8 @@ export default function ChatInputV2({
                     id="tour-chat-stop-button"
                     type="button"
                     onClick={() => onStop?.()}
-                    aria-label="Stop generating"
-                    title="Stop generating"
+                    aria-label="停止生成"
+                    title="停止生成"
                     className="z-[1000] cursor-pointer"
                   >
                     <div className="h-8 w-8 rounded-full flex items-center justify-center transition-all bg-foreground text-background hover:opacity-85">
@@ -1288,7 +1321,7 @@ export default function ChatInputV2({
                     type="button"
                     disabled={!canSend}
                     onClick={triggerSubmit}
-                    aria-label="Send message"
+                    aria-label="发送消息"
                     className="z-[1000] cursor-pointer disabled:cursor-default"
                   >
                     <div
@@ -1316,7 +1349,7 @@ export default function ChatInputV2({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label="Project"
+                    aria-label="项目"
                     className="cursor-pointer flex max-w-52 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
                   >
                     <ProjectIcon
@@ -1325,7 +1358,7 @@ export default function ChatInputV2({
                       className="shrink-0"
                     />
                     <span className="cq-340-inline truncate">
-                      {activeProject?.name ?? "Personal Workspace"}
+                      {activeProject?.name ?? "个人工作区"}
                     </span>
                     <ChevronDownIcon
                       size={12}
@@ -1379,11 +1412,11 @@ export default function ChatInputV2({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Chat settings"
+                  aria-label="对话设置"
                   className="cursor-pointer flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
                 >
                   <ChatSettingsIcon size={14} strokeWidth={1} />
-                  <span className="cq-420-inline">Chat settings</span>
+                  <span className="cq-420-inline">对话设置</span>
                   <ChevronDownIcon size={12} strokeWidth={1} className="opacity-70" />
                 </button>
               </DropdownMenuTrigger>
@@ -1393,10 +1426,10 @@ export default function ChatInputV2({
                 className="z-[13000] w-64 rounded-md p-1"
               >
                 <div className="flex items-center justify-between w-full gap-3 px-2 py-1.5 text-sm">
-                  <span className="text-sm">Unit system</span>
+                  <span className="text-sm">计量单位</span>
                   <div
                     role="group"
-                    aria-label="Unit system"
+                    aria-label="计量单位"
                     className="flex items-center justify-center gap-0.5 rounded-md border border-border bg-muted p-0.5 text-muted-foreground"
                   >
                     <button
@@ -1407,7 +1440,7 @@ export default function ChatInputV2({
                       onClick={() => setUnitSystem("metric")}
                       className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/[0.12] data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
                     >
-                      Metric
+                      公制
                     </button>
                     <button
                       type="button"
@@ -1417,7 +1450,7 @@ export default function ChatInputV2({
                       onClick={() => setUnitSystem("imperial")}
                       className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/[0.12] data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
                     >
-                      Imperial
+                      英制
                     </button>
                   </div>
                 </div>
@@ -1435,11 +1468,11 @@ export default function ChatInputV2({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Integrations"
+                  aria-label="集成"
                   className="cursor-pointer flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
                 >
                   <IntegrationsIcon size={14} strokeWidth={1} />
-                  <span className="cq-420-inline">Integrations</span>
+                  <span className="cq-420-inline">集成</span>
                   <ChevronDownIcon size={12} strokeWidth={1} className="opacity-70" />
                 </button>
               </DropdownMenuTrigger>
@@ -1512,7 +1545,7 @@ export default function ChatInputV2({
                           {isConnected && (
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-status-dot-pulse" />
                           )}
-                          {isConnected ? "Connected" : "Connect"}
+                          {isConnected ? "已连接" : "去连接"}
                         </span>
                       )}
                     </DropdownMenuItem>
@@ -1528,10 +1561,9 @@ export default function ChatInputV2({
       <Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
         <DialogContent className="z-[13050] max-w-2xl bg-background">
           <DialogHeader>
-            <DialogTitle>Asset Library</DialogTitle>
+            <DialogTitle>资产库</DialogTitle>
             <DialogDescription>
-              Attach saved Regions of Interest, session layers, or Knowledge Base
-              documents directly into your current chat.
+              将已保存的研究区（ROI）、会话图层或知识库文档直接附加到当前对话中。
             </DialogDescription>
           </DialogHeader>
 
@@ -1540,9 +1572,9 @@ export default function ChatInputV2({
               <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5">
                 {(
                   [
-                    { id: "rois", label: `Saved ROIs (${libraryRois.length})` },
-                    { id: "layers", label: `Session Layers (${sessionLayers.length})` },
-                    { id: "docs", label: `Knowledge Base (${libraryDocs.length})` },
+                    { id: "rois", label: `已保存研究区（${libraryRois.length}）` },
+                    { id: "layers", label: `会话图层（${sessionLayers.length}）` },
+                    { id: "docs", label: `知识库（${libraryDocs.length}）` },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1565,7 +1597,7 @@ export default function ChatInputV2({
                   type="text"
                   value={librarySearch}
                   onChange={(e) => setLibrarySearch(e.target.value)}
-                  placeholder="Search assets..."
+                  placeholder="搜索资产…"
                   className="h-8 w-full rounded-md border border-input bg-input-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
@@ -1574,14 +1606,14 @@ export default function ChatInputV2({
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {libraryLoading ? (
                 <p className="py-8 text-center text-xs text-muted-foreground">
-                  Loading workspace assets...
+                  正在加载工作区资产…
                 </p>
               ) : libraryTab === "rois" ? (
                 libraryRois.filter((r) =>
                   r.name.toLowerCase().includes(searchNorm)
                 ).length === 0 ? (
                   <p className="py-8 text-center text-xs text-muted-foreground">
-                    No saved ROIs yet. Draw a region on the map or upload a GeoJSON file.
+                    暂无已保存的研究区（ROI）。请在地图上绘制研究区或上传 GeoJSON 文件。
                   </p>
                 ) : (
                   libraryRois
@@ -1598,8 +1630,8 @@ export default function ChatInputV2({
                               {roi.name}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              {roi.geometry?.type || "Polygon"} ·{" "}
-                              {roi.source || "saved"}
+                              {formatGeometryTypeLabel(roi.geometry?.type)} ·{" "}
+                              {formatRoiSourceLabel(roi.source || "saved")}
                             </p>
                           </div>
                         </div>
@@ -1608,7 +1640,7 @@ export default function ChatInputV2({
                           onClick={() => handleAttachFromLibraryRoi(roi)}
                           className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90"
                         >
-                          Attach
+                          附加
                         </button>
                       </div>
                     ))
@@ -1618,7 +1650,7 @@ export default function ChatInputV2({
                   l.name.toLowerCase().includes(searchNorm)
                 ).length === 0 ? (
                   <p className="py-8 text-center text-xs text-muted-foreground">
-                    No generated analysis layers in this session yet.
+                    当前会话暂未生成分析图层。
                   </p>
                 ) : (
                   sessionLayers
@@ -1634,8 +1666,9 @@ export default function ChatInputV2({
                             <p className="truncate text-sm font-medium text-foreground">
                               {layer.name}
                             </p>
-                            <p className="text-[11px] text-muted-foreground capitalize">
-                              {layer.kind} · {layer.createdAt}
+                            <p className="text-[11px] text-muted-foreground">
+                              {layer.kind === "vector" ? "矢量图层" : "栅格图层"} ·{" "}
+                              {layer.createdAt}
                             </p>
                           </div>
                         </div>
@@ -1651,7 +1684,7 @@ export default function ChatInputV2({
                           }}
                           className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90"
                         >
-                          Reference
+                          引用
                         </button>
                       </div>
                     ))
@@ -1660,7 +1693,7 @@ export default function ChatInputV2({
                   d.name.toLowerCase().includes(searchNorm)
                 ).length === 0 ? (
                 <p className="py-8 text-center text-xs text-muted-foreground">
-                  No Knowledge Base documents found. Upload documents in Knowledge Base.
+                  未找到知识库文档，请先前往知识库上传文档。
                 </p>
               ) : (
                 libraryDocs
@@ -1677,7 +1710,7 @@ export default function ChatInputV2({
                             {doc.name}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {doc.groupName || "Ungrouped"}
+                            {doc.groupName || "未分组"}
                             {doc.sizeBytes ? ` · ${formatBytes(doc.sizeBytes)}` : ""}
                           </p>
                         </div>
@@ -1687,7 +1720,7 @@ export default function ChatInputV2({
                         onClick={() => handleAttachFromLibraryDoc(doc)}
                         className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90"
                       >
-                        Attach
+                        附加
                       </button>
                     </div>
                   ))

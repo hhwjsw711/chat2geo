@@ -7,11 +7,11 @@ export async function GET(request: Request) {
   const grid = theme === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)";
 
   const html = `<!doctype html>
-<html lang="en" class="${theme}">
+<html lang="zh-CN" class="${theme}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Chat2Geo Visual Frame</title>
+  <title>Chat2Geo 可视化图表</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; background: ${bg}; color: ${fg}; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; overflow: hidden; }

@@ -1,7 +1,7 @@
 {
   "name": "Chat2Geo",
   "short_name": "Chat2Geo",
-  "description": "AI-powered geospatial intelligence platform for satellite imagery, climate risk, flood exposure, conservation planning, and environmental monitoring.",
+  "description": "AI 驱动的地理空间智能平台，赋能卫星遥感影像分析、气候风险评估、洪水暴露分析、生态保护规划与环境监测。",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",

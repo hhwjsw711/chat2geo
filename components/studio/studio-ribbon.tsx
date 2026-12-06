@@ -58,20 +58,20 @@ const BASEMAP_ITEMS: Array<{
 }> = [
   {
     id: "satellite",
-    label: "Satellite",
-    description: "Aerial imagery",
+    label: "卫星影像",
+    description: "航拍与卫星影像",
     previewUrl: "/api/services/google-maps/basemaps/satellite?z=6&x=18&y=24",
   },
   {
     id: "roadmap",
-    label: "Streets",
-    description: "Roads and place labels",
+    label: "街道地图",
+    description: "道路与地名标注",
     previewUrl: "/api/services/google-maps/basemaps/roadmap?z=6&x=18&y=24",
   },
   {
     id: "hybrid",
-    label: "Hybrid",
-    description: "Satellite with labels",
+    label: "混合底图",
+    description: "卫星影像叠加标注",
     previewUrl: "/api/services/google-maps/basemaps/hybrid?z=6&x=18&y=24",
   },
 ];
@@ -209,10 +209,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         addLayer(layer);
         addJob({
           id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: `Add ${file.name}`,
+          title: `添加 ${file.name}`,
           category: "data",
           status: "completed",
-          detail: `${layer.featureCount} ${layer.kind === "table" ? "rows" : "features"} loaded in browser`,
+          detail: `已在浏览器本地加载 ${layer.featureCount} ${layer.kind === "table" ? "行记录" : "个要素"}`,
           createdAt: new Date().toISOString(),
           durationMs: Math.max(1, Math.round(performance.now() - start)),
           outputLayerId: layer.id,
@@ -223,10 +223,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
       } catch (err) {
         addJob({
           id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: `Add ${file.name}`,
+          title: `添加 ${file.name}`,
           category: "data",
           status: "failed",
-          detail: err instanceof Error ? err.message : "Failed to load file",
+          detail: err instanceof Error ? err.message : "加载文件失败",
           createdAt: new Date().toISOString(),
         });
       }
@@ -240,9 +240,8 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         <button type="button" data-ribbon-command="" className={RIBBON_LARGE_BTN}>
           <StudioAddDataIcon />
           <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-            <span className="inline-flex items-center gap-0.5">Add</span>
             <span className="inline-flex items-center gap-0.5">
-              Data
+              添加数据
               <DropdownChevron />
             </span>
           </span>
@@ -255,7 +254,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         className="z-[13000] w-80 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       >
         <div className="px-2 pt-1 pb-1.5 text-[11px] leading-4 font-medium tracking-wide text-muted-foreground uppercase">
-          Add Data
+          添加数据
         </div>
         <DropdownMenuItem
           onSelect={() => fileInputRef.current?.click()}
@@ -263,10 +262,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-[13px] leading-5 font-medium">
-              From This Computer…
+              从本地电脑添加…
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
-              Shapefiles, geodatabases, GeoTIFF and more. Nothing is uploaded.
+              支持 Shapefile、GeoJSON、GeoTIFF、CSV 等格式，仅在本地处理，不会上传。
             </span>
           </span>
           <MenuCheck visible={false} />
@@ -277,10 +276,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-[13px] leading-5 font-medium">
-              From Assets Library…
+              从资产库添加…
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
-              Analysis outputs, uploads and regions.
+              分析结果、上传文件与兴趣区。
             </span>
           </span>
           <MenuCheck visible={false} />
@@ -290,10 +289,16 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
   );
 
   const tabs: Array<{ id: StudioRibbonTab; label: string }> = [
-    { id: "map", label: "Map" },
-    { id: "data", label: "Data" },
-    { id: "view", label: "View" },
+    { id: "map", label: "地图" },
+    { id: "data", label: "数据" },
+    { id: "view", label: "视图" },
   ];
+
+  const themeLabels: Record<"light" | "dark" | "system", string> = {
+    light: "浅色",
+    dark: "深色",
+    system: "跟随系统",
+  };
 
   return (
     <div dir="ltr" data-orientation="horizontal" className="relative z-20 shrink-0 bg-background">
@@ -301,7 +306,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         ref={fileInputRef}
         type="file"
         multiple
-        aria-label="Add data files"
+        aria-label="添加数据文件"
         accept=".geojson,.json,.csv,.zip,.tif,.tiff,.asc,.kml,.gpx"
         className="hidden"
         onChange={handleFileSelected}
@@ -312,7 +317,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         <div
           role="tablist"
           aria-orientation="horizontal"
-          aria-label="Ribbon"
+          aria-label="功能区"
           className="flex h-full items-end gap-0.5"
         >
           {tabs.map((tab) => {
@@ -339,7 +344,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
         <button
           type="button"
           onClick={() => setRibbonCollapsed(!ribbonCollapsed)}
-          aria-label={ribbonCollapsed ? "Expand the ribbon" : "Collapse the ribbon"}
+          aria-label={ribbonCollapsed ? "展开功能区" : "折叠功能区"}
           aria-expanded={!ribbonCollapsed}
           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none hover:bg-hover mb-0.5 ml-auto h-7 w-7 rounded-full text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -376,7 +381,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
             >
               <div className="flex h-[92px] overflow-hidden px-1">
                 {/* Navigate Group */}
-                <RibbonGroup label="Navigate">
+                <RibbonGroup label="导航">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -387,7 +392,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioExploreIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Explore</span>
+                      <span className="inline-flex items-center gap-0.5">浏览</span>
                     </span>
                   </button>
 
@@ -400,7 +405,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       className={RIBBON_SMALL_BTN}
                     >
                       <StudioZoomInIcon />
-                      <span className="text-xs whitespace-nowrap">Zoom In</span>
+                      <span className="text-xs whitespace-nowrap">放大</span>
                     </button>
                     <button
                       type="button"
@@ -410,7 +415,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       className={RIBBON_SMALL_BTN}
                     >
                       <StudioZoomOutIcon />
-                      <span className="text-xs whitespace-nowrap">Zoom Out</span>
+                      <span className="text-xs whitespace-nowrap">缩小</span>
                     </button>
                     <button
                       type="button"
@@ -420,7 +425,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       className={RIBBON_SMALL_BTN}
                     >
                       <StudioFullExtentIcon />
-                      <span className="text-xs whitespace-nowrap">Full Extent</span>
+                      <span className="text-xs whitespace-nowrap">全图范围</span>
                     </button>
                   </div>
 
@@ -437,13 +442,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       className={RIBBON_SMALL_BTN}
                     >
                       <StudioZoomToLayerIcon />
-                      <span className="text-xs whitespace-nowrap">Zoom to Layer</span>
+                      <span className="text-xs whitespace-nowrap">缩放至图层</span>
                     </button>
                   </div>
                 </RibbonGroup>
 
                 {/* Layer Group */}
-                <RibbonGroup label="Layer">
+                <RibbonGroup label="图层">
                   {renderAddDataButton()}
 
                   <DropdownMenu>
@@ -457,7 +462,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                         <StudioBasemapIcon />
                         <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
                           <span className="inline-flex items-center gap-0.5">
-                            Basemap
+                            底图
                             <DropdownChevron />
                           </span>
                         </span>
@@ -470,7 +475,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       className="z-[13000] w-80 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
                     >
                       <div className="px-2 pt-1 pb-1.5 text-[11px] leading-4 font-medium tracking-wide text-muted-foreground uppercase">
-                        Basemap
+                        底图
                       </div>
                       {BASEMAP_ITEMS.map((item) => {
                         const selected = basemap === item.id;
@@ -505,7 +510,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                 </RibbonGroup>
 
                 {/* Inquiry Group */}
-                <RibbonGroup label="Inquiry">
+                <RibbonGroup label="查询">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -520,7 +525,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioIdentifyIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Identify</span>
+                      <span className="inline-flex items-center gap-0.5">识别</span>
                     </span>
                   </button>
                 </RibbonGroup>
@@ -536,10 +541,10 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
             >
               <div className="flex h-[92px] overflow-hidden px-1">
                 {/* Add Group */}
-                <RibbonGroup label="Add">{renderAddDataButton()}</RibbonGroup>
+                <RibbonGroup label="添加">{renderAddDataButton()}</RibbonGroup>
 
                 {/* Inspect Group */}
-                <RibbonGroup label="Inspect">
+                <RibbonGroup label="查看">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -554,14 +559,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioAttributeTableIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Attribute</span>
-                      <span className="inline-flex items-center gap-0.5">Table</span>
+                      <span className="inline-flex items-center gap-0.5">属性表</span>
                     </span>
                   </button>
                 </RibbonGroup>
 
                 {/* Prepare Group */}
-                <RibbonGroup label="Prepare">
+                <RibbonGroup label="数据处理">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -573,7 +577,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioFilterRibbonIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Filter</span>
+                      <span className="inline-flex items-center gap-0.5">属性筛选</span>
                     </span>
                   </button>
                   <button
@@ -587,8 +591,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioCalculateFieldRibbonIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Calculate</span>
-                      <span className="inline-flex items-center gap-0.5">Field</span>
+                      <span className="inline-flex items-center gap-0.5">计算字段</span>
                     </span>
                   </button>
                   <button
@@ -602,13 +605,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioProjectRibbonIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Project</span>
+                      <span className="inline-flex items-center gap-0.5">投影转换</span>
                     </span>
                   </button>
                 </RibbonGroup>
 
                 {/* Export Group */}
-                <RibbonGroup label="Export">
+                <RibbonGroup label="导出">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -620,13 +623,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       } catch (err) {
                         addJob({
                           id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                          title: `Export ${selectedLayer.name}`,
+                          title: `导出 ${selectedLayer.name}`,
                           category: "data",
                           status: "failed",
                           detail:
                             err instanceof Error
                               ? err.message
-                              : "Failed to export layer",
+                              : "导出图层失败",
                           createdAt: new Date().toISOString(),
                         });
                         setDockOpen(true);
@@ -637,8 +640,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioExportLayerIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Export</span>
-                      <span className="inline-flex items-center gap-0.5">Layer</span>
+                      <span className="inline-flex items-center gap-0.5">导出图层</span>
                     </span>
                   </button>
                 </RibbonGroup>
@@ -654,7 +656,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
             >
               <div className="flex h-[92px] overflow-hidden px-1">
                 {/* Panes Group */}
-                <RibbonGroup label="Panes">
+                <RibbonGroup label="面板">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -664,7 +666,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioContentsIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Contents</span>
+                      <span className="inline-flex items-center gap-0.5">图层目录</span>
                     </span>
                   </button>
 
@@ -685,7 +687,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                     <StudioGeoprocessingIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
                       <span className="inline-flex items-center gap-0.5">
-                        Geoprocessing
+                        地理处理
                       </span>
                     </span>
                   </button>
@@ -706,13 +708,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioJobsIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Jobs</span>
+                      <span className="inline-flex items-center gap-0.5">任务</span>
                     </span>
                   </button>
                 </RibbonGroup>
 
                 {/* Layout Group */}
-                <RibbonGroup label="Layout">
+                <RibbonGroup label="布局">
                   <button
                     type="button"
                     data-ribbon-command=""
@@ -721,14 +723,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                   >
                     <StudioResetLayoutIcon />
                     <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
-                      <span className="inline-flex items-center gap-0.5">Reset</span>
-                      <span className="inline-flex items-center gap-0.5">Layout</span>
+                      <span className="inline-flex items-center gap-0.5">重置布局</span>
                     </span>
                   </button>
                 </RibbonGroup>
 
                 {/* Appearance Group */}
-                <RibbonGroup label="Appearance">
+                <RibbonGroup label="外观">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <button
@@ -739,7 +740,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                         <StudioThemeIcon />
                         <span className="mt-1 flex flex-col items-center text-center text-xs leading-[14px] whitespace-nowrap">
                           <span className="inline-flex items-center gap-0.5">
-                            Theme
+                            主题
                             <DropdownChevron />
                           </span>
                         </span>
@@ -751,15 +752,15 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
                       className="z-[13000] w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
                     >
                       <div className="px-2 pt-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                        Theme
+                        主题
                       </div>
                       {(["light", "dark", "system"] as const).map((t) => (
                         <DropdownMenuItem
                           key={t}
                           onSelect={() => setTheme(t)}
-                          className="flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 text-[13px] capitalize focus:bg-hover"
+                          className="flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 text-[13px] focus:bg-hover"
                         >
-                          <span>{t}</span>
+                          <span>{themeLabels[t]}</span>
                           <MenuCheck visible={mounted && (theme ?? "light") === t} />
                         </DropdownMenuItem>
                       ))}

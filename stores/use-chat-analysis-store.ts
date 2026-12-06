@@ -151,15 +151,15 @@ export interface ChatAnalysisSession {
 export const CENTRAL_PARK_CHAT_ID = "2848faad-b73e-4aa1-a0d7-2df2d366ba94";
 
 export const DYNAMIC_WORLD_LEGEND: LayerLegendEntry[] = [
-  { label: "Built Area", color: "#C4281B", share: "68.62%" },
-  { label: "Water", color: "#419BDF", share: "18.24%" },
-  { label: "Trees", color: "#397D49", share: "12.92%" },
-  { label: "Grass", color: "#88B053", share: "0.19%" },
-  { label: "Crops", color: "#E49635", share: "0.02%" },
-  { label: "Flooded Vegetation", color: "#7A87C6", share: "0%" },
-  { label: "Shrub & Scrub", color: "#DFC35A", share: "0%" },
-  { label: "Bare Ground", color: "#A59B8F", share: "0%" },
-  { label: "Snow & Ice", color: "#B39FE1", share: "0%" },
+  { label: "建设用地", color: "#C4281B", share: "68.62%" },
+  { label: "水体", color: "#419BDF", share: "18.24%" },
+  { label: "林地/乔木", color: "#397D49", share: "12.92%" },
+  { label: "草地", color: "#88B053", share: "0.19%" },
+  { label: "耕地", color: "#E49635", share: "0.02%" },
+  { label: "淹没植被", color: "#7A87C6", share: "0%" },
+  { label: "灌丛", color: "#DFC35A", share: "0%" },
+  { label: "裸地", color: "#A59B8F", share: "0%" },
+  { label: "冰雪", color: "#B39FE1", share: "0%" },
 ];
 
 export const CENTRAL_PARK_ROI_POLYGON: GeoJSON.Polygon = {
@@ -177,8 +177,8 @@ export const CENTRAL_PARK_ROI_POLYGON: GeoJSON.Polygon = {
 
 export const CENTRAL_PARK_LAYER: AnalysisMapLayer = {
   id: "layer-central-park-lulc-2020",
-  name: "Land Use/Land Cover - Central Park Land Cover Map Summer 2020",
-  createdAt: "Dec 3, 2026 11:16",
+  name: "土地利用/覆盖（LULC）— 纽约中央公园 2020 年夏季土地覆盖图",
+  createdAt: "2026-12-03 11:16",
   visible: true,
   opacity: 0.9,
   kind: "raster",
@@ -193,94 +193,94 @@ export const CENTRAL_PARK_LAYER: AnalysisMapLayer = {
 
 export const CENTRAL_PARK_CHART: InlineChartBlock = {
   id: "chart-central-park-summer-2020",
-  title: "Summer 2020 land cover share in the Central Park area",
-  xAxisLabel: "% of valid pixels",
+  title: "2020 年夏季纽约中央公园区域土地覆盖占比",
+  xAxisLabel: "有效像元占比（%）",
   maxValue: 80,
   ticks: [0, 20, 40, 60, 80],
   bars: [
-    { label: "Built Area", value: 68.62, displayValue: "68.62%", color: "#C4281B" },
-    { label: "Water", value: 18.24, displayValue: "18.24%", color: "#419BDF" },
+    { label: "建设用地", value: 68.62, displayValue: "68.62%", color: "#C4281B" },
+    { label: "水体", value: 18.24, displayValue: "18.24%", color: "#419BDF" },
     {
-      label: "Trees",
+      label: "林地/乔木",
       value: 12.92,
-      displayValue: "12.92% (answer)",
+      displayValue: "12.92%（结果）",
       color: "#397D49",
       highlighted: true,
     },
-    { label: "Grass", value: 0.19, displayValue: "0.19%", color: "#88B053" },
-    { label: "Crops", value: 0.02, displayValue: "0.02%", color: "#E49635" },
+    { label: "草地", value: 0.19, displayValue: "0.19%", color: "#88B053" },
+    { label: "耕地", value: 0.02, displayValue: "0.02%", color: "#E49635" },
   ],
-  footnote: "Note: Flooded Vegetation, Shrub & Scrub, Bare Ground, and Snow & Ice were 0%.",
+  footnote: "注：淹没植被、灌丛、裸地与冰雪占比均为 0%。",
 };
 
 export const CENTRAL_PARK_TABLE: DataTableBlock = {
-  headers: ["Class", "Share", "Pixel count"],
+  headers: ["地类", "占比", "像元数"],
   rows: [
-    ["Built Area", "68.62%", "163,792"],
-    ["Water", "18.24%", "43,537"],
-    ["Trees", "12.92%", "30,849"],
-    ["Grass", "0.19%", "450"],
-    ["Crops", "0.02%", "52"],
-    ["Flooded Vegetation, Shrub & Scrub, Bare Ground, Snow & Ice", "0%", "0"],
+    ["建设用地", "68.62%", "163,792"],
+    ["水体", "18.24%", "43,537"],
+    ["林地/乔木", "12.92%", "30,849"],
+    ["草地", "0.19%", "450"],
+    ["耕地", "0.02%", "52"],
+    ["淹没植被、灌丛、裸地、冰雪", "0%", "0"],
   ],
 };
 
 export const CENTRAL_PARK_REPORT: GeoRetinaReport = {
   id: "20200601-4c7a-4b88-9f12-000000000001",
   slug: "central-park-land-cover-report-2020",
-  category: "LAND COVER & URBAN CANOPY ASSESSMENT",
-  title: "Central Park Land Cover & Tree Canopy",
+  category: "土地覆盖与城市树冠评估",
+  title: "纽约中央公园土地覆盖与树冠分布报告",
   subtitle:
-    "A spatial breakdown of summer 2020 land cover classes around Central Park, New York using Google Dynamic World V1 (10 m Sentinel-2 composite).",
+    "基于 Google Dynamic World V1（Sentinel-2 10 米合成影像）的纽约中央公园 2020 年夏季土地覆盖空间解析。",
   metadata: [
-    { label: "STUDY REGION", value: "Central Park, New York" },
-    { label: "ANALYSIS PERIOD", value: "Summer 2020" },
-    { label: "DATA RESOLUTIONS", value: "10m (Sentinel-2 L1C)" },
-    { label: "PRIMARY TARGET", value: "Google Dynamic World V1" },
+    { label: "研究区（ROI）", value: "纽约中央公园" },
+    { label: "分析时段", value: "2020 年夏季" },
+    { label: "数据分辨率", value: "10m（Sentinel-2 L1C）" },
+    { label: "核心数据源", value: "Google Dynamic World V1" },
   ],
   kpis: [
     {
-      label: "Tree Cover Share",
+      label: "乔木覆盖占比",
       value: "12.92%",
       description:
-        "30,849 valid 10 m pixels classified as Trees across the analyzed square ROI.",
+        "方形研究区（ROI）内共有 30,849 个有效 10 米像元被识别为林地/乔木。",
       accentColor: "#397D49",
     },
     {
-      label: "Built Area Share",
+      label: "建设用地占比",
       value: "68.62%",
       description:
-        "163,792 pixels spanning surrounding Manhattan blocks included in the bounding ROI.",
+        "163,792 个像元覆盖研究区外包框内的曼哈顿周边街区。",
     },
     {
-      label: "Mean Confidence",
+      label: "平均分类置信度",
       value: "0.6754",
       description:
-        "Moderate classification confidence (0–1 scale) across 22 Sentinel-2 L1C scenes.",
+        "基于 22 景 Sentinel-2 L1C 影像的中等分类置信度（0–1 区间）。",
     },
   ],
   sections: [
     {
-      heading: "Context & Analysis Objectives",
+      heading: "背景与分析目标",
       paragraphs: [
-        'For summer 2020, tree cover (the closest Dynamic World class to "forest") makes up 12.92% of the analyzed area around Central Park, New York. Built Area accounts for 68.62% and Water makes up 18.24%, reflecting the Jacqueline Kennedy Onassis Reservoir, nearby Hudson and East River margins, and dense surrounding Manhattan neighborhoods inside the square ROI.',
-        "The objective of this assessment is to establish an auditable 10 m land cover baseline from 22 cloud-screened Sentinel-2 scenes and quantify canopy vs. impervious surface distribution. Tightening the ROI polygon strictly to the park perimeter increases the park-only tree canopy share substantially.",
+        "2020 年夏季，在纽约中央公园周边分析范围内，林地/乔木（Dynamic World 中最接近“森林”的地类）占比为 12.92%。建设用地占比达 68.62%，水体占比 18.24%，主要反映了杰奎琳·肯尼迪·奥纳西斯水库、邻近哈德逊河与东河沿岸水域，以及方形研究区（ROI）内高密度的曼哈顿周边街区。",
+        "本次评估旨在基于 22 景去云 Sentinel-2 影像建立可追溯的 10 米土地覆盖基线，量化城市树冠与不透水面的空间分布。如将研究区（ROI）多边形精确收缩至公园边界内，公园内部的树冠覆盖率将会显著提升。",
       ],
     },
     {
-      heading: "Key Spatial Context",
+      heading: "关键空间特征",
       paragraphs: [
-        '"Trees" represents tree cover in general, including forests, woodlots, and urban tree canopy rather than a strict forest-only definition. Grass (0.19%, 450 pixels) and Crops (0.02%, 52 pixels) form minor vegetated classes, while Flooded Vegetation, Shrub & Scrub, Bare Ground, and Snow & Ice each registered 0%.',
+        "“林地/乔木”涵盖广义的树木覆盖，包括天然林、林地及城市行道树与公园树冠，并非严格意义上的森林定义。草地（0.19%，450 个像元）与耕地（0.02%，52 个像元）为次要植被地类；淹没植被、灌丛、裸地与冰雪占比均为 0%。",
       ],
     },
   ],
   chart: CENTRAL_PARK_CHART,
   table: CENTRAL_PARK_TABLE,
   attributions: [
-    "Dataset: Google Dynamic World V1",
-    "Data source: Sentinel-2 L1C / Dynamic World",
-    "Provider: Chat2Geo",
-    "License: CC-BY-4.0",
+    "数据集：Google Dynamic World V1",
+    "数据源：Sentinel-2 L1C / Dynamic World",
+    "服务提供方：Chat2Geo",
+    "许可协议：CC-BY-4.0",
   ],
   createdAt: "2026-12-03T11:16:00Z",
 };
@@ -288,52 +288,52 @@ export const CENTRAL_PARK_REPORT: GeoRetinaReport = {
 export const FOREST_LOSS_DOC_REPORT: GeoRetinaReport = {
   id: "20240511-4c7a-4b88-9f12-000000000002",
   slug: "forest-loss-report-area-audit",
-  category: "DEFORESTATION & LAND CHANGE ASSESSMENT",
-  title: "Forest Loss & Driver Attribution",
+  category: "森林砍伐与土地变化评估",
+  title: "森林损毁与驱动因素归因报告",
   subtitle:
-    "A spatial and temporal analysis of tree cover dynamics in Querência, Mato Grosso, Brazil over a 24-year timeframe (2001–2024).",
+    "巴西马托格罗索州凯伦西亚（Querência）24 年周期（2001–2024 年）树冠动态时空分析。",
   metadata: [
-    { label: "STUDY REGION", value: "Querência, Mato Grosso, Brazil" },
-    { label: "ANALYSIS PERIOD", value: "2001 – 2024" },
-    { label: "DATA RESOLUTIONS", value: "30m (Loss) / 1km (Drivers)" },
-    { label: "PRIMARY TARGET", value: "UMD Global Forest Change" },
+    { label: "研究区（ROI）", value: "巴西马托格罗索州凯伦西亚" },
+    { label: "分析时段", value: "2001 – 2024 年" },
+    { label: "数据分辨率", value: "30m（损毁）/ 1km（驱动因素）" },
+    { label: "核心数据源", value: "UMD Global Forest Change" },
   ],
   kpis: [
     {
-      label: "Total Canopy Area Cleared",
+      label: "累计森林损毁面积",
       value: "19,913.3",
-      unit: "ha",
+      unit: "公顷",
       description:
-        "Aggregate forest loss spanning the entire 2001–2024 study period.",
+        "2001–2024 年整个研究周期内的累计树冠流失总面积。",
       accentColor: "#ef4444",
     },
     {
-      label: "Proportional Forest Loss",
+      label: "森林损毁比例",
       value: "23.71%",
       description:
-        "Percentage reduction compared to the baseline forest stock measured in the year 2000 (83,973.27 ha).",
+        "相较于 2000 年基线森林存量（83,973.27 公顷）的净减少比例。",
     },
     {
-      label: "Primary Landscape Driver",
-      value: "Permanent Agri",
+      label: "首要驱动因素",
+      value: "永久性农业",
       description:
-        "Attributed to 72.49% of all loss incidents, identifying commercial farming expansion as the core mechanism.",
+        "占全部损毁事件的 72.49%，表明商业化农业扩张是核心驱动机制。",
     },
   ],
   sections: [
     {
-      heading: "Context & Analysis Objectives",
+      heading: "背景与分析目标",
       paragraphs: [
-        "Located in the eastern segment of Mato Grosso, Querência lies at the critical transition zone between the Amazon rainforest basin and the tropical grasslands of the Cerrado. This geographic position makes the region highly dynamic and susceptible to environmental shifts driven by the agricultural frontier expansion.",
-        "The objective of this assessment is to construct a rigorous, space-time historical baseline of tree cover loss in Querência to identify key spatial drivers, annual peaks, and underlying patterns of deforestation. By combining UMD Global Forest Change 30 m loss layers with World Resources Institute Global Forest Loss Drivers (1 km), the analysis isolates permanent agricultural conversion from wildfire and shifting cultivation.",
+        "凯伦西亚位于马托格罗索州东部，地处亚马孙雨林流域与塞拉多热带稀树草原的关键生态过渡带。独特的地理位置使其成为农业前沿扩张影响下环境演变最为剧烈的区域之一。",
+        "本次评估旨在构建严谨的凯伦西亚树冠流失历史时空基线，识别主要空间驱动因素、年度峰值及潜在毁林模式。通过融合 UMD Global Forest Change 30 米森林损毁图层与世界资源研究所（WRI）全球森林损毁驱动数据集（1 千米），本分析有效区分了永久性农地转化、野火与轮垦耕作的影响。",
       ],
     },
   ],
   attributions: [
-    "Data source: World Resources Institute Global Forest Loss Drivers dataset, driver attribution feature type",
-    "Nominal resolution: 1,111.95 m",
-    "Time period: 2001–2024",
-    "Analysis date: 2026-05-11",
+    "数据源：世界资源研究所（WRI）Global Forest Loss Drivers 数据集",
+    "标称分辨率：1,111.95 米",
+    "时间跨度：2001–2024 年",
+    "分析日期：2026-05-11",
   ],
   createdAt: "2026-05-11T00:00:00Z",
 };
@@ -341,10 +341,10 @@ export const FOREST_LOSS_DOC_REPORT: GeoRetinaReport = {
 export function createCentralParkHarvestedSession(): ChatAnalysisSession {
   return {
     id: CENTRAL_PARK_CHAT_ID,
-    title: "Central Park 2020 Summer Forest Cover Percentage",
+    title: "纽约中央公园 2020 年夏季森林覆盖率分析",
     projectId: "56302d00-5ebb-425b-a602-954d052f7573",
-    projectName: "Personal Workspace",
-    roiName: "Central Park, NY - Square ROI",
+    projectName: "个人工作区",
+    roiName: "纽约中央公园 — 方形研究区（ROI）",
     roiPolygon: CENTRAL_PARK_ROI_POLYGON,
     layers: [CENTRAL_PARK_LAYER],
     reports: [CENTRAL_PARK_REPORT],
@@ -354,76 +354,76 @@ export function createCentralParkHarvestedSession(): ChatAnalysisSession {
         role: "user",
         timestamp: "11:15",
         createdAt: "2026-12-03T11:15:00Z",
-        text: "What is the forest cover percentage for the summer of 2020 in Central Park, New York?",
+        text: "纽约中央公园 2020 年夏季的森林覆盖率是多少？",
       },
       {
         id: "1a103ce0-f496-4f22-ac4b-4a0a984cd9a6",
         role: "assistant",
         timestamp: "11:15",
         createdAt: "2026-12-03T11:16:00Z",
-        text: 'For summer 2020, tree cover (the closest class to "forest") makes up 12.92% of the analyzed area around Central Park, based on Dynamic World land cover classification.',
+        text: "基于 Dynamic World 土地覆盖分类结果，2020 年夏季纽约中央公园周边分析区域的林地/乔木覆盖占比（最接近“森林”的地类）为 12.92%。",
         narrative: {
           status: "completed",
-          workedLabel: "Worked for 1m 44s",
+          workedLabel: "耗时 1 分 44 秒",
           elapsedSeconds: 104,
           plan: [
             {
               id: "roi",
-              label: "Creating ROI around Central Park, New York",
+              label: "围绕纽约中央公园创建研究区（ROI）",
               status: "completed",
             },
             {
               id: "lc",
-              label: "Mapping summer 2020 land cover in Central Park",
+              label: "绘制纽约中央公园 2020 年夏季土地覆盖图",
               status: "completed",
             },
           ],
           commentary:
-            "First, I'll create a region of interest around Central Park. Now I'll map the summer 2020 land cover for this area.",
+            "首先，我将围绕纽约中央公园创建研究区（ROI）；接下来绘制该区域 2020 年夏季的土地覆盖分布图。",
           tools: [
             {
               id: "tooluse_yWGIuuX26b8m0wxOX9lE16",
-              label: "Mapping summer 2020 land cover in Central Park",
+              label: "绘制纽约中央公园 2020 年夏季土地覆盖图",
               icon: "globe",
             },
           ],
           defaultExpanded: false,
         },
         introParagraph:
-          'For summer 2020, **tree cover (the closest class to "forest") makes up 12.92% of the analyzed area around Central Park**, based on Dynamic World land cover classification.',
+          "基于 Dynamic World 土地覆盖分类结果，2020 年夏季纽约中央公园周边分析区域的**林地/乔木覆盖占比（最接近“森林”的地类）为 12.92%**。",
         tableLead:
-          "Land cover breakdown (share of valid pixels in the area of interest):",
+          "土地覆盖明细（研究区内有效像元占比）：",
         table: CENTRAL_PARK_TABLE,
-        contextHeading: "Key context:",
+        contextHeading: "关键解读：",
         contextBullets: [
           {
-            bold: "Built Area is the dominant class.",
-            text: " That is unexpected for the park itself, which suggests the region analyzed likely extends into the surrounding Manhattan streets and neighborhoods. Check the region outline on the map. If it reaches beyond the park boundary, the tree share for the park alone would likely be higher than 12.92%.",
+            bold: "建设用地是占比最高的地类。",
+            text: "这对于公园本身而言偏高，说明当前分析区域延伸到了周边的曼哈顿街区与建筑群。请在地图上查看研究区轮廓；若将边界严格限定在公园内部，乔木覆盖占比将明显高于 12.92%。",
           },
           {
-            bold: '"Trees" means tree cover in general,',
-            text: " including forests, woodlots, and urban tree canopy. It is not a strict forest definition.",
+            bold: "“林地/乔木”代表广义树冠覆盖，",
+            text: "涵盖森林、林地及城市公园树冠，而非严格生态学意义上的森林定义。",
           },
           {
-            text: "The composite drew on **22 Sentinel-2 scenes**. Mean classification confidence was **0.6754**, on a 0–1 scale, which is moderate.",
+            text: "本次合成使用了 **22 景 Sentinel-2 影像**，平均分类置信度为 **0.6754**（0–1 区间），属于中等置信水平。",
           },
         ],
         chart: CENTRAL_PARK_CHART,
         closingParagraph:
-          "The land cover map is on your map now and is available to download. If you'd like a figure for the park alone, I can rerun the analysis with a region drawn tightly to the park boundary.",
+          "土地覆盖图层已加载至右侧地图并支持导出下载。如果您希望获取仅限公园边界内部的精确统计，我可以按公园轮廓重新运行分析。",
         attributions: [
-          "Dataset: Google Dynamic World V1",
-          "Data source: Sentinel-2 L1C / Dynamic World",
-          "Provider: Chat2Geo",
-          "License: CC-BY-4.0",
+          "数据集：Google Dynamic World V1",
+          "数据源：Sentinel-2 L1C / Dynamic World",
+          "服务提供方：Chat2Geo",
+          "许可协议：CC-BY-4.0",
         ],
         artifacts: [
           {
             id: "artifact-central-park-lulc",
             kind: "raster",
             title:
-              "Land Use/Land Cover - Central Park Land Cover Map Summer 2020",
-            subtitle: "Click to open map",
+              "土地利用/覆盖（LULC）— 纽约中央公园 2020 年夏季土地覆盖图",
+            subtitle: "点击在地图中查看",
             layerId: CENTRAL_PARK_LAYER.id,
           },
         ],
@@ -473,12 +473,12 @@ export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) =>
 
   getSession: (chatId) => get().sessions[chatId],
 
-  ensureSession: (chatId, projectId = "56302d00-5ebb-425b-a602-954d052f7573", projectName = "Personal Workspace") => {
+  ensureSession: (chatId, projectId = "56302d00-5ebb-425b-a602-954d052f7573", projectName = "个人工作区") => {
     const existing = get().sessions[chatId];
     if (existing) return existing;
     const created: ChatAnalysisSession = {
       id: chatId,
-      title: "New Analysis",
+      title: "新分析",
       projectId,
       projectName,
       messages: [],

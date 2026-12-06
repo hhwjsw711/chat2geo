@@ -1,33 +1,3 @@
-const MONTHS_SHORT = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
-
-const MONTHS_LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
-
 function parseDateSafe(input?: string | null): Date | null {
   if (!input) return null;
   // Treat plain YYYY-MM-DD as UTC midnight so SSR and client match identically
@@ -40,37 +10,37 @@ function parseDateSafe(input?: string | null): Date | null {
   return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
-/** Deterministic UTC "MMM D, YYYY" (hydration-safe across server & browser) */
+/** Deterministic UTC "YYYY年M月D日" (hydration-safe across server & browser) */
 export function formatShortDateUtc(iso?: string | null): string {
   const dt = parseDateSafe(iso);
   if (!dt) return "—";
-  return `${MONTHS_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}, ${dt.getUTCFullYear()}`;
+  return `${dt.getUTCFullYear()}年${dt.getUTCMonth() + 1}月${dt.getUTCDate()}日`;
 }
 
-/** Deterministic UTC "MMMM D, YYYY" (hydration-safe across server & browser) */
+/** Deterministic UTC "YYYY年M月D日" (hydration-safe across server & browser) */
 export function formatFullDateUtc(iso?: string | null): string {
   const dt = parseDateSafe(iso);
   if (!dt) return "—";
-  return `${MONTHS_LONG[dt.getUTCMonth()]} ${dt.getUTCDate()}, ${dt.getUTCFullYear()}`;
+  return `${dt.getUTCFullYear()}年${dt.getUTCMonth() + 1}月${dt.getUTCDate()}日`;
 }
 
-/** Deterministic UTC "MMM D" (hydration-safe) */
+/** Deterministic UTC "M月D日" (hydration-safe) */
 export function formatShortMonthDayUtc(iso?: string | null): string {
   const dt = parseDateSafe(iso);
   if (!dt) return "—";
-  return `${MONTHS_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+  return `${dt.getUTCMonth() + 1}月${dt.getUTCDate()}日`;
 }
 
-/** Deterministic UTC "MMM D, YYYY HH:mm" (hydration-safe) */
+/** Deterministic UTC "YYYY年M月D日 HH:mm" (hydration-safe) */
 export function formatDateTimeUtc(iso?: string | null): string {
   const dt = parseDateSafe(iso);
   if (!dt) return "—";
   const hh = String(dt.getUTCHours()).padStart(2, "0");
   const mm = String(dt.getUTCMinutes()).padStart(2, "0");
-  return `${MONTHS_SHORT[dt.getUTCMonth()]} ${dt.getUTCDate()}, ${dt.getUTCFullYear()} ${hh}:${mm}`;
+  return `${dt.getUTCFullYear()}年${dt.getUTCMonth() + 1}月${dt.getUTCDate()}日 ${hh}:${mm}`;
 }
 
-/** Client-only relative time ("2m ago" or "2 minutes ago"); returns UTC short date on SSR */
+/** Client-only relative time ("刚刚" / "5 分钟前" / "2 小时前" / "3 天前"); returns UTC short date on SSR */
 export function formatRelativeTime(
   iso?: string | null,
   mounted = true,
@@ -80,24 +50,18 @@ export function formatRelativeTime(
   if (!dt) return "—";
   if (!mounted) return formatShortDateUtc(iso);
   const diffMs = Date.now() - dt.getTime();
-  if (diffMs < 45_000) return style === "long" ? "less than a minute ago" : "Just now";
+  if (diffMs < 45_000) return style === "long" ? "不足 1 分钟前" : "刚刚";
   const mins = Math.max(1, Math.floor(diffMs / 60_000));
   if (mins < 60) {
-    return style === "long"
-      ? `${mins} ${mins === 1 ? "minute" : "minutes"} ago`
-      : `${mins}m ago`;
+    return `${mins} 分钟前`;
   }
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) {
-    return style === "long"
-      ? `${hrs} ${hrs === 1 ? "hour" : "hours"} ago`
-      : `${hrs}h ago`;
+    return `${hrs} 小时前`;
   }
   const days = Math.floor(hrs / 24);
   if (days < 30) {
-    return style === "long"
-      ? `${days} ${days === 1 ? "day" : "days"} ago`
-      : `${days}d ago`;
+    return `${days} 天前`;
   }
   return formatShortDateUtc(iso);
 }

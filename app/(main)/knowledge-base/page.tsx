@@ -154,20 +154,20 @@ export default function KnowledgeBasePage() {
       if (res.ok) {
         const data = await res.json();
         setStatusMessage({
-          text: `Indexed "${data.document?.name}" (${data.document?.chunkCount ?? 1} searchable RAG chunks).`,
+          text: `已为「${data.document?.name}」建立索引（共 ${data.document?.chunkCount ?? 1} 个可检索 RAG 分块）。`,
           tone: "success",
         });
         await loadData();
       } else {
         const data = await res.json().catch(() => ({}));
         setStatusMessage({
-          text: data.error || "Failed to upload document.",
+          text: data.error || "上传文档失败。",
           tone: "error",
         });
       }
     } catch {
       setStatusMessage({
-        text: "Network error while uploading document.",
+        text: "上传文档时发生网络错误。",
         tone: "error",
       });
     } finally {
@@ -187,10 +187,10 @@ export default function KnowledgeBasePage() {
     if (res.ok) {
       setNewGroupName("");
       setAddingGroup(false);
-      toast.success("Group created");
+      toast.success("分组已创建");
       await loadData();
     } else {
-      toast.error("Failed to create group");
+      toast.error("创建分组失败");
     }
   };
 
@@ -208,10 +208,10 @@ export default function KnowledgeBasePage() {
     if (res.ok) {
       setRenamingGroupId(null);
       setRenameGroupValue("");
-      toast.success("Group renamed");
+      toast.success("分组已重命名");
       await loadData();
     } else {
-      toast.error("Failed to rename group");
+      toast.error("重命名分组失败");
     }
   };
 
@@ -225,11 +225,11 @@ export default function KnowledgeBasePage() {
       );
       if (res.ok) {
         if (selectedGroupId === confirmDeleteGroup.id) setSelectedGroupId(null);
-        toast.success("Group deleted (documents moved to All Documents)");
+        toast.success("分组已删除（分组内文档已移至全部文档）");
         setConfirmDeleteGroup(null);
         await loadData();
       } else {
-        toast.error("Failed to delete group");
+        toast.error("删除分组失败");
       }
     } finally {
       setDeletingGroup(false);
@@ -282,12 +282,12 @@ export default function KnowledgeBasePage() {
         }
       );
       if (res.ok) {
-        toast.success("Document updated");
+        toast.success("文档已更新");
         setEditingDoc(null);
         await loadData();
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        toast.error(data.error || "Failed to update document");
+        toast.error(data.error || "更新文档失败");
       }
     } finally {
       setSavingDoc(false);
@@ -312,14 +312,10 @@ export default function KnowledgeBasePage() {
       if (succeeded.length > 0) {
         setDocuments((prev) => prev.filter((d) => !succeeded.includes(d.id)));
         setSelectedDocIds((prev) => prev.filter((x) => !succeeded.includes(x)));
-        toast.success(
-          `Deleted ${succeeded.length} ${succeeded.length === 1 ? "document" : "documents"}`
-        );
+        toast.success(`已删除 ${succeeded.length} 份文档`);
       }
       if (failedCount > 0) {
-        toast.error(
-          `Failed to delete ${failedCount} ${failedCount === 1 ? "document" : "documents"}.`
-        );
+        toast.error(`${failedCount} 份文档删除失败。`);
       }
       setConfirmDeleteIds([]);
     } finally {
@@ -382,8 +378,8 @@ export default function KnowledgeBasePage() {
 
   const activeGroupTitle =
     selectedGroupId === null
-      ? "All Documents"
-      : groups.find((g) => g.id === selectedGroupId)?.name ?? "Documents";
+      ? "全部文档"
+      : groups.find((g) => g.id === selectedGroupId)?.name ?? "文档";
 
   return (
     <>
@@ -409,7 +405,7 @@ export default function KnowledgeBasePage() {
               className="btn-gradient mx-auto flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
               <PlusIcon size={14} strokeWidth={1.5} />
-              Add Group
+              新建分组
             </button>
             {addingGroup && (
               <form onSubmit={handleCreateGroup} className="mt-2 flex gap-1.5">
@@ -417,14 +413,14 @@ export default function KnowledgeBasePage() {
                   type="text"
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
-                  placeholder="Group name..."
+                  placeholder="分组名称..."
                   className="h-8 min-w-0 flex-1 rounded-md border border-input bg-input-background px-2 text-xs text-foreground"
                 />
                 <button
                   type="submit"
                   className="h-8 cursor-pointer rounded-md bg-foreground px-2.5 text-xs font-medium text-background"
                 >
-                  Save
+                  保存
                 </button>
               </form>
             )}
@@ -446,7 +442,7 @@ export default function KnowledgeBasePage() {
                     strokeWidth={1.5}
                     className="text-foreground"
                   />
-                  <span className="ml-3 text-sm font-medium">All Documents</span>
+                  <span className="ml-3 text-sm font-medium">全部文档</span>
                 </div>
               </li>
               {groups.map((grp) => (
@@ -478,7 +474,7 @@ export default function KnowledgeBasePage() {
                         type="submit"
                         className="h-7 cursor-pointer rounded bg-foreground px-2 text-[11px] font-medium text-background"
                       >
-                        OK
+                        确定
                       </button>
                     </form>
                   ) : (
@@ -501,7 +497,7 @@ export default function KnowledgeBasePage() {
                         <DropdownMenuTrigger asChild>
                           <button
                             type="button"
-                            aria-label={`Group actions for ${grp.name}`}
+                            aria-label={`分组 ${grp.name} 的操作菜单`}
                             className="ml-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded opacity-0 transition-opacity hover:bg-foreground/10 group-hover:opacity-100 focus:opacity-100"
                           >
                             <MoreVerticalIcon size={14} strokeWidth={1.3} />
@@ -520,14 +516,14 @@ export default function KnowledgeBasePage() {
                             className="cursor-pointer gap-2"
                           >
                             <PencilEditIcon size={14} strokeWidth={1.3} />
-                            Rename
+                            重命名
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => setConfirmDeleteGroup(grp)}
                             className="cursor-pointer gap-2 text-destructive focus:text-destructive"
                           >
                             <TrashIcon size={14} strokeWidth={1.3} />
-                            Delete
+                            删除
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -545,8 +541,7 @@ export default function KnowledgeBasePage() {
             {activeGroupTitle}
           </h1>
           <p className="text-muted-foreground text-sm mb-4">
-            Here you can add documents that you want your AI Assistants to
-            access across the app.
+            在此上传文档，供 AI 助手在工作区各处检索与引用。
           </p>
           <div
             data-orientation="horizontal"
@@ -567,7 +562,7 @@ export default function KnowledgeBasePage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search documents..."
+                  placeholder="搜索文档..."
                   className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10 pr-24"
                 />
                 {searchQuery.trim() && (
@@ -576,7 +571,7 @@ export default function KnowledgeBasePage() {
                     disabled={searchingRag}
                     className="absolute inset-y-1.5 right-1.5 inline-flex cursor-pointer items-center rounded border border-border bg-muted px-2 text-xs font-medium text-foreground hover:bg-hover disabled:opacity-50"
                   >
-                    {searchingRag ? "Searching..." : "RAG Search"}
+                    {searchingRag ? "检索中..." : "RAG 检索"}
                   </button>
                 )}
               </div>
@@ -594,7 +589,7 @@ export default function KnowledgeBasePage() {
                 className="btn-gradient ml-4 flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
               >
                 <PlusIcon size={14} strokeWidth={1.5} />
-                {uploading ? "Indexing..." : "Add Document"}
+                {uploading ? "索引中..." : "添加文档"}
               </button>
             </form>
             {statusMessage && (
@@ -614,14 +609,14 @@ export default function KnowledgeBasePage() {
             <div className="mb-4 rounded-lg border border-border bg-card p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-semibold text-foreground">
-                  RAG Retrieval Matches ({ragHits.length})
+                  RAG 检索结果（{ragHits.length}）
                 </span>
                 <button
                   type="button"
                   onClick={() => setRagHits([])}
                   className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
                 >
-                  Clear
+                  清除
                 </button>
               </div>
               <div className="space-y-2 max-h-36 overflow-y-auto">
@@ -631,7 +626,7 @@ export default function KnowledgeBasePage() {
                     className="rounded border border-border/60 bg-muted/40 px-2.5 py-1.5 text-xs"
                   >
                     <div className="font-medium text-foreground">
-                      {hit.documentName} · p.{hit.page} · relevance{" "}
+                      {hit.documentName} · 第 {hit.page} 页 · 相关度{" "}
                       {Math.round(hit.score * 100)}%
                     </div>
                     <p className="mt-0.5 text-muted-foreground line-clamp-2">
@@ -651,7 +646,7 @@ export default function KnowledgeBasePage() {
                     <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-10">
                         <Checkbox
-                          aria-label="Select all documents"
+                          aria-label="全选文档"
                           checked={
                             allSelected
                               ? true
@@ -664,23 +659,23 @@ export default function KnowledgeBasePage() {
                       </th>
                       <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
                         <div className="flex items-center gap-4">
-                          <span>Name</span>
+                          <span>名称</span>
                         </div>
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Type
+                        类型
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Owner
+                        所有者
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Pages
+                        页数
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Created
+                        创建时间
                       </th>
                       <th className="h-12 px-4 align-middle font-semibold bg-muted text-foreground text-center">
-                        Updated
+                        更新时间
                       </th>
                     </tr>
                   </thead>
@@ -691,7 +686,7 @@ export default function KnowledgeBasePage() {
                           className="p-4 align-middle text-center text-muted-foreground"
                           colSpan={7}
                         >
-                          No documents found.
+                          暂无文档。
                         </td>
                       </tr>
                     ) : (
@@ -706,7 +701,7 @@ export default function KnowledgeBasePage() {
                           >
                             <td className="px-4 py-3 align-middle">
                               <Checkbox
-                                aria-label={`Select ${doc.name}`}
+                                aria-label={`选择 ${doc.name}`}
                                 checked={checked}
                                 onCheckedChange={() => toggleSelectDoc(doc.id)}
                               />
@@ -721,7 +716,7 @@ export default function KnowledgeBasePage() {
                                   {doc.name}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  {doc.chunkCount} indexed RAG chunks
+                                  {doc.chunkCount} 个已索引 RAG 分块
                                 </div>
                               </button>
                             </td>
@@ -748,8 +743,8 @@ export default function KnowledgeBasePage() {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenEditDoc(doc)}
-                                    aria-label={`Edit ${doc.name}`}
-                                    title="Rename or move to group"
+                                    aria-label={`编辑 ${doc.name}`}
+                                    title="重命名或移动分组"
                                     className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
                                   >
                                     <PencilEditIcon size={13} strokeWidth={1.6} />
@@ -757,8 +752,8 @@ export default function KnowledgeBasePage() {
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteIds([doc.id])}
-                                    aria-label={`Delete ${doc.name}`}
-                                    title="Delete document"
+                                    aria-label={`删除 ${doc.name}`}
+                                    title="删除文档"
                                     className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
                                   >
                                     <TrashIcon size={14} strokeWidth={1.6} />
@@ -782,7 +777,7 @@ export default function KnowledgeBasePage() {
           <div className="pointer-events-none absolute inset-x-0 bottom-6 z-40 flex justify-center px-4">
             <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 shadow-lg">
               <span className="px-2 text-sm font-medium text-foreground">
-                {selectedDocIds.length} selected
+                已选 {selectedDocIds.length} 项
               </span>
               <div className="h-5 w-px bg-border" />
               <button
@@ -790,7 +785,7 @@ export default function KnowledgeBasePage() {
                 onClick={() => setSelectedDocIds([])}
                 className="inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-sm font-medium hover:bg-hover"
               >
-                Clear
+                取消选择
               </button>
               <button
                 type="button"
@@ -798,7 +793,7 @@ export default function KnowledgeBasePage() {
                 className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-destructive px-3 text-sm font-medium text-destructive-foreground hover:bg-destructive/90"
               >
                 <TrashIcon size={14} strokeWidth={1.5} />
-                Delete
+                删除
               </button>
             </div>
           </div>
@@ -819,16 +814,16 @@ export default function KnowledgeBasePage() {
           <DialogHeader>
             <DialogTitle className="truncate">{previewDoc?.name}</DialogTitle>
             <DialogDescription>
-              {previewDoc?.type} · {previewDoc?.pages ?? 1} page(s) ·{" "}
-              {previewDoc?.chunkCount ?? 0} indexed RAG chunks
+              {previewDoc?.type} · 共 {previewDoc?.pages ?? 1} 页 ·{" "}
+              {previewDoc?.chunkCount ?? 0} 个已索引 RAG 分块
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
             {loadingPreview
-              ? "Loading full document text..."
+              ? "正在加载文档全文..."
               : previewFullText ||
                 previewDoc?.preview ||
-                "No text preview available for this document."}
+                "该文档暂无可预览的文本内容。"}
           </div>
           <DialogFooter>
             <button
@@ -839,7 +834,7 @@ export default function KnowledgeBasePage() {
               }}
               className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
             >
-              Close
+              关闭
             </button>
           </DialogFooter>
         </DialogContent>
@@ -855,9 +850,9 @@ export default function KnowledgeBasePage() {
         <DialogContent className="max-w-md z-[12001] bg-background">
           <form onSubmit={handleSaveEditDoc}>
             <DialogHeader>
-              <DialogTitle>Edit document</DialogTitle>
+              <DialogTitle>编辑文档</DialogTitle>
               <DialogDescription>
-                Rename this document or move it to another Knowledge Base group.
+                重命名该文档，或将其移动至其他知识库分组。
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -866,7 +861,7 @@ export default function KnowledgeBasePage() {
                   htmlFor="edit-kb-doc-name"
                   className="text-sm font-medium"
                 >
-                  Document Name
+                  文档名称
                 </label>
                 <input
                   id="edit-kb-doc-name"
@@ -883,7 +878,7 @@ export default function KnowledgeBasePage() {
                   htmlFor="edit-kb-doc-group"
                   className="text-sm font-medium"
                 >
-                  Document Group
+                  所属分组
                 </label>
                 <select
                   id="edit-kb-doc-group"
@@ -891,7 +886,7 @@ export default function KnowledgeBasePage() {
                   onChange={(e) => setEditDocGroupId(e.target.value)}
                   className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
                 >
-                  <option value="">All Documents (Ungrouped)</option>
+                  <option value="">全部文档（未分组）</option>
                   {groups.map((grp) => (
                     <option key={grp.id} value={grp.id}>
                       {grp.name}
@@ -907,14 +902,14 @@ export default function KnowledgeBasePage() {
                 onClick={() => setEditingDoc(null)}
                 className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
               >
-                Cancel
+                取消
               </button>
               <button
                 type="submit"
                 disabled={!editDocName.trim() || savingDoc}
                 className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
-                {savingDoc ? "Saving..." : "Save changes"}
+                {savingDoc ? "保存中..." : "保存更改"}
               </button>
             </DialogFooter>
           </form>
@@ -930,14 +925,13 @@ export default function KnowledgeBasePage() {
       >
         <DialogContent className="max-w-md z-[12001] bg-background">
           <DialogHeader>
-            <DialogTitle>Delete group?</DialogTitle>
+            <DialogTitle>确认删除分组？</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete{" "}
+              确定要删除分组「
               <span className="font-medium text-foreground">
                 {confirmDeleteGroup?.name}
               </span>
-              ? Documents inside this group will be kept and moved to All
-              Documents.
+              」吗？该分组内的文档将被保留并移至「全部文档」。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -947,7 +941,7 @@ export default function KnowledgeBasePage() {
               onClick={() => setConfirmDeleteGroup(null)}
               className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -955,7 +949,7 @@ export default function KnowledgeBasePage() {
               onClick={executeDeleteGroup}
               className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
             >
-              {deletingGroup ? "Deleting..." : "Delete group"}
+              {deletingGroup ? "删除中..." : "删除分组"}
             </button>
           </DialogFooter>
         </DialogContent>
@@ -971,13 +965,10 @@ export default function KnowledgeBasePage() {
         <DialogContent className="max-w-md z-[12001] bg-background">
           <DialogHeader>
             <DialogTitle>
-              Delete {confirmDeleteIds.length}{" "}
-              {confirmDeleteIds.length === 1 ? "document" : "documents"}?
+              确认删除 {confirmDeleteIds.length} 份文档？
             </DialogTitle>
             <DialogDescription>
-              This permanently removes the selected{" "}
-              {confirmDeleteIds.length === 1 ? "document" : "documents"} and
-              their indexed RAG chunks from your Knowledge Base.
+              此操作将从知识库中永久删除所选的 {confirmDeleteIds.length} 份文档及其已索引的 RAG 分块。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -987,7 +978,7 @@ export default function KnowledgeBasePage() {
               onClick={() => setConfirmDeleteIds([])}
               className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -995,7 +986,7 @@ export default function KnowledgeBasePage() {
               onClick={executeConfirmedDelete}
               className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
             >
-              {deletingDocs ? "Deleting..." : "Delete permanently"}
+              {deletingDocs ? "删除中..." : "永久删除"}
             </button>
           </DialogFooter>
         </DialogContent>
@@ -1018,17 +1009,16 @@ export default function KnowledgeBasePage() {
               id="knowledge-base-upgrade-gate-title"
               className="text-lg font-semibold mb-2 tracking-[-0.015em] sm:whitespace-nowrap"
             >
-              Knowledge Base is not available on your plan
+              当前套餐暂不支持知识库
             </h2>
             <p className="text-sm text-muted-foreground mb-6">
-              Let AI integrate geospatial analyses with your documents for
-              richer, project-aware context.
+              让 AI 将地理空间分析与您的私有文档深度融合，获取更贴合项目的上下文洞察。
             </p>
             <Link
               href="/billing/renew"
               className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
-              <span>Upgrade to Pro</span>
+              <span>升级至 Pro 套餐</span>
               <ChevronRightIcon size={14} strokeWidth={1.5} />
             </Link>
           </div>

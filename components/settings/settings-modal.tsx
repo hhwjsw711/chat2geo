@@ -50,6 +50,22 @@ import {
 } from "@/lib/utils/date-format";
 import { Moon, CheckCircle2, KeyRound } from "lucide-react";
 
+const PLAN_LABELS_ZH: Record<string, string> = {
+  Trial: "免费试用",
+  Free: "免费版",
+  Starter: "入门版",
+  Pro: "专业版",
+  Team: "团队版",
+  Enterprise: "企业版",
+};
+
+const ROLE_LABELS_ZH: Record<string, string> = {
+  ADMIN: "管理员",
+  OWNER: "所有者",
+  MEMBER: "成员",
+  USER: "用户",
+};
+
 const SETTINGS_NAV: Array<{
   id: SettingsTabId;
   label: string;
@@ -58,44 +74,44 @@ const SETTINGS_NAV: Array<{
 }> = [
   {
     id: "account",
-    label: "Account",
-    description: "Manage your account settings",
+    label: "账户",
+    description: "管理账户信息与订阅状态",
     icon: AccountUserIcon,
   },
   {
     id: "security",
-    label: "Security",
-    description: "Two-step verification for sign-in",
+    label: "安全",
+    description: "登录两步验证保护",
     icon: SecurityLockIcon,
   },
   {
     id: "general",
-    label: "General",
-    description: "App preferences and settings",
+    label: "通用",
+    description: "外观、单位与通知偏好",
     icon: GeneralGearIcon,
   },
   {
     id: "memory",
-    label: "Memory",
-    description: "Manage what Chat2Geo remembers",
+    label: "记忆",
+    description: "管理 Chat2Geo 记住的内容",
     icon: BrainMemoryIcon,
   },
   {
     id: "connected-apps",
-    label: "Connected apps",
-    description: "Assistants that use your account",
+    label: "已关联应用",
+    description: "已授权访问账户的助手与集成",
     icon: PlugConnectedIcon,
   },
   {
     id: "help",
-    label: "Help & Support",
-    description: "Find help and support resources",
+    label: "帮助与支持",
+    description: "查看使用指南与意见反馈",
     icon: HelpCircleIcon,
   },
   {
     id: "about",
-    label: "About",
-    description: "Information about the platform",
+    label: "关于",
+    description: "了解 Chat2Geo 平台信息",
     icon: InfoCircleIcon,
   },
 ];
@@ -138,16 +154,17 @@ export default function SettingsModal() {
   );
   const setIntegrationState = useWorkspaceStore((s) => s.setIntegrationState);
 
-  const userName = useUserStore((s) => s.userName) || "Account";
+  const userName = useUserStore((s) => s.userName) || "账户";
   const userEmail = useUserStore((s) => s.userEmail) || "—";
-  const userRole = (useUserStore((s) => s.userRole) || "USER").toUpperCase();
-  const userOrganization = useUserStore((s) => s.userOrganization) || "Personal";
+  const rawUserRole = (useUserStore((s) => s.userRole) || "USER").toUpperCase();
+  const userRole = ROLE_LABELS_ZH[rawUserRole] ?? rawUserRole;
+  const userOrganization = useUserStore((s) => s.userOrganization) || "个人";
   const licenseStartDate = useUserStore((s) => s.licenseStartDate);
   const licenseEndDate = useUserStore((s) => s.licenseEndDate);
 
   const [mounted, setMounted] = useState(false);
   const [notifStatus, setNotifStatus] = useState<string>(
-    "Get alerted when a chat needs your attention"
+    "当对话需要您关注时发送提醒"
   );
 
   // Memory state
@@ -188,9 +205,9 @@ export default function SettingsModal() {
     setMounted(true);
     if (typeof window !== "undefined" && "Notification" in window) {
       if (Notification.permission === "denied") {
-        setNotifStatus("Blocked in browser settings. Enable notifications in site permissions.");
+        setNotifStatus("浏览器已拦截通知，请在站点权限中开启通知。");
       } else if (Notification.permission === "granted" && desktopNotifications) {
-        setNotifStatus("Desktop notifications are enabled for this browser.");
+        setNotifStatus("当前浏览器已开启桌面通知。");
       }
     }
   }, [desktopNotifications]);
@@ -258,36 +275,36 @@ export default function SettingsModal() {
   const handleToggleDesktopNotifications = async () => {
     if (desktopNotifications) {
       setDesktopNotifications(false);
-      setNotifStatus("Desktop notifications paused.");
+      setNotifStatus("桌面通知已暂停。");
       return;
     }
     if (typeof window === "undefined" || !("Notification" in window)) {
       setDesktopNotifications(false);
-      setNotifStatus("Desktop notifications are not supported by this browser.");
+      setNotifStatus("当前浏览器不支持桌面通知。");
       return;
     }
     if (Notification.permission === "granted") {
       setDesktopNotifications(true);
-      setNotifStatus("Desktop notifications are enabled for this browser.");
+      setNotifStatus("当前浏览器已开启桌面通知。");
       return;
     }
     if (Notification.permission === "denied") {
       setDesktopNotifications(false);
-      setNotifStatus("Blocked in browser settings. Allow notifications in site permissions.");
+      setNotifStatus("浏览器已拦截通知，请在站点权限中允许通知。");
       return;
     }
     try {
       const permission = await Notification.requestPermission();
       if (permission === "granted") {
         setDesktopNotifications(true);
-        setNotifStatus("Desktop notifications are enabled for this browser.");
+        setNotifStatus("当前浏览器已开启桌面通知。");
       } else {
         setDesktopNotifications(false);
-        setNotifStatus("Permission was not granted for desktop notifications.");
+        setNotifStatus("未授予桌面通知权限。");
       }
     } catch {
       setDesktopNotifications(false);
-      setNotifStatus("Unable to request notification permission in this context.");
+      setNotifStatus("当前环境无法请求通知权限。");
     }
   };
 
@@ -299,7 +316,7 @@ export default function SettingsModal() {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData?.session) {
         setMfaMessage(
-          "Sign in with a Supabase Auth account to enroll a TOTP authenticator factor. Self-hosted workspace sessions use local access controls."
+          "请先登录账号后再绑定 TOTP 身份验证器。私有化部署会话使用本地访问控制。"
         );
         return;
       }
@@ -308,16 +325,16 @@ export default function SettingsModal() {
         friendlyName: "Chat2Geo Authenticator",
       });
       if (error || !data) {
-        setMfaMessage(error?.message || "Unable to start TOTP enrollment.");
+        setMfaMessage(error?.message || "无法启动 TOTP 绑定流程。");
         return;
       }
       setMfaFactorId(data.id);
       setMfaQrSvg(data.totp.qr_code || null);
       setMfaSecret(data.totp.secret || null);
-      setMfaMessage("Scan the QR code with Google Authenticator or 1Password, then enter the 6-digit code below.");
+      setMfaMessage("请使用 Google Authenticator 或 1Password 扫描下方二维码，并输入 6 位动态验证码。");
     } catch (err) {
       setMfaMessage(
-        err instanceof Error ? err.message : "Failed to initialize authenticator setup."
+        err instanceof Error ? err.message : "初始化身份验证器失败。"
       );
     } finally {
       setMfaLoading(false);
@@ -334,7 +351,7 @@ export default function SettingsModal() {
       const { data: challenge, error: challengeErr } =
         await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
       if (challengeErr || !challenge) {
-        setMfaMessage(challengeErr?.message || "Failed to create MFA challenge.");
+        setMfaMessage(challengeErr?.message || "创建 MFA 验证请求失败。");
         return;
       }
       const { error: verifyErr } = await supabase.auth.mfa.verify({
@@ -343,14 +360,14 @@ export default function SettingsModal() {
         code: mfaCode.trim(),
       });
       if (verifyErr) {
-        setMfaMessage(verifyErr.message || "Invalid verification code.");
+        setMfaMessage(verifyErr.message || "验证码无效，请重试。");
         return;
       }
       setMfaEnrolled(true);
       setMfaQrSvg(null);
       setMfaSecret(null);
       setMfaCode("");
-      setMfaMessage("Two-step verification is now active on your account.");
+      setMfaMessage("两步验证已成功开启。");
     } finally {
       setMfaLoading(false);
     }
@@ -368,7 +385,7 @@ export default function SettingsModal() {
       }
       setMfaEnrolled(false);
       setMfaFactorId(null);
-      setMfaMessage("Two-step verification has been turned off.");
+      setMfaMessage("两步验证已关闭。");
     } finally {
       setMfaLoading(false);
     }
@@ -414,22 +431,22 @@ export default function SettingsModal() {
       if (!res.ok) {
         setFeedbackResult({
           ok: false,
-          text: data.error || "Unable to send feedback right now.",
+          text: data.error || "暂时无法提交反馈，请稍后重试。",
         });
       } else {
         setFeedbackResult({
           ok: true,
           text:
             data.delivery === "email"
-              ? "Feedback emailed to the Chat2Geo team. Thank you!"
-              : "Feedback recorded successfully. Thank you for helping improve Chat2Geo!",
+              ? "反馈已通过邮件发送至 Chat2Geo 团队，感谢您的建议！"
+              : "反馈已成功提交，感谢您帮助我们持续改进 Chat2Geo！",
         });
         setFeedbackMessage("");
       }
     } catch {
       setFeedbackResult({
         ok: false,
-        text: "Network error while sending feedback.",
+        text: "网络异常，发送反馈失败。",
       });
     } finally {
       setFeedbackSubmitting(false);
@@ -473,14 +490,14 @@ export default function SettingsModal() {
       const res = await fetch("/api/v1/memories", { method: "DELETE" });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        setMemoryResetStatus(data.error || "Failed to clear saved memory.");
+        setMemoryResetStatus(data.error || "清空已保存记忆失败。");
         return;
       }
       setSavedMemories([]);
       setConfirmResetMemory(false);
-      setMemoryResetStatus("Saved memory has been cleared.");
+      setMemoryResetStatus("已保存的记忆已全部清空。");
     } catch {
-      setMemoryResetStatus("Network error while clearing saved memory.");
+      setMemoryResetStatus("网络异常，清空已保存记忆失败。");
     }
   };
 
@@ -514,15 +531,15 @@ export default function SettingsModal() {
       }}
     >
       <DialogContent className="z-[12001] flex h-[70vh] max-w-4xl flex-col overflow-hidden border-0 bg-[hsl(var(--background-chat-area))] p-0 shadow-2xl sm:rounded-lg">
-        <DialogTitle className="sr-only">Settings</DialogTitle>
+        <DialogTitle className="sr-only">设置</DialogTitle>
         <div className="flex h-full min-h-0">
           {/* Left Navigation Rail */}
           <div className="flex w-80 shrink-0 flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-6">
             <div className="mb-8 flex items-center gap-3">
               <div>
-                <h1 className="text-lg font-semibold">Settings</h1>
+                <h1 className="text-lg font-semibold">设置</h1>
                 <p className="text-xs text-muted-foreground">
-                  Customize your experience
+                  自定义您的工作区体验
                 </p>
               </div>
             </div>
@@ -590,7 +607,7 @@ export default function SettingsModal() {
                 className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none h-9 px-3 w-full justify-start gap-2 text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
               >
                 <LogoutIcon size={16} className="-scale-x-100" />
-                Logout
+                退出登录
               </button>
             </form>
           </div>
@@ -638,15 +655,17 @@ export default function SettingsModal() {
                           </div>
                           <div>
                             <h3 className="text-sm font-semibold leading-tight">
-                              License &amp; subscription
+                              许可与订阅
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                              Plan validity and current status
+                              套餐有效期与当前状态
                             </p>
                           </div>
                         </div>
                         <span className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium bg-foreground/5 text-muted-foreground">
-                          {accountPlan ?? "—"}
+                          {accountPlan
+                            ? (PLAN_LABELS_ZH[accountPlan] ?? accountPlan)
+                            : "—"}
                         </span>
                       </div>
 
@@ -654,7 +673,7 @@ export default function SettingsModal() {
                         <div className="flex items-end justify-between gap-4">
                           <div className="space-y-0.5">
                             <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                              License Start
+                              许可开始日期
                             </p>
                             <p className="text-sm font-semibold tabular-nums text-foreground">
                               {startFormatted}
@@ -662,7 +681,7 @@ export default function SettingsModal() {
                           </div>
                           <div className="space-y-0.5 text-right">
                             <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                              License End
+                              许可结束日期
                             </p>
                             <p className="text-sm font-semibold tabular-nums text-foreground">
                               {endFormatted}
@@ -678,15 +697,13 @@ export default function SettingsModal() {
                           />
                         </div>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-muted-foreground">License period</span>
+                          <span className="text-muted-foreground">许可周期</span>
                           <span className="font-medium tabular-nums text-foreground/80">
                             {licenseStats
                               ? licenseStats.isExpired
-                                ? "Expired"
-                                : `${licenseStats.daysRemaining} ${
-                                    licenseStats.daysRemaining === 1 ? "day" : "days"
-                                  } remaining`
-                              : "Active"}
+                                ? "已过期"
+                                : `剩余 ${licenseStats.daysRemaining} 天`
+                              : "生效中"}
                           </span>
                         </div>
                       </div>
@@ -704,10 +721,10 @@ export default function SettingsModal() {
                         </div>
                         <div>
                           <h3 className="text-sm font-semibold leading-tight">
-                            Two-step verification
+                            两步验证（2FA / MFA）
                           </h3>
                           <p className="text-xs text-muted-foreground">
-                            Ask for a code from an authenticator app when you sign in
+                            登录时要求输入身份验证器应用生成的动态验证码
                           </p>
                         </div>
                       </div>
@@ -718,12 +735,12 @@ export default function SettingsModal() {
                             : "bg-foreground/5 text-muted-foreground"
                         }`}
                       >
-                        {mfaEnrolled ? "On" : "Off"}
+                        {mfaEnrolled ? "已开启" : "未开启"}
                       </span>
                     </div>
                     <div className="space-y-4">
                       <p className="text-sm text-muted-foreground">
-                        Works with apps like Google Authenticator or 1Password.
+                        支持 Google Authenticator、1Password 等 TOTP 身份验证器应用。
                       </p>
 
                       {!mfaEnrolled && !mfaQrSvg && (
@@ -734,7 +751,7 @@ export default function SettingsModal() {
                           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none bg-primary text-primary-foreground hover:bg-primary/90 h-9 px-3 disabled:opacity-50"
                         >
                           <PlusIcon size={16} strokeWidth={1.5} className="mr-1" />
-                          {mfaLoading ? "Starting setup..." : "Set up authenticator app"}
+                          {mfaLoading ? "正在初始化..." : "配置身份验证器应用"}
                         </button>
                       )}
 
@@ -745,13 +762,13 @@ export default function SettingsModal() {
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={mfaQrSvg}
-                                alt="TOTP Authenticator QR Code"
+                                alt="TOTP 身份验证器二维码"
                                 className="h-full w-full object-contain"
                               />
                             </div>
                             <div className="min-w-0 flex-1 space-y-2">
                               <p className="text-xs font-medium text-foreground">
-                                Scan QR code or enter secret key manually:
+                                扫描二维码，或手动输入密钥：
                               </p>
                               {mfaSecret && (
                                 <code className="block break-all rounded bg-muted px-2.5 py-1.5 text-[11px] font-mono text-foreground">
@@ -767,7 +784,7 @@ export default function SettingsModal() {
                                   onChange={(e) =>
                                     setMfaCode(e.target.value.replace(/\D/g, ""))
                                   }
-                                  placeholder="6-digit code"
+                                  placeholder="6 位验证码"
                                   className="h-9 w-36 rounded-md border border-input bg-input-background px-3 text-sm tracking-widest text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 />
                                 <button
@@ -775,7 +792,7 @@ export default function SettingsModal() {
                                   disabled={mfaLoading || mfaCode.length < 6}
                                   className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-foreground px-3.5 text-xs font-medium text-background disabled:opacity-50"
                                 >
-                                  {mfaLoading ? "Verifying..." : "Verify & enable"}
+                                  {mfaLoading ? "验证中..." : "验证并开启"}
                                 </button>
                               </form>
                             </div>
@@ -787,7 +804,7 @@ export default function SettingsModal() {
                         <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
                           <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            <span>Authenticator app verified and active</span>
+                            <span>身份验证器已验证并启用</span>
                           </div>
                           <button
                             type="button"
@@ -795,7 +812,7 @@ export default function SettingsModal() {
                             onClick={handleDisableMfa}
                             className="inline-flex h-8 cursor-pointer items-center justify-center rounded-sm border border-destructive/30 bg-destructive/10 px-3 text-xs font-medium text-destructive hover:bg-destructive/20 disabled:opacity-50"
                           >
-                            Disable
+                            关闭
                           </button>
                         </div>
                       )}
@@ -820,9 +837,9 @@ export default function SettingsModal() {
                             <MonitorThemeIcon size={20} className="text-foreground/60" />
                           </div>
                           <div>
-                            <h3 className="text-sm font-medium">Theme</h3>
+                            <h3 className="text-sm font-medium">主题</h3>
                             <p className="text-xs text-muted-foreground">
-                              Choose your preferred theme
+                              选择偏好的界面外观主题
                             </p>
                           </div>
                         </div>
@@ -837,18 +854,18 @@ export default function SettingsModal() {
                               ) : (
                                 <SunThemeIcon size={19} />
                               )}
-                              <span className="sr-only">Toggle theme</span>
+                              <span className="sr-only">切换主题</span>
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="z-[13000]">
                             <DropdownMenuItem onClick={() => setTheme("light")}>
-                              Light
+                              浅色
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => setTheme("dark")}>
-                              Dark
+                              深色
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => setTheme("system")}>
-                              System
+                              跟随系统
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -863,15 +880,15 @@ export default function SettingsModal() {
                             <RulerUnitIcon size={20} className="text-foreground/60" />
                           </div>
                           <div>
-                            <h3 className="text-sm font-medium">Unit System</h3>
+                            <h3 className="text-sm font-medium">计量单位</h3>
                             <p className="text-xs text-muted-foreground">
-                              Choose between metric and imperial units
+                              在公制与英制单位之间切换
                             </p>
                           </div>
                         </div>
                         <div
                           role="group"
-                          aria-label="Unit system"
+                          aria-label="计量单位"
                           className="flex items-center justify-center gap-0.5 rounded-md border border-border bg-muted p-0.5 text-muted-foreground"
                         >
                           <button
@@ -882,7 +899,7 @@ export default function SettingsModal() {
                             onClick={() => setUnitSystem("metric")}
                             className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/15 data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
                           >
-                            Metric
+                            公制
                           </button>
                           <button
                             type="button"
@@ -892,7 +909,7 @@ export default function SettingsModal() {
                             onClick={() => setUnitSystem("imperial")}
                             className="inline-flex items-center justify-center font-medium transition-colors rounded-sm border border-transparent text-muted-foreground data-[state=off]:hover:bg-foreground/5 data-[state=off]:hover:text-foreground data-[state=on]:border-foreground/15 data-[state=on]:bg-background data-[state=on]:text-foreground dark:data-[state=on]:bg-foreground/10 h-6 px-2 min-w-6 text-xs"
                           >
-                            Imperial
+                            英制
                           </button>
                         </div>
                       </div>
@@ -906,7 +923,7 @@ export default function SettingsModal() {
                             <BellNotificationIcon size={20} className="text-foreground/60" />
                           </div>
                           <div>
-                            <h3 className="text-sm font-medium">Desktop notifications</h3>
+                            <h3 className="text-sm font-medium">桌面通知</h3>
                             <p className="text-xs text-muted-foreground">
                               <span id="browser-notifications-status" role="status">
                                 {notifStatus}
@@ -920,25 +937,25 @@ export default function SettingsModal() {
                               type="button"
                               onClick={() => {
                                 if (typeof window === "undefined" || !("Notification" in window)) {
-                                  setNotifStatus("Desktop notifications are not supported by this browser.");
+                                  setNotifStatus("当前浏览器不支持桌面通知。");
                                   return;
                                 }
                                 if (Notification.permission !== "granted") {
-                                  setNotifStatus("Notification permission is not granted.");
+                                  setNotifStatus("尚未授予通知权限。");
                                   return;
                                 }
                                 try {
                                   new Notification("Chat2Geo", {
-                                    body: "Desktop notifications are active. You will be alerted when background analyses finish.",
+                                    body: "桌面通知已开启。当后台空间分析完成时，您将收到提醒。",
                                   });
-                                  setNotifStatus("Test notification sent.");
+                                  setNotifStatus("测试通知已发送。");
                                 } catch {
-                                  setNotifStatus("Unable to dispatch notification in this browser context.");
+                                  setNotifStatus("当前浏览器环境无法发送通知。");
                                 }
                               }}
                               className="inline-flex h-7 cursor-pointer items-center rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                             >
-                              Send test
+                              发送测试
                             </button>
                           )}
                           <button
@@ -946,7 +963,7 @@ export default function SettingsModal() {
                             role="switch"
                             aria-checked={desktopNotifications}
                             data-state={desktopNotifications ? "checked" : "unchecked"}
-                            aria-label="Desktop notifications"
+                            aria-label="桌面通知"
                             onClick={handleToggleDesktopNotifications}
                             className="peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-primary data-[state=unchecked]:bg-input"
                           >
@@ -972,10 +989,10 @@ export default function SettingsModal() {
                           </div>
                           <div className="min-w-0">
                             <h3 className="text-sm font-semibold leading-tight">
-                              Use saved memory
+                              启用已保存记忆
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                              For chats in the app and through API keys and integrations
+                              适用于应用内对话，以及通过 API 密钥和外部集成发起的会话
                             </p>
                           </div>
                         </div>
@@ -1000,11 +1017,9 @@ export default function SettingsModal() {
                             useSavedMemory ? "text-foreground" : "text-muted-foreground"
                           }`}
                         >
-                          <dt className="w-7 shrink-0 font-semibold">On</dt>
+                          <dt className="w-7 shrink-0 font-semibold">开启</dt>
                           <dd>
-                            Chats use the preferences and decisions you asked to keep and
-                            the results of your past analyses. New ones are saved as you
-                            work.
+                            对话将结合您要求保留的偏好、决策以及过往分析结果，并在工作过程中持续保存新记忆。
                           </dd>
                         </div>
                         <div
@@ -1012,11 +1027,9 @@ export default function SettingsModal() {
                             !useSavedMemory ? "text-foreground" : "text-muted-foreground"
                           }`}
                         >
-                          <dt className="w-7 shrink-0 font-semibold">Off</dt>
+                          <dt className="w-7 shrink-0 font-semibold">关闭</dt>
                           <dd>
-                            Saved memory is kept but not used, and nothing new is saved.
-                            Turning it on does not add analyses that finished while it was
-                            off.
+                            已保存的记忆会被保留但不会使用，也不会保存新内容。重新开启后，关闭期间完成的分析不会自动补录。
                           </dd>
                         </div>
                       </dl>
@@ -1030,14 +1043,12 @@ export default function SettingsModal() {
                           </div>
                           <div className="min-w-0">
                             <h3 className="text-sm font-semibold leading-tight">
-                              Saved memory
+                              已保存记忆
                             </h3>
                             <p className="text-xs text-muted-foreground">
                               {savedMemories.length === 0
-                                ? "No saved memories"
-                                : `${savedMemories.length} saved ${
-                                    savedMemories.length === 1 ? "memory" : "memories"
-                                  }`}
+                                ? "暂无已保存记忆"
+                                : `已保存 ${savedMemories.length} 条记忆`}
                             </p>
                           </div>
                         </div>
@@ -1046,12 +1057,11 @@ export default function SettingsModal() {
                           onClick={() => setShowMemoriesDrawer((v) => !v)}
                           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-9 px-3 shrink-0"
                         >
-                          {showMemoriesDrawer ? "Hide saved memory" : "View saved memory"}
+                          {showMemoriesDrawer ? "收起记忆列表" : "查看已保存记忆"}
                         </button>
                       </div>
                       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                        The count includes memory saved through API keys and integrations.
-                        The list shows what was saved in the app.
+                        统计数量包含通过 API 密钥和外部集成保存的记忆；下方列表展示应用内保存的内容。
                       </p>
 
                       {showMemoriesDrawer && (
@@ -1061,7 +1071,7 @@ export default function SettingsModal() {
                               type="text"
                               value={newMemoryText}
                               onChange={(e) => setNewMemoryText(e.target.value)}
-                              placeholder="Add a persistent preference (e.g., Always report area in hectares)..."
+                              placeholder="添加长期偏好（例如：面积统计默认使用公顷）..."
                               className="h-9 flex-1 rounded-md border border-input bg-input-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             />
                             <button
@@ -1069,12 +1079,12 @@ export default function SettingsModal() {
                               disabled={!newMemoryText.trim() || savingMemory}
                               className="inline-flex h-9 items-center justify-center rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity disabled:opacity-50"
                             >
-                              {savingMemory ? "Saving..." : "Add"}
+                              {savingMemory ? "保存中..." : "添加"}
                             </button>
                           </form>
                           {savedMemories.length === 0 ? (
                             <p className="text-xs text-muted-foreground">
-                              No memories stored yet. Add one above or turn on saved memory.
+                              暂无记忆记录。可在上方手动添加，或开启「启用已保存记忆」。
                             </p>
                           ) : (
                             <ul className="space-y-2 max-h-44 overflow-y-auto">
@@ -1089,7 +1099,7 @@ export default function SettingsModal() {
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteMemory(mem.id)}
-                                    aria-label="Delete memory"
+                                    aria-label="删除记忆"
                                     className="shrink-0 text-muted-foreground hover:text-destructive"
                                   >
                                     <TrashIcon size={14} strokeWidth={1.5} />
@@ -1110,11 +1120,10 @@ export default function SettingsModal() {
                           </div>
                           <div className="min-w-0">
                             <h3 className="text-sm font-semibold leading-tight">
-                              Reset memory
+                              清空记忆
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                              Permanently forget everything saved, in the app and through
-                              API keys and integrations
+                              永久清除所有已保存记忆，包括应用内及通过 API 密钥和外部集成保存的内容
                             </p>
                           </div>
                         </div>
@@ -1124,7 +1133,7 @@ export default function SettingsModal() {
                             onClick={() => setConfirmResetMemory(true)}
                             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border h-9 px-3 shrink-0 border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 hover:text-destructive"
                           >
-                            Reset memory
+                            清空记忆
                           </button>
                         ) : (
                           <div className="flex items-center gap-2 shrink-0">
@@ -1133,22 +1142,21 @@ export default function SettingsModal() {
                               onClick={() => setConfirmResetMemory(false)}
                               className="inline-flex h-8 cursor-pointer items-center justify-center rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                             >
-                              Cancel
+                              取消
                             </button>
                             <button
                               type="button"
                               onClick={handleResetAllMemories}
                               className="inline-flex h-8 cursor-pointer items-center justify-center rounded-sm bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
                             >
-                              Confirm reset
+                              确认清空
                             </button>
                           </div>
                         )}
                       </div>
                       {confirmResetMemory && (
                         <p className="mt-3 text-xs text-destructive">
-                          This permanently deletes all {savedMemories.length} saved{" "}
-                          {savedMemories.length === 1 ? "memory" : "memories"} and cannot be undone.
+                          此操作将永久删除全部 {savedMemories.length} 条已保存记忆，且无法撤销。
                         </p>
                       )}
                       {memoryResetStatus && (
@@ -1174,10 +1182,10 @@ export default function SettingsModal() {
                           </div>
                           <div className="min-w-0">
                             <h3 className="text-sm font-semibold leading-tight">
-                              Connected apps &amp; API clients
+                              已关联应用与 API 客户端
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                              Assistants and integrations authorized to access your Chat2Geo workspace
+                              已获授权访问您 Chat2Geo 工作区的助手与外部数据集成
                             </p>
                           </div>
                         </div>
@@ -1189,20 +1197,18 @@ export default function SettingsModal() {
                           }}
                           className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-sm border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                         >
-                          Manage API keys
+                          管理 API 密钥
                         </button>
                       </div>
 
                       {loadingApps ? (
                         <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs text-muted-foreground">
-                          Loading connected clients...
+                          正在加载已关联客户端...
                         </p>
                       ) : connectedKeys.length === 0 &&
                         connectedIntegrations.length === 0 ? (
                         <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs leading-relaxed text-muted-foreground">
-                          No apps are connected. When you connect an integration or create an
-                          API/MCP key for an assistant like Claude or ChatGPT, it appears here
-                          and you can disconnect it at any time.
+                          暂无已关联应用。当您连接外部数据集成，或为 Claude、ChatGPT 等助手创建 API / MCP 密钥后，它们会显示在此处，您可随时断开或撤销授权。
                         </p>
                       ) : (
                         <div className="mt-4 space-y-2.5 border-t border-[hsl(var(--sidebar-border))] pt-4">
@@ -1232,7 +1238,7 @@ export default function SettingsModal() {
                                     </span>
                                   </div>
                                   <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                                    {item.accountLabel || "Cloud integration connected"}
+                                    {item.accountLabel || "已连接云端集成"}
                                   </p>
                                 </div>
                                 <button
@@ -1242,7 +1248,7 @@ export default function SettingsModal() {
                                   }
                                   className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-sm border border-destructive/30 bg-destructive/10 px-2.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"
                                 >
-                                  Disconnect
+                                  断开连接
                                 </button>
                               </div>
                             );
@@ -1265,10 +1271,10 @@ export default function SettingsModal() {
                                   </div>
                                   <p className="mt-0.5 text-[11px] text-muted-foreground">
                                     {apiKey.scopes && apiKey.scopes.length > 0
-                                      ? `Scopes: ${apiKey.scopes.join(", ")}`
-                                      : "API / MCP client"}
+                                      ? `权限范围：${apiKey.scopes.join(", ")}`
+                                      : "API / MCP 客户端"}
                                     {apiKey.lastUsedAt
-                                      ? ` · Last used ${formatShortDateUtc(apiKey.lastUsedAt)}`
+                                      ? ` · 最近使用 ${formatShortDateUtc(apiKey.lastUsedAt)}`
                                       : ""}
                                   </p>
                                 </div>
@@ -1278,7 +1284,7 @@ export default function SettingsModal() {
                                 onClick={() => handleRevokeConnectedKey(apiKey.id)}
                                 className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-sm border border-destructive/30 bg-destructive/10 px-2.5 text-[11px] font-medium text-destructive hover:bg-destructive/20"
                               >
-                                Revoke
+                                撤销
                               </button>
                             </div>
                           ))}
@@ -1295,8 +1301,8 @@ export default function SettingsModal() {
                       {[
                         {
                           icon: BookOpenIcon,
-                          title: "Welcome Guide",
-                          desc: "Learn how to use Chat2Geo effectively",
+                          title: "新手指南",
+                          desc: "了解如何高效使用 Chat2Geo 开展空间分析",
                           action: () =>
                             window.open(
                               "https://chat2geo.com/docs",
@@ -1306,8 +1312,8 @@ export default function SettingsModal() {
                         },
                         {
                           icon: RouteTourIcon,
-                          title: "Take Tour Again",
-                          desc: "Replay the guided chat and map controls tour",
+                          title: "重新体验功能导览",
+                          desc: "再次查看对话与地图交互功能引导",
                           action: () => {
                             closeSettings();
                             router.push("/");
@@ -1316,8 +1322,8 @@ export default function SettingsModal() {
                         },
                         {
                           icon: UsagePlanIcon,
-                          title: "Usage Overview",
-                          desc: "Check your current usage and limits",
+                          title: "用量概览",
+                          desc: "查看当前积分消耗与套餐额度",
                           action: () => {
                             closeSettings();
                             router.push("/usage");
@@ -1325,8 +1331,8 @@ export default function SettingsModal() {
                         },
                         {
                           icon: FeedbackBubbleIcon,
-                          title: "Send Feedback",
-                          desc: "Help us improve Chat2Geo",
+                          title: "意见反馈",
+                          desc: "帮助我们持续优化 Chat2Geo 体验",
                           action: () => {
                             setFeedbackResult(null);
                             setFeedbackOpen((v) => !v);
@@ -1370,25 +1376,25 @@ export default function SettingsModal() {
                       >
                         <div className="flex items-center justify-between">
                           <h4 className="text-sm font-semibold text-foreground">
-                            Send Feedback
+                            意见反馈
                           </h4>
                           <select
                             value={feedbackCategory}
                             onChange={(e) => setFeedbackCategory(e.target.value)}
-                            aria-label="Feedback category"
+                            aria-label="反馈类型"
                             className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none"
                           >
-                            <option value="Feature Request">Feature Request</option>
-                            <option value="Bug Report">Bug Report</option>
-                            <option value="Data & Accuracy">Data &amp; Accuracy</option>
-                            <option value="General">General</option>
+                            <option value="Feature Request">功能建议</option>
+                            <option value="Bug Report">问题反馈</option>
+                            <option value="Data & Accuracy">数据与精度</option>
+                            <option value="General">其他咨询</option>
                           </select>
                         </div>
                         <textarea
                           rows={4}
                           value={feedbackMessage}
                           onChange={(e) => setFeedbackMessage(e.target.value)}
-                          placeholder="Share a suggestion, report a bug, or tell us what geospatial workflow you need next..."
+                          placeholder="欢迎分享功能建议、反馈问题，或告诉我们您希望支持的地理空间分析流程..."
                           className="w-full rounded-md border border-input bg-input-background p-3 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         />
                         <div className="flex items-center justify-between gap-3">
@@ -1412,14 +1418,14 @@ export default function SettingsModal() {
                               onClick={() => setFeedbackOpen(false)}
                               className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                             >
-                              Cancel
+                              取消
                             </button>
                             <button
                               type="submit"
                               disabled={!feedbackMessage.trim() || feedbackSubmitting}
                               className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3.5 text-xs font-medium text-background disabled:opacity-50"
                             >
-                              {feedbackSubmitting ? "Sending..." : "Submit feedback"}
+                              {feedbackSubmitting ? "提交中..." : "提交反馈"}
                             </button>
                           </div>
                         </div>
@@ -1456,12 +1462,12 @@ export default function SettingsModal() {
                             Chat2Geo
                           </h3>
                           <p className="text-xs text-muted-foreground">
-                            AI-Powered Geospatial Risk &amp; Conservation Analysis
+                            AI 驱动的地理空间风险与生态保护分析平台
                           </p>
                         </div>
                       </div>
                       <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs leading-relaxed text-muted-foreground">
-                        Explore risks, analyze conservation, and gain insights.{" "}
+                        探索空间风险、分析生态保护并洞察地理趋势。{" "}
                         <a
                           href="https://chat2geo.com"
                           target="_blank"
@@ -1470,6 +1476,7 @@ export default function SettingsModal() {
                         >
                           chat2geo.com
                         </a>
+                        {" · "}丽水市逐梦科技有限公司
                       </p>
                     </div>
                   </div>

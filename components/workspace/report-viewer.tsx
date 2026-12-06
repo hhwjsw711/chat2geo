@@ -17,7 +17,7 @@ const BlockNoteReportEditor = dynamic(
     ssr: false,
     loading: () => (
       <div className="mx-auto max-w-4xl rounded-xl border border-border bg-background p-6 text-sm text-muted-foreground">
-        Loading BlockNote editor...
+        正在加载报告编辑器...
       </div>
     ),
   }
@@ -113,7 +113,7 @@ export default function ReportViewer({
       if (!res.ok) {
         useToastMessageStore
           .getState()
-          .setToastMessage(data.error || "Unable to update report sharing status.", "error");
+          .setToastMessage(data.error || "无法更新报告分享状态。", "error");
         return;
       }
       setIsPublic(Boolean(data.is_public));
@@ -123,13 +123,13 @@ export default function ReportViewer({
         .getState()
         .setToastMessage(
           data.is_public
-            ? "Public share link enabled."
-            : "Report set to private (owner access only)."
+            ? "已开启公开分享链接。"
+            : "报告已设为私密（仅自己可见）。"
         );
     } catch {
       useToastMessageStore
         .getState()
-        .setToastMessage("Network error updating report sharing.", "error");
+        .setToastMessage("更新报告分享设置时发生网络错误。", "error");
     } finally {
       setVisibilityLoading(false);
     }
@@ -150,7 +150,7 @@ export default function ReportViewer({
     setShareLinkCopied(true);
     useToastMessageStore
       .getState()
-      .setToastMessage("Share link copied to clipboard.");
+      .setToastMessage("分享链接已复制到剪贴板。");
     setTimeout(() => setShareLinkCopied(false), 2000);
   };
 
@@ -244,7 +244,7 @@ export default function ReportViewer({
 
     const tableHtml = report.table
       ? `<div class="card">
-          <h2>Quantitative Breakdown</h2>
+          <h2>量化数据明细</h2>
           <table>
             <thead>
               <tr>${report.table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>
@@ -264,7 +264,7 @@ export default function ReportViewer({
     const attributionsHtml =
       report.attributions.length > 0
         ? `<div class="card">
-            <div class="eyebrow" style="color:#a1a1aa">Data Provenance &amp; Attributions</div>
+            <div class="eyebrow" style="color:#a1a1aa">数据来源与归属</div>
             <ul class="attr-list">
               ${report.attributions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}
             </ul>
@@ -272,11 +272,11 @@ export default function ReportViewer({
         : "";
 
     const htmlDoc = `<!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
-<title>${escapeHtml(report.title)} — Chat2Geo Insights Report</title>
+<title>${escapeHtml(report.title)} — Chat2Geo 洞察报告</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 32px; background: #0f1712; color: #f4f4f5; }
   .wrap { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
@@ -357,7 +357,7 @@ export default function ReportViewer({
     URL.revokeObjectURL(url);
     useToastMessageStore
       .getState()
-      .setToastMessage(`Downloaded ${report.slug}.html`);
+      .setToastMessage(`已下载 ${report.slug}.html`);
   };
 
   return (
@@ -395,8 +395,8 @@ export default function ReportViewer({
           <button
             type="button"
             onClick={onToggleMaximize}
-            aria-label={isMaximized ? "Restore report size" : "Maximize report"}
-            title={isMaximized ? "Restore report size" : "Maximize report"}
+            aria-label={isMaximized ? "还原报告窗口" : "最大化报告"}
+            title={isMaximized ? "还原报告窗口" : "最大化报告"}
             className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border/70 bg-transparent text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground"
           >
             {isMaximized ? (
@@ -423,7 +423,7 @@ export default function ReportViewer({
         ) : (
           <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
             <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-            <span className="truncate">Shared Chat2Geo Report</span>
+            <span className="truncate">Chat2Geo 分享报告</span>
           </div>
         )}
 
@@ -433,7 +433,7 @@ export default function ReportViewer({
               type="button"
               onClick={() => setEditMode((v) => !v)}
               aria-pressed={editMode}
-              title={editMode ? "Return to formatted report" : "Edit report blocks with BlockNote"}
+              title={editMode ? "返回排版预览视图" : "使用报告编辑器编辑内容"}
               className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
                 editMode
                   ? "border-emerald-600/60 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300"
@@ -441,15 +441,15 @@ export default function ReportViewer({
               }`}
             >
               <span className="report-subheader-label whitespace-nowrap">
-                {editMode ? "Done Editing" : "Edit"}
+                {editMode ? "完成编辑" : "编辑"}
               </span>
             </button>
           )}
           <button
             type="button"
             onClick={handleDownloadHtml}
-            aria-label="Export HTML"
-            title="Export standalone HTML report"
+            aria-label="导出 HTML"
+            title="导出独立 HTML 报告"
             className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-transparent px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-foreground/10"
           >
             <svg
@@ -468,7 +468,7 @@ export default function ReportViewer({
               <path d="m7 10 5 5 5-5" />
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             </svg>
-            <span className="report-subheader-label whitespace-nowrap">Export HTML</span>
+            <span className="report-subheader-label whitespace-nowrap">导出 HTML</span>
           </button>
           <button
             type="button"
@@ -491,7 +491,7 @@ export default function ReportViewer({
               <path d="m17 8-5-5-5 5" />
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             </svg>
-            <span className="whitespace-nowrap">Share</span>
+            <span className="whitespace-nowrap">分享</span>
           </button>
         </div>
       </div>
@@ -629,7 +629,7 @@ export default function ReportViewer({
               }}
             >
               <h2 className="text-[16px] font-semibold tracking-tight text-foreground">
-                Quantitative Breakdown
+                量化数据明细
               </h2>
               <div className="mt-2 min-w-0 overflow-x-auto">
                 <StreamdownDataTable table={report.table} />
@@ -647,7 +647,7 @@ export default function ReportViewer({
               }}
             >
               <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground mb-2.5">
-                Data Provenance & Attributions
+                数据来源与归属
               </div>
               <ul className="list-disc list-inside space-y-1.5 text-xs leading-relaxed text-muted-foreground">
                 {report.attributions.map((attr, idx) => (
@@ -671,17 +671,17 @@ export default function ReportViewer({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Share Report"
+              aria-label="分享报告"
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-md rounded-xl border border-border bg-background p-5 shadow-xl"
             >
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-semibold text-foreground">
-                  Share & Export Report
+                  分享与导出报告
                 </h3>
                 <button
                   type="button"
-                  aria-label="Close share dialog"
+                  aria-label="关闭分享弹窗"
                   onClick={() => setShareOpen(false)}
                   className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
                 >
@@ -689,25 +689,25 @@ export default function ReportViewer({
                 </button>
               </div>
               <p className="text-xs text-muted-foreground mb-3">
-                Share a read-only link or download this Chat2Geo report for offline review.
+                分享只读访问链接，或将此 Chat2Geo 报告下载至本地进行离线审阅。
               </p>
               {!standalone && (
                 <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-foreground">
-                      {isPublic ? "Public link enabled" : "Private (only you)"}
+                      {isPublic ? "已开启公开链接" : "私密（仅自己可见）"}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       {isPublic
-                        ? "Anyone with the tokenized link below can view this report."
-                        : "Enable public access to generate a shareable read-only link."}
+                        ? "持有下方专属链接的任何人均可查看此报告。"
+                        : "开启公开访问以生成可分享的只读链接。"}
                     </p>
                   </div>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={isPublic}
-                    aria-label="Toggle public report sharing"
+                    aria-label="切换报告公开分享状态"
                     disabled={visibilityLoading}
                     onClick={handleTogglePublic}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
@@ -726,7 +726,7 @@ export default function ReportViewer({
                 <input
                   readOnly
                   value={shareUrl}
-                  aria-label="Shareable report URL"
+                  aria-label="可分享的报告链接"
                   className="min-w-0 flex-1 h-9 rounded-md border border-input bg-muted/50 px-3 text-xs text-foreground focus:outline-none"
                 />
                 <button
@@ -734,12 +734,12 @@ export default function ReportViewer({
                   onClick={handleCopyShareLink}
                   className="h-9 shrink-0 cursor-pointer rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-85"
                 >
-                  {shareLinkCopied ? "Copied" : "Copy link"}
+                  {shareLinkCopied ? "已复制" : "复制链接"}
                 </button>
               </div>
               {!standalone && visibilityLoaded && !isPublic && (
                 <p className="mb-3 text-[11px] text-amber-600 dark:text-amber-400">
-                  Note: This link currently requires your signed-in session until Public link is enabled.
+                  提示：在开启“公开链接”之前，访问此链接需要保持您的登录状态。
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
@@ -749,7 +749,7 @@ export default function ReportViewer({
                   rel="noopener noreferrer"
                   className="text-xs text-primary underline-offset-4 hover:underline"
                 >
-                  Open shared page
+                  打开分享页面
                 </a>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -757,7 +757,7 @@ export default function ReportViewer({
                     onClick={handleDownloadHtml}
                     className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                   >
-                    Download HTML
+                    下载 HTML
                   </button>
                   <button
                     type="button"
@@ -767,7 +767,7 @@ export default function ReportViewer({
                     }}
                     className="h-8 cursor-pointer rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                   >
-                    Print / Save PDF
+                    打印 / 保存 PDF
                   </button>
                 </div>
               </div>

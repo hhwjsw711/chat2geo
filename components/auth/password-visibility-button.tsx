@@ -12,8 +12,8 @@ interface PasswordVisibilityButtonProps {
 export function PasswordVisibilityButton({
   visible,
   onToggle,
-  showLabel = "Show password",
-  hideLabel = "Hide password",
+  showLabel = "显示密码",
+  hideLabel = "隐藏密码",
 }: PasswordVisibilityButtonProps) {
   return (
     <button

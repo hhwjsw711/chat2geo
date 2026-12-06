@@ -16,14 +16,14 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Page Not Found - Chat2Geo",
-  description: "The page you're looking for could not be found.",
+  title: "页面未找到 - Chat2Geo",
+  description: "您访问的页面不存在或已被移动。",
   robots: { index: false, follow: true },
 };
 
 export default function GlobalNotFound() {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="zh-CN" className="dark" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
         <div className="relative flex min-h-screen w-full flex-col bg-neutral-950">
           <div className="flex flex-1 items-center justify-center px-6 py-12 sm:px-12 lg:px-24">
@@ -50,11 +50,11 @@ export default function GlobalNotFound() {
                       404
                     </p>
                     <h1 className="text-4xl font-medium tracking-tighter text-white sm:text-5xl md:text-6xl">
-                      Lost in the map.
+                      坐标超出地图范围。
                     </h1>
                   </div>
                   <p className="max-w-xl text-xl font-light leading-relaxed text-neutral-400 sm:text-2xl">
-                    The coordinates you&apos;re looking for don&apos;t exist on our map. Let&apos;s get you back on track.
+                    您访问的坐标不在我们的地图中，让我们带您回到正确航向。
                   </p>
                 </div>
 
@@ -63,7 +63,7 @@ export default function GlobalNotFound() {
                     href="/"
                     className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 border bg-transparent h-11 px-8 border-neutral-700 text-neutral-200 hover:bg-neutral-800 hover:text-white"
                   >
-                    Return Home
+                    返回首页
                   </Link>
                 </div>
               </div>
@@ -121,7 +121,7 @@ export default function GlobalNotFound() {
             <div className="absolute left-[15%] right-[15%] top-0 h-px bg-linear-to-r from-transparent via-emerald-500/20 to-transparent blur-[0.5px]" />
             <div className="mx-auto max-w-7xl">
               <p className="text-center text-sm text-neutral-600">
-                © {new Date().getFullYear()} Chat2Geo. All rights reserved.
+                © {new Date().getFullYear()} Chat2Geo · 丽水市逐梦科技有限公司 版权所有。
               </p>
             </div>
           </div>

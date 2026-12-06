@@ -101,7 +101,7 @@ export function buildRefUsagePayload(
         limit: summary.analysisCreditsLimit,
         unit: "credits",
         trackingType: "monthly",
-        uiName: "Analysis credits",
+        uiName: "分析积分",
         analysisCreditBalance: {
           currentUsage: summary.analysisCreditsUsed,
           includedLimit: summary.analysisCreditsLimit,
@@ -116,7 +116,7 @@ export function buildRefUsagePayload(
         limit: summary.maxAreaSqKm,
         unit: "sqkm",
         trackingType: "fixed",
-        uiName: "Max analysis area",
+        uiName: "单次最大分析面积",
       },
       {
         name: "api_external_users",
@@ -124,7 +124,7 @@ export function buildRefUsagePayload(
         limit: summary.plan === "Enterprise" ? 100 : 0,
         unit: "count",
         trackingType: "fixed",
-        uiName: "API external users",
+        uiName: "API 外部用户数",
       },
       {
         name: "api_requests",
@@ -132,7 +132,7 @@ export function buildRefUsagePayload(
         limit: apiRequestsLimit,
         unit: "count",
         trackingType: "monthly",
-        uiName: "API requests",
+        uiName: "API 请求次数",
       },
       {
         name: "api_v1_user_keys",
@@ -140,7 +140,7 @@ export function buildRefUsagePayload(
         limit: apiKeysLimit,
         unit: "count",
         trackingType: "fixed",
-        uiName: "API v1 user keys",
+        uiName: "API v1 密钥数",
       },
       {
         name: "concurrent_analysis_jobs",
@@ -148,7 +148,7 @@ export function buildRefUsagePayload(
         limit: concurrentJobs,
         unit: "jobs",
         trackingType: "fixed",
-        uiName: "Concurrent analyses",
+        uiName: "并发分析任务数",
       },
       {
         name: "export_credits",
@@ -156,7 +156,7 @@ export function buildRefUsagePayload(
         limit: summary.exportCreditsLimit,
         unit: "credits",
         trackingType: "monthly",
-        uiName: "Export credits",
+        uiName: "导出积分",
       },
       {
         name: "geospatial_data_upload_size_mb",
@@ -164,7 +164,7 @@ export function buildRefUsagePayload(
         limit: maxVectorUploadMb,
         unit: "MB",
         trackingType: "total",
-        uiName: "Max vector-data upload size",
+        uiName: "矢量文件单次上传上限",
       },
       {
         name: "knowledge_base_doc_pages",
@@ -172,7 +172,7 @@ export function buildRefUsagePayload(
         limit: maxKbPages,
         unit: "count",
         trackingType: "total",
-        uiName: "Max knowledge-base pages per document",
+        uiName: "知识库单文档最大页数",
       },
       {
         name: "knowledge_base_docs",
@@ -180,7 +180,7 @@ export function buildRefUsagePayload(
         limit: summary.knowledgeBaseDocsLimit,
         unit: "count",
         trackingType: "total",
-        uiName: "Knowledge-base documents",
+        uiName: "知识库文档数",
       },
       {
         name: "knowledge_base_doc_size_mb",
@@ -188,7 +188,7 @@ export function buildRefUsagePayload(
         limit: maxKbSizeMb,
         unit: "MB",
         trackingType: "total",
-        uiName: "Max knowledge-base document size",
+        uiName: "知识库单文档大小上限",
       },
       {
         name: "messages",
@@ -196,7 +196,7 @@ export function buildRefUsagePayload(
         limit: summary.messagesLimit,
         unit: "count",
         trackingType: "monthly",
-        uiName: "Messages",
+        uiName: "对话消息数",
       },
       {
         name: "projects",
@@ -204,7 +204,7 @@ export function buildRefUsagePayload(
         limit: isTrial ? 1 : summary.plan === "Essentials" ? 10 : summary.plan === "Pro" ? 50 : 250,
         unit: "count",
         trackingType: "fixed",
-        uiName: "Projects",
+        uiName: "项目数",
       },
       {
         name: "project_shares",
@@ -212,7 +212,7 @@ export function buildRefUsagePayload(
         limit: summary.chatSharesLimit,
         unit: "count",
         trackingType: "total",
-        uiName: "Chat shares",
+        uiName: "对话分享数",
       },
       {
         name: "scheduled_tasks",
@@ -220,7 +220,7 @@ export function buildRefUsagePayload(
         limit: isTrial ? 0 : summary.plan === "Essentials" ? 3 : summary.plan === "Pro" ? 20 : 100,
         unit: "schedules",
         trackingType: "fixed",
-        uiName: "Scheduled tasks",
+        uiName: "定时任务数",
       },
       {
         name: "storage_gb",
@@ -228,7 +228,7 @@ export function buildRefUsagePayload(
         limit: storageLimitGb,
         unit: "GB",
         trackingType: "total",
-        uiName: "Cloud storage",
+        uiName: "云端存储空间",
       },
     ],
   };

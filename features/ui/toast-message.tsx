@@ -77,7 +77,7 @@ export default function ToastMessage() {
               type="button"
               onClick={() => toast.dismiss(id)}
               className="shrink-0 p-1.5 rounded-lg text-gray-400/80 hover:text-foreground hover:bg-foreground/5 transition-all absolute top-2.5 right-2.5 cursor-pointer"
-              aria-label="Close"
+              aria-label="关闭"
             >
               <IconX size={16} />
             </button>

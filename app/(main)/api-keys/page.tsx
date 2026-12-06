@@ -37,8 +37,8 @@ interface ApiKeyItem {
 }
 
 const SCOPE_OPTIONS = [
-  { id: "read", label: "read (Knowledge Base & general read)" },
-  { id: "analyses", label: "analyses (Legacy/MCP analyses)" },
+  { id: "read", label: "read（知识库与通用只读权限）" },
+  { id: "analyses", label: "analyses（传统/MCP 分析权限）" },
   { id: "analyses:read", label: "analyses:read" },
   { id: "analyses:write", label: "analyses:write" },
   { id: "jobs:read", label: "jobs:read" },
@@ -52,7 +52,7 @@ const SCOPE_OPTIONS = [
   { id: "vectors:write", label: "vectors:write" },
   { id: "usage:read", label: "usage:read" },
   { id: "mcp", label: "mcp" },
-  { id: "write", label: "write (Full global write — opt-in)" },
+  { id: "write", label: "write（全局写入权限 — 按需开启）" },
 ] as const;
 
 const DEFAULT_SCOPES: string[] = SCOPE_OPTIONS.map((s) => s.id).filter(
@@ -60,10 +60,10 @@ const DEFAULT_SCOPES: string[] = SCOPE_OPTIONS.map((s) => s.id).filter(
 );
 
 const EXPIRATION_OPTIONS = [
-  { value: "", label: "Never expires" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "365", label: "1 year" },
+  { value: "", label: "永不过期" },
+  { value: "30", label: "30 天" },
+  { value: "90", label: "90 天" },
+  { value: "365", label: "1 年" },
 ] as const;
 
 export default function ApiKeysPage() {
@@ -159,14 +159,14 @@ export default function ApiKeysPage() {
         setExpiresInDays("");
         setSelectedScopes(DEFAULT_SCOPES);
         setCreatingOpen(false);
-        toast.success("API key created");
+        toast.success("API 密钥已创建");
         await loadKeys();
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        toast.error(data.error || "Failed to create API key");
+        toast.error(data.error || "创建 API 密钥失败");
       }
     } catch {
-      toast.error("Network error while creating API key");
+      toast.error("创建 API 密钥时发生网络错误");
     } finally {
       setCreating(false);
     }
@@ -183,15 +183,15 @@ export default function ApiKeysPage() {
         }
       );
       if (res.ok) {
-        toast.success(`Revoked API key "${confirmRevokeKey.name}"`);
+        toast.success(`已吊销 API 密钥“${confirmRevokeKey.name}”`);
         setConfirmRevokeKey(null);
         await loadKeys();
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        toast.error(data.error || "Failed to revoke API key");
+        toast.error(data.error || "吊销 API 密钥失败");
       }
     } catch {
-      toast.error("Network error while revoking API key");
+      toast.error("吊销 API 密钥时发生网络错误");
     } finally {
       setRevoking(false);
     }
@@ -203,7 +203,7 @@ export default function ApiKeysPage() {
       setCopiedSecret(true);
       setTimeout(() => setCopiedSecret(false), 1800);
     } catch {
-      toast.error("Failed to copy API key to clipboard");
+      toast.error("复制 API 密钥到剪贴板失败");
     }
   };
 
@@ -223,10 +223,10 @@ export default function ApiKeysPage() {
           <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h1 className="mb-2 text-2xl font-bold text-foreground">
-                API Keys
+                API 密钥
               </h1>
               <p className="text-sm text-muted-foreground">
-                Manage your API keys and monitor usage for Chat2Geo API v1
+                管理您的 API 密钥并监控 Chat2Geo API v1 的调用情况
               </p>
             </div>
             <Link
@@ -236,7 +236,7 @@ export default function ApiKeysPage() {
               className="inline-flex h-9 items-center gap-2 self-start rounded-md border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
             >
               <ApiDocBookIcon size={16} strokeWidth={1.5} />
-              API documentation
+              API 文档
             </Link>
           </div>
 
@@ -251,7 +251,7 @@ export default function ApiKeysPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold text-foreground">
-                    Save your new API key now — it will only be shown once
+                    请立即保存您的新 API 密钥 — 该密钥仅展示一次
                   </p>
                   <code className="mt-1 block break-all font-mono text-xs text-foreground">
                     {revealedKey}
@@ -263,14 +263,14 @@ export default function ApiKeysPage() {
                     onClick={() => handleCopySecret(revealedKey)}
                     className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background"
                   >
-                    {copiedSecret ? "Copied" : "Copy Key"}
+                    {copiedSecret ? "已复制" : "复制密钥"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setRevealedKey(null)}
                     className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
                   >
-                    Dismiss
+                    关闭
                   </button>
                 </div>
               </div>
@@ -295,7 +295,7 @@ export default function ApiKeysPage() {
                 onClick={() => setActiveTab("management")}
                 className={tabButtonClass}
               >
-                My API Keys
+                我的 API 密钥
               </button>
               <button
                 type="button"
@@ -305,7 +305,7 @@ export default function ApiKeysPage() {
                 onClick={() => setActiveTab("monitoring")}
                 className={tabButtonClass}
               >
-                Usage Statistics
+                调用统计
               </button>
             </div>
 
@@ -322,13 +322,13 @@ export default function ApiKeysPage() {
                     <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h2 className="text-base font-semibold text-foreground">
-                          Your API Keys{" "}
+                          您的 API 密钥{" "}
                           <span className="font-normal text-muted-foreground">
                             ({apiKeys.length})
                           </span>
                         </h2>
                         <p className="mt-0.5 text-sm text-muted-foreground">
-                          Manage your Chat2Geo API keys for external integrations
+                          管理用于外部集成的 Chat2Geo API 密钥
                         </p>
                       </div>
                       {apiKeys.length > 0 && (
@@ -338,7 +338,7 @@ export default function ApiKeysPage() {
                           className="btn-gradient inline-flex cursor-pointer items-center gap-2 self-start rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
                         >
                           <PlusIcon size={16} strokeWidth={1.5} />
-                          Create API Key
+                          创建 API 密钥
                         </button>
                       )}
                     </div>
@@ -354,11 +354,11 @@ export default function ApiKeysPage() {
                             required
                             value={newKeyName}
                             onChange={(e) => setNewKeyName(e.target.value)}
-                            placeholder="Key name (e.g., Claude Desktop MCP / CI Pipeline)"
+                            placeholder="密钥名称（例如：Claude Desktop MCP / CI 流水线）"
                             className="h-9 min-w-[220px] flex-1 rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
                           />
                           <select
-                            aria-label="Key expiration"
+                            aria-label="密钥有效期"
                             value={expiresInDays}
                             onChange={(e) => setExpiresInDays(e.target.value)}
                             className="h-9 rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground"
@@ -374,20 +374,20 @@ export default function ApiKeysPage() {
                             disabled={creating || selectedScopes.length === 0}
                             className="btn-gradient inline-flex h-9 cursor-pointer items-center rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
                           >
-                            {creating ? "Generating..." : "Generate Key"}
+                            {creating ? "生成中..." : "生成密钥"}
                           </button>
                           <button
                             type="button"
                             onClick={() => setCreatingOpen(false)}
                             className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
                           >
-                            Cancel
+                            取消
                           </button>
                         </div>
 
                         <div>
                           <div className="mb-2 text-xs font-medium text-muted-foreground">
-                            Granular Permissions (Scopes)
+                            细粒度权限范围（Scopes）
                           </div>
                           <div className="flex flex-wrap gap-3">
                             {SCOPE_OPTIONS.map((scope) => (
@@ -415,11 +415,10 @@ export default function ApiKeysPage() {
                           className="mb-4 text-muted-foreground"
                         />
                         <h3 className="mb-1 text-base font-semibold text-foreground">
-                          No API keys yet
+                          暂无 API 密钥
                         </h3>
                         <p className="mb-6 max-w-sm text-sm text-muted-foreground">
-                          Create your first API key to start making external API
-                          v1 and MCP connector requests.
+                          创建您的首个 API 密钥，即可开始调用外部 API v1 与 MCP 连接器接口。
                         </p>
                         {!creatingOpen && (
                           <button
@@ -428,7 +427,7 @@ export default function ApiKeysPage() {
                             className="btn-gradient inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
                           >
                             <PlusIcon size={16} strokeWidth={1.5} />
-                            Create API Key
+                            创建 API 密钥
                           </button>
                         )}
                       </div>
@@ -438,28 +437,28 @@ export default function ApiKeysPage() {
                           <thead className="border-b border-border bg-muted/60">
                             <tr>
                               <th className="px-4 py-2.5 text-left font-semibold">
-                                Name
+                                名称
                               </th>
                               <th className="px-4 py-2.5 text-left font-semibold">
-                                Key Prefix
+                                密钥前缀
                               </th>
                               <th className="px-4 py-2.5 text-left font-semibold">
-                                Scopes
+                                权限范围
                               </th>
                               <th className="px-4 py-2.5 text-center font-semibold">
-                                Requests
+                                请求次数
                               </th>
                               <th className="px-4 py-2.5 text-center font-semibold">
-                                Last Used
+                                最近使用
                               </th>
                               <th className="px-4 py-2.5 text-center font-semibold">
-                                Expires
+                                过期时间
                               </th>
                               <th className="px-4 py-2.5 text-center font-semibold">
-                                Status
+                                状态
                               </th>
                               <th className="px-4 py-2.5 text-right font-semibold">
-                                Action
+                                操作
                               </th>
                             </tr>
                           </thead>
@@ -499,25 +498,25 @@ export default function ApiKeysPage() {
                                 <td className="px-4 py-3 text-center text-xs text-muted-foreground tabular-nums">
                                   {k.lastUsedAt
                                     ? formatShortDateUtc(k.lastUsedAt)
-                                    : "Never"}
+                                    : "从未"}
                                 </td>
                                 <td className="px-4 py-3 text-center text-xs text-muted-foreground tabular-nums">
                                   {k.expiresAt
                                     ? formatShortDateUtc(k.expiresAt)
-                                    : "Never"}
+                                    : "永不过期"}
                                 </td>
                                 <td className="px-4 py-3 text-center">
                                   {k.revokedAt ? (
                                     <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
-                                      Revoked
+                                      已吊销
                                     </span>
                                   ) : isExpired ? (
                                     <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                      Expired
+                                      已过期
                                     </span>
                                   ) : (
                                     <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                      Active
+                                      生效中
                                     </span>
                                   )}
                                 </td>
@@ -529,7 +528,7 @@ export default function ApiKeysPage() {
                                       className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-destructive/30 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10"
                                     >
                                       <TrashIcon size={13} strokeWidth={1.6} />
-                                      Revoke
+                                      吊销
                                     </button>
                                   )}
                                 </td>
@@ -556,7 +555,7 @@ export default function ApiKeysPage() {
                     }}
                   >
                     <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                      Active API Keys
+                      生效中的 API 密钥
                     </div>
                     <div className="mt-2 text-2xl font-bold text-foreground tabular-nums">
                       {stats.activeKeys}
@@ -570,7 +569,7 @@ export default function ApiKeysPage() {
                     }}
                   >
                     <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                      Total Authenticated Requests
+                      累计鉴权请求次数
                     </div>
                     <div className="mt-2 text-2xl font-bold text-foreground tabular-nums">
                       {stats.totalRequests}
@@ -584,7 +583,7 @@ export default function ApiKeysPage() {
                     }}
                   >
                     <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold">
-                      MCP JSON-RPC 2.0 Endpoint
+                      MCP JSON-RPC 2.0 端点
                     </div>
                     <code className="mt-2 block font-mono text-sm font-semibold text-foreground">
                       POST {stats.mcpEndpoint}
@@ -606,15 +605,14 @@ export default function ApiKeysPage() {
       >
         <DialogContent className="max-w-md z-[12001] bg-background">
           <DialogHeader>
-            <DialogTitle>Revoke API key?</DialogTitle>
+            <DialogTitle>确认吊销 API 密钥？</DialogTitle>
             <DialogDescription>
-              Are you sure you want to permanently revoke{" "}
+              确定要永久吊销{" "}
               <span className="font-medium text-foreground">
                 {confirmRevokeKey?.name}
               </span>{" "}
-              (<span className="font-mono">{confirmRevokeKey?.keyPrefix}</span>
-              )? Any integrations or scripts using this key will immediately stop
-              authenticating.
+              （<span className="font-mono">{confirmRevokeKey?.keyPrefix}</span>
+              ）吗？所有使用该密钥的集成或脚本将立即失效，无法再通过身份验证。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -624,7 +622,7 @@ export default function ApiKeysPage() {
               onClick={() => setConfirmRevokeKey(null)}
               className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -632,7 +630,7 @@ export default function ApiKeysPage() {
               onClick={() => void executeRevoke()}
               className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
             >
-              {revoking ? "Revoking..." : "Revoke key"}
+              {revoking ? "吊销中..." : "确认吊销"}
             </button>
           </DialogFooter>
         </DialogContent>
@@ -655,17 +653,16 @@ export default function ApiKeysPage() {
               id="api-keys-upgrade-gate-title"
               className="mb-2 text-lg font-semibold"
             >
-              API keys are not available on your plan
+              当前套餐不支持 API 密钥功能
             </h2>
             <p className="mb-6 text-sm text-muted-foreground">
-              Automate Chat2Geo with API access, personal API keys, and
-              metered request limits on a paid Pro plan.
+              升级至付费 Pro 套餐，解锁 Chat2Geo API 访问权限、个人 API 密钥及高额度请求配额，实现自动化工作流。
             </p>
             <Link
               href="/billing/renew"
               className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
-              <span>Upgrade to Pro</span>
+              <span>升级至 Pro</span>
               <ChevronRightIcon size={14} strokeWidth={1.5} />
             </Link>
             <div className="mt-3">
@@ -676,7 +673,7 @@ export default function ApiKeysPage() {
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 <ApiDocBookIcon size={14} strokeWidth={1.5} />
-                <span>View API documentation</span>
+                <span>查看 API 文档</span>
               </Link>
             </div>
           </div>

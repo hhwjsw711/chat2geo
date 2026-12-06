@@ -30,9 +30,9 @@ interface StudioContentsPaneProps {
 }
 
 const BASEMAP_LABELS: Record<StudioBasemapId, string> = {
-  satellite: "Satellite",
-  roadmap: "Streets",
-  hybrid: "Hybrid",
+  satellite: "卫星影像",
+  roadmap: "街道地图",
+  hybrid: "混合底图",
 };
 
 function LayerCheckbox({
@@ -145,12 +145,12 @@ function SortableLayerRow({
       >
         <button
           type="button"
-          aria-label={`Reorder ${layer.name}`}
+          aria-label={`调整图层 ${layer.name} 顺序`}
           {...attributes}
           {...listeners}
           onClick={(e) => e.stopPropagation()}
           className="flex h-5 w-3 shrink-0 cursor-grab items-center justify-center text-muted-foreground/60 hover:text-foreground active:cursor-grabbing"
-          title="Drag to reorder layer"
+          title="拖动以调整图层顺序"
         >
           <svg
             width="10"
@@ -171,7 +171,7 @@ function SortableLayerRow({
         <LayerCheckbox
           id={`studio-layer-${layer.id}`}
           checked={layer.visible}
-          ariaLabel={`Show ${layer.name}`}
+          ariaLabel={`显示图层 ${layer.name}`}
           onChange={onToggleVisibility}
         />
         <span
@@ -188,7 +188,7 @@ function SortableLayerRow({
           {idx > 0 && (
             <button
               type="button"
-              title="Move up"
+              title="上移"
               onClick={(e) => {
                 e.stopPropagation();
                 onMove("up");
@@ -201,7 +201,7 @@ function SortableLayerRow({
           {idx < total - 1 && (
             <button
               type="button"
-              title="Move down"
+              title="下移"
               onClick={(e) => {
                 e.stopPropagation();
                 onMove("down");
@@ -213,7 +213,7 @@ function SortableLayerRow({
           )}
           <button
             type="button"
-            title="Remove layer"
+            title="移除图层"
             onClick={(e) => {
               e.stopPropagation();
               onRemove();
@@ -228,7 +228,7 @@ function SortableLayerRow({
       {selected && layer.kind !== "table" && (
         <div className="ml-8 mr-1.5 mb-1.5 rounded-md border border-border/60 bg-muted/40 px-2 py-1.5">
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>Opacity</span>
+            <span>不透明度</span>
             <span className="tabular-nums font-medium text-foreground">
               {opacityPct}%
             </span>
@@ -237,7 +237,7 @@ function SortableLayerRow({
             type="range"
             min={0}
             max={100}
-            aria-label={`${layer.name} opacity`}
+            aria-label={`${layer.name} 不透明度`}
             value={opacityPct}
             onChange={(e) => onSetOpacity(Number(e.target.value) / 100)}
             className="mt-1 h-1.5 w-full cursor-pointer accent-foreground"
@@ -306,16 +306,16 @@ export default function StudioContentsPane({
 
   return (
     <section
-      aria-label="Contents"
+      aria-label="图层目录"
       className="flex h-full min-h-0 flex-col bg-background"
     >
       <header className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-muted/50 pr-1 pl-3">
-        <h2 className="text-[13px] font-semibold">Contents</h2>
+        <h2 className="text-[13px] font-semibold">图层目录</h2>
         <div className="ml-auto flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => setContentsOpen(false)}
-            aria-label="Close Contents"
+            aria-label="关闭图层目录"
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none hover:bg-hover h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <svg
@@ -343,7 +343,7 @@ export default function StudioContentsPane({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-2 pt-2 pb-3">
           <p className="px-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-            Drawing order
+            绘制顺序
           </p>
 
           <button
@@ -374,7 +374,7 @@ export default function StudioContentsPane({
                 strokeWidth="2.2"
               />
             </svg>
-            Map
+            地图
           </button>
 
           {mapExpanded && (
@@ -385,7 +385,7 @@ export default function StudioContentsPane({
               accessibility={{
                 screenReaderInstructions: {
                   draggable:
-                    "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel.",
+                    "按空格键选中可拖动项，使用方向键移动位置，再次按空格键放置，或按 Esc 键取消。",
                 },
               }}
             >
@@ -395,7 +395,7 @@ export default function StudioContentsPane({
               >
                 <ul
                   id="studio-contents-layers"
-                  aria-label="Layers"
+                  aria-label="图层列表"
                   className="mt-0.5 space-y-px"
                 >
                   {layers.map((layer, idx) => (
@@ -421,7 +421,7 @@ export default function StudioContentsPane({
                     <LayerCheckbox
                       id="studio-basemap-checkbox"
                       checked={basemapVisible}
-                      ariaLabel="Show the basemap"
+                      ariaLabel="显示底图"
                       onChange={() => setBasemapVisible(!basemapVisible)}
                     />
                     <StudioBasemap16Icon />
@@ -429,7 +429,7 @@ export default function StudioContentsPane({
                       htmlFor="studio-basemap-checkbox"
                       className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 text-[13px]"
                     >
-                      <span>Basemap</span>
+                      <span>底图</span>
                       <span className="truncate text-xs text-muted-foreground">
                         {BASEMAP_LABELS[basemap]}
                       </span>

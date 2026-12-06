@@ -672,8 +672,8 @@ function ensureUserDefaultProject(
   const created: BackendProject = {
     id: userId === LOCAL_DEV_USER_ID ? DEFAULT_PROJECT_ID : crypto.randomUUID(),
     userId,
-    name: "Personal Workspace",
-    description: "System-generated personal workspace created on first use.",
+    name: "个人工作区",
+    description: "首次使用时由系统自动创建的个人工作区。",
     icon: "folder",
     visibility: "private",
     isSystemDefault: true,
@@ -713,7 +713,7 @@ export function createProject(
   const project: BackendProject = {
     id: crypto.randomUUID(),
     userId,
-    name: input.name.trim() || "Untitled Project",
+    name: input.name.trim() || "未命名项目",
     description: (input.description ?? "").trim(),
     icon: (input.icon ?? "folder").trim() || "folder",
     visibility: input.visibility ?? "private",
@@ -868,7 +868,7 @@ function upsertChatSessionInStore(
     userId,
     projectId: resolvedProject.id,
     projectName: resolvedProject.name,
-    title: input.title ?? "New Analysis",
+    title: input.title ?? "新分析",
     roiName: input.roiName,
     roiPolygon: input.roiPolygon,
     messages: [],
@@ -1474,10 +1474,10 @@ export function createTask(
     userId,
     projectId: ownedProject.id,
     projectName: ownedProject.name,
-    title: input.title.trim() || "Scheduled Analysis",
+    title: input.title.trim() || "定时分析任务",
     prompt: input.prompt.trim(),
     analysisType: input.analysisType ?? "lulc_dynamic_world",
-    location: input.location?.trim() || "Custom ROI",
+    location: input.location?.trim() || "自定义研究区",
     kind,
     cronExpression,
     status: input.status ?? (kind === "run" ? "completed" : "active"),
@@ -1767,7 +1767,7 @@ export function createDocumentGroup(
   const group: BackendDocumentGroup = {
     id: crypto.randomUUID(),
     userId,
-    name: name.trim() || "Untitled Group",
+    name: name.trim() || "未命名分组",
     createdAt: new Date().toISOString(),
   };
   store.documentGroups.push(group);

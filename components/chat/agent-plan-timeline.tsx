@@ -57,15 +57,15 @@ export default function AgentPlanTimeline({
             className="group flex max-w-full cursor-pointer select-none items-center gap-1.5"
           >
             <span className="truncate text-sm font-medium text-foreground/60 transition-colors group-hover:text-foreground/90">
-              {status === "streaming" ? "Working…" : workedLabel}
+              {status === "streaming" ? "分析中…" : workedLabel}
             </span>
             {status === "streaming" && (
               <span
                 data-testid="narrative-working-elapsed"
-                aria-label="Elapsed time"
+                aria-label="已用时间"
                 className="shrink-0 text-xs tabular-nums text-foreground/40"
               >
-                {elapsedSeconds}s
+                {elapsedSeconds} 秒
               </span>
             )}
             <svg
@@ -96,7 +96,7 @@ export default function AgentPlanTimeline({
               {plan.length > 0 && (
                 <div className="w-full max-w-[12.5rem] md:max-w-[15.625rem] lg:max-w-[18.75rem] xl:max-w-[21.875rem] rounded-lg bg-transparent px-2.5 py-2 mb-1">
                   <span className="block text-[11px] font-semibold uppercase tracking-wider text-foreground/40">
-                    Plan
+                    执行计划
                   </span>
                   <div className="mt-1.5 ml-2">
                     <div className="flex flex-col">
@@ -277,7 +277,7 @@ export default function AgentPlanTimeline({
                   data-testid="narrative-between-tools-thinking"
                 >
                   <span className="block text-sm font-medium text-shimmer-loading">
-                    Thinking...
+                    正在思考...
                   </span>
                 </div>
               )}

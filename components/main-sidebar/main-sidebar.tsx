@@ -54,6 +54,15 @@ import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import { resetChatStores } from "@/utils/reset-chat-stores";
 
+const PLAN_LABELS_ZH: Record<string, string> = {
+  Trial: "免费试用",
+  Free: "免费版",
+  Starter: "入门版",
+  Pro: "专业版",
+  Team: "团队版",
+  Enterprise: "企业版",
+};
+
 const NAV_ITEMS: Array<{
   label: string;
   page: Pages;
@@ -61,58 +70,58 @@ const NAV_ITEMS: Array<{
   matchPrefix?: string;
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 }> = [
-  { label: "New Chat", page: Pages.NewChat, href: "/", icon: NewChatIcon },
+  { label: "新对话", page: Pages.NewChat, href: "/", icon: NewChatIcon },
   {
-    label: "Chat History",
+    label: "对话历史",
     page: Pages.ChatHistory,
     href: "/chat-history",
     matchPrefix: "/chat-history",
     icon: ChatHistoryIcon,
   },
   {
-    label: "Projects",
+    label: "项目",
     page: Pages.Projects,
     href: "/projects",
     matchPrefix: "/projects",
     icon: FolderIcon,
   },
   {
-    label: "Studio",
+    label: "空间工作室",
     page: Pages.Studio,
     href: "/studio",
     matchPrefix: "/studio",
     icon: StudioIcon,
   },
   {
-    label: "Tasks",
+    label: "定时任务",
     page: Pages.Tasks,
     href: "/tasks",
     matchPrefix: "/tasks",
     icon: TasksIcon,
   },
   {
-    label: "Knowledge Base",
+    label: "知识库",
     page: Pages.KnowledgeBase,
     href: "/knowledge-base",
     matchPrefix: "/knowledge-base",
     icon: KnowledgeBaseIcon,
   },
   {
-    label: "Integrations",
+    label: "外部集成",
     page: Pages.Integrations,
     href: "/integrations",
     matchPrefix: "/integrations",
     icon: IntegrationsIcon,
   },
   {
-    label: "Usage & Plan",
+    label: "用量与套餐",
     page: Pages.UsagePlan,
     href: "/usage",
     matchPrefix: "/usage",
     icon: UsagePlanIcon,
   },
   {
-    label: "API Keys",
+    label: "API 密钥",
     page: Pages.ApiKeys,
     href: "/api-keys",
     matchPrefix: "/api-keys",
@@ -142,7 +151,7 @@ export default function MainSidebar() {
   const moveChatsToProject = useWorkspaceStore((s) => s.moveChatsToProject);
   const openSettings = useWorkspaceStore((s) => s.openSettings);
 
-  const userName = useUserStore((s) => s.userName) || "Account";
+  const userName = useUserStore((s) => s.userName) || "账户";
   const licenseStartDate = useUserStore((s) => s.licenseStartDate);
   const licenseEndDate = useUserStore((s) => s.licenseEndDate);
 
@@ -216,8 +225,10 @@ export default function MainSidebar() {
   }, [pathname]);
 
   const isTrialPlan = !currentPlan || currentPlan === "Trial";
-  const planCardTitle = isTrialPlan ? "Free trial" : `${currentPlan} plan`;
-  const planCardCta = isTrialPlan ? "Subscribe" : "Manage plan";
+  const planCardTitle = isTrialPlan
+    ? "免费试用"
+    : `${PLAN_LABELS_ZH[currentPlan] ?? currentPlan}套餐`;
+  const planCardCta = isTrialPlan ? "立即订阅" : "管理套餐";
 
   const licenseStats = mounted
     ? computeLicensePeriodStats(licenseStartDate, licenseEndDate)
@@ -228,14 +239,12 @@ export default function MainSidebar() {
   const daysRemainingLabel = licenseStats
     ? licenseStats.isExpired
       ? isTrialPlan
-        ? "Trial ended"
-        : "Period ended"
-      : `${licenseStats.daysRemaining} ${
-          licenseStats.daysRemaining === 1 ? "day" : "days"
-        } remaining`
+        ? "试用已结束"
+        : "周期已结束"
+      : `剩余 ${licenseStats.daysRemaining} 天`
     : isTrialPlan
-      ? "Trial active"
-      : "Active";
+      ? "试用中"
+      : "生效中";
 
   useEffect(() => {
     if (!projectsHydrated) {
@@ -315,7 +324,7 @@ export default function MainSidebar() {
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize sidebar"
+          aria-label="调整侧边栏宽度"
           aria-valuemin={208}
           aria-valuemax={384}
           aria-valuenow={sidebarWidth}
@@ -349,7 +358,7 @@ export default function MainSidebar() {
               type="button"
               onClick={() => handleNavClick(Pages.NewChat, "/")}
               className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-foreground transition-opacity hover:opacity-80"
-              aria-label="Chat2Geo Home"
+              aria-label="Chat2Geo 首页"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -377,7 +386,7 @@ export default function MainSidebar() {
               <button
                 type="button"
                 onClick={toggleSidebarCollapse}
-                aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                aria-label={isSidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
                 className={`flex cursor-pointer items-center text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground justify-center rounded-sm ${
                   isSidebarCollapsed ? "h-8 w-8" : "p-2"
                 }`}
@@ -390,7 +399,7 @@ export default function MainSidebar() {
               </button>
             </TooltipTrigger>
             <TooltipContent side="right">
-              {isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              {isSidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
             </TooltipContent>
           </Tooltip>
         </div>
@@ -458,14 +467,14 @@ export default function MainSidebar() {
                   >
                     <span>
                       <span className="inline-flex items-center gap-1.5">
-                        Projects
+                        项目
                       </span>
                     </span>
                     <button
                       type="button"
                       onClick={() => router.push("/projects?new=1")}
-                      aria-label="New project"
-                      title="New project"
+                      aria-label="新建项目"
+                      title="新建项目"
                       className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-[hsl(var(--hover))] hover:text-foreground group-hover/proj-hdr:opacity-100 focus-visible:opacity-100"
                     >
                       +
@@ -543,7 +552,7 @@ export default function MainSidebar() {
                                       handleNavClick(Pages.NewChat, "/");
                                     }}
                                     className="flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
-                                    aria-label={`Create a new chat in ${project.name}`}
+                                    aria-label={`在「${project.name}」中新建对话`}
                                   >
                                     <NewChatIcon
                                       size={15}
@@ -552,7 +561,7 @@ export default function MainSidebar() {
                                     />
                                   </button>
                                 </TooltipTrigger>
-                                <TooltipContent side="top">New chat in {project.name}</TooltipContent>
+                                <TooltipContent side="top">在「{project.name}」中新建对话</TooltipContent>
                               </Tooltip>
 
                               <DropdownMenu
@@ -567,7 +576,7 @@ export default function MainSidebar() {
                                       <button
                                         type="button"
                                         className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
-                                        aria-label={`Open project actions for ${project.name}`}
+                                        aria-label={`打开「${project.name}」的项目操作菜单`}
                                       >
                                         <MoreVerticalIcon
                                           size={15}
@@ -577,7 +586,7 @@ export default function MainSidebar() {
                                       </button>
                                     </DropdownMenuTrigger>
                                   </TooltipTrigger>
-                                  <TooltipContent side="top">Project actions</TooltipContent>
+                                  <TooltipContent side="top">项目操作</TooltipContent>
                                 </Tooltip>
                                 <DropdownMenuContent
                                   align="start"
@@ -589,7 +598,7 @@ export default function MainSidebar() {
                                     className="gap-2 cursor-pointer"
                                   >
                                     <NewChatIcon size={15} strokeWidth={1.1} />
-                                    Edit project
+                                    编辑项目
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     disabled={project.isSystemDefault}
@@ -603,7 +612,7 @@ export default function MainSidebar() {
                                     className="gap-2 cursor-pointer text-destructive focus:text-destructive"
                                   >
                                     <TrashIcon size={15} strokeWidth={1.1} />
-                                    Delete project
+                                    删除项目
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -648,7 +657,7 @@ export default function MainSidebar() {
                                               setRenamingChatId(null);
                                             }
                                           }}
-                                          aria-label="Rename chat"
+                                          aria-label="重命名对话"
                                           className="h-6 w-full rounded-sm border border-ring bg-background px-2 text-xs text-foreground focus:outline-none"
                                         />
                                       </form>
@@ -698,7 +707,7 @@ export default function MainSidebar() {
                                               <button
                                                 type="button"
                                                 className="cursor-pointer flex h-6 w-6 items-center justify-center rounded-sm text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
-                                                aria-label={`Open chat actions for ${c.title}`}
+                                                aria-label={`打开「${c.title}」的对话操作菜单`}
                                               >
                                                 <MoreVerticalIcon
                                                   size={13}
@@ -726,13 +735,13 @@ export default function MainSidebar() {
                                                 className="gap-2 cursor-pointer"
                                               >
                                                 <Pencil className="h-3.5 w-3.5" />
-                                                Rename chat
+                                                重命名对话
                                               </DropdownMenuItem>
                                               {projects.length > 1 && (
                                                 <DropdownMenuSub>
                                                   <DropdownMenuSubTrigger className="gap-2 cursor-pointer">
                                                     <FolderInput className="h-3.5 w-3.5" />
-                                                    Move to project
+                                                    移动到项目
                                                   </DropdownMenuSubTrigger>
                                                   <DropdownMenuSubContent className="z-[13001] min-w-[168px]">
                                                     {projects
@@ -772,7 +781,7 @@ export default function MainSidebar() {
                                                 className="gap-2 cursor-pointer text-destructive focus:text-destructive"
                                               >
                                                 <TrashIcon size={14} strokeWidth={1.1} />
-                                                Delete chat
+                                                删除对话
                                               </DropdownMenuItem>
                                             </DropdownMenuContent>
                                           </DropdownMenu>
@@ -934,13 +943,13 @@ export default function MainSidebar() {
         <DialogContent className="max-w-sm z-[13001] bg-background">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">
-              {confirmDelete?.kind === "project" ? "Delete project?" : "Delete chat?"}
+              {confirmDelete?.kind === "project" ? "确定删除项目？" : "确定删除对话？"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               {confirmDelete?.kind === "project"
-                ? `Are you sure you want to delete "${confirmDelete.name}"? Any chats inside will be moved back to your Personal Workspace.`
+                ? `确定要删除项目「${confirmDelete.name}」吗？其中的对话将移回您的个人工作区。`
                 : confirmDelete?.kind === "chat"
-                  ? `Are you sure you want to permanently delete "${confirmDelete.title}"? This action cannot be undone.`
+                  ? `确定要永久删除对话「${confirmDelete.title}」吗？此操作无法撤销。`
                   : ""}
             </DialogDescription>
           </DialogHeader>
@@ -950,7 +959,7 @@ export default function MainSidebar() {
               onClick={() => setConfirmDelete(null)}
               className="inline-flex h-9 cursor-pointer items-center justify-center rounded-sm border border-input bg-transparent px-3.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -966,7 +975,7 @@ export default function MainSidebar() {
               }}
               className="inline-flex h-9 cursor-pointer items-center justify-center rounded-sm bg-destructive px-3.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
             >
-              Delete
+              删除
             </button>
           </DialogFooter>
         </DialogContent>

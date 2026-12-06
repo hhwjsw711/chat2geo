@@ -18,7 +18,7 @@ const geistMono = localFont({
 // Define metadata for the root layout
 export const metadata = {
   title: "Chat2Geo",
-  description: "AI-powered geospatial intelligence & analytics",
+  description: "AI 驱动的地理空间智能与分析平台",
   icons: {
     icon: "/favicon.ico",
     apple: "/apple-touch-icon.png",
@@ -31,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="zh-CN" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
         <ThemeProvider
           attribute="class"

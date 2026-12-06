@@ -68,23 +68,23 @@ const SOURCE_TABS: Array<{
 }> = [
   {
     id: "outputs",
-    label: "Analysis outputs",
-    emptyText: "No analysis outputs yet. Run an analysis in Chat to populate outputs.",
+    label: "分析结果",
+    emptyText: "暂无分析结果。请在对话中运行空间分析以生成图层。",
   },
   {
     id: "uploads",
-    label: "Uploaded files",
-    emptyText: "No uploaded geospatial or tabular files yet.",
+    label: "上传文件",
+    emptyText: "暂无已上传的空间数据或表格文件。",
   },
   {
     id: "regions",
-    label: "Regions of interest",
-    emptyText: "No saved regions of interest yet. Draw an ROI on the map first.",
+    label: "兴趣区",
+    emptyText: "暂无已保存的兴趣区。请先在地图上绘制兴趣区。",
   },
   {
     id: "connected",
-    label: "Connected accounts",
-    emptyText: "Connect ArcGIS Online, Google Drive, or OneDrive in Integrations.",
+    label: "已关联账户",
+    emptyText: "请在「集成」页面关联 ArcGIS Online、Google Drive 或 OneDrive。",
   },
 ];
 
@@ -196,7 +196,7 @@ async function kbDocToStudioLayer(
           fields: Array.from(fieldsSet),
           bbox: safeBbox(fc),
           crs: "EPSG:4326",
-          sourceName: "Knowledge Base",
+          sourceName: "知识库",
           addedAt: now,
         };
       }
@@ -242,7 +242,7 @@ async function kbDocToStudioLayer(
             fields: headers,
             bbox: safeBbox(fc),
             crs: "EPSG:4326",
-            sourceName: "Knowledge Base",
+            sourceName: "知识库",
             addedAt: now,
           };
         }
@@ -257,7 +257,7 @@ async function kbDocToStudioLayer(
         rows,
         fields: headers,
         crs: "Tabular",
-        sourceName: "Knowledge Base",
+        sourceName: "知识库",
         addedAt: now,
       };
     }
@@ -280,7 +280,7 @@ async function kbDocToStudioLayer(
     ],
     fields: ["document", "type", "size_bytes", "content"],
     crs: "Tabular",
-    sourceName: "Knowledge Base",
+    sourceName: "知识库",
     addedAt: now,
   };
 }
@@ -377,7 +377,7 @@ export default function StudioAssetsLibraryModal({
           source: "outputs",
           name: layer.name,
           subtitle: `${session.projectName} · ${layer.kind.toUpperCase()} · ${layer.createdAt}`,
-          badge: layer.geojson ? "Vector" : "Raster",
+          badge: layer.geojson ? "矢量" : "栅格",
           projectId: session.projectId,
           projectName: session.projectName,
           createdAt: layer.createdAt,
@@ -406,10 +406,10 @@ export default function StudioAssetsLibraryModal({
         id: `upl-roi-${roi.id}`,
         source: "uploads",
         name: roi.name,
-        subtitle: `Uploaded GeoJSON · ${geom.type}`,
+        subtitle: `已上传 GeoJSON · ${geom.type}`,
         badge: "GeoJSON",
         toStudioLayer: (count) =>
-          roiGeometryToStudioLayer(roi.id, roi.name, geom, "Uploaded file", count),
+          roiGeometryToStudioLayer(roi.id, roi.name, geom, "已上传文件", count),
       });
     });
 
@@ -420,12 +420,12 @@ export default function StudioAssetsLibraryModal({
           ? "GeoJSON"
           : ext === "csv"
           ? "CSV"
-          : "Document";
+          : "文档";
       items.push({
         id: `upl-doc-${doc.id}`,
         source: "uploads",
         name: doc.name,
-        subtitle: `Knowledge Base · ${doc.mimeType || "Document"}${
+        subtitle: `知识库 · ${doc.mimeType || "文档"}${
           doc.sizeBytes ? ` · ${Math.max(1, Math.round(doc.sizeBytes / 1024))} KB` : ""
         }`,
         badge,
@@ -464,14 +464,20 @@ export default function StudioAssetsLibraryModal({
     }
 
     mergedRois.forEach((roi) => {
+      const roiSourceLabel =
+        roi.source === "drawn"
+          ? "手动绘制"
+          : roi.source === "attached"
+          ? "已上传"
+          : "已保存";
       items.push({
         id: `roi-${roi.id}`,
         source: "regions",
         name: roi.name,
-        subtitle: `Saved ROI (${roi.source}) · ${roi.geometry.type}`,
-        badge: "ROI",
+        subtitle: `已保存兴趣区（${roiSourceLabel}）· ${roi.geometry.type}`,
+        badge: "兴趣区",
         toStudioLayer: (count) =>
-          roiGeometryToStudioLayer(roi.id, roi.name, roi.geometry, "Saved ROI", count),
+          roiGeometryToStudioLayer(roi.id, roi.name, roi.geometry, "已保存兴趣区", count),
       });
     });
 
@@ -528,7 +534,7 @@ export default function StudioAssetsLibraryModal({
               : provider === "google_drive"
               ? "Google Drive"
               : "Microsoft OneDrive",
-          account: status.accountLabel || "Connected",
+          account: status.accountLabel || "已关联",
         })),
     [integrations]
   );
@@ -539,8 +545,8 @@ export default function StudioAssetsLibraryModal({
     SOURCE_TABS.find((t) => t.id === sourceTab) ?? SOURCE_TABS[0];
   const selectedProjectLabel =
     projectFilter === "all"
-      ? "All projects"
-      : projects.find((p) => p.id === projectFilter)?.name ?? "All projects";
+      ? "全部项目"
+      : projects.find((p) => p.id === projectFilter)?.name ?? "全部项目";
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -562,16 +568,16 @@ export default function StudioAssetsLibraryModal({
           if (layer.bbox) lastBbox = layer.bbox;
           addJob({
             id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            title: `Add ${item.name}`,
+            title: `添加 ${item.name}`,
             category: "data",
             status: "completed",
-            detail: `Loaded from Assets Library (${layer.featureCount.toLocaleString("en-US")} ${
+            detail: `已从资产库加载（${layer.featureCount.toLocaleString("zh-CN")} ${
               layer.kind === "table"
-                ? "rows"
+                ? "行记录"
                 : layer.kind === "raster"
-                ? "cells"
-                : "features"
-            })`,
+                ? "个像元"
+                : "个要素"
+            }）`,
             createdAt: new Date().toISOString(),
             durationMs: Math.max(1, Math.round(performance.now() - start)),
             outputLayerId: layer.id,
@@ -579,10 +585,10 @@ export default function StudioAssetsLibraryModal({
         } catch (err) {
           addJob({
             id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            title: `Add ${item.name}`,
+            title: `添加 ${item.name}`,
             category: "data",
             status: "failed",
-            detail: err instanceof Error ? err.message : "Failed to load asset",
+            detail: err instanceof Error ? err.message : "加载资产失败",
             createdAt: new Date().toISOString(),
           });
         }
@@ -622,15 +628,13 @@ export default function StudioAssetsLibraryModal({
             id="studio-assets-library-title"
             className="text-lg font-semibold leading-none tracking-tight"
           >
-            Assets Library
+            资产库
           </h2>
           <p
             id="studio-assets-library-desc"
             className="text-sm text-muted-foreground"
           >
-            Add files from your analyses, uploads, regions and connected
-            accounts as layers. They download to this browser; the originals
-            stay as they are.
+            将分析结果、上传文件、兴趣区及已关联账户中的文件作为图层添加到地图。数据仅加载至当前浏览器，原始文件保持不变。
           </p>
         </div>
 
@@ -638,7 +642,7 @@ export default function StudioAssetsLibraryModal({
         <div className="flex min-h-0 flex-1 border-t border-[hsl(var(--sidebar-border))]">
           {/* Left Source Navigation */}
           <nav
-            aria-label="Assets library sources"
+            aria-label="资产库来源"
             className="w-56 shrink-0 space-y-0.5 border-r border-[hsl(var(--sidebar-border))] p-3"
           >
             {SOURCE_TABS.map((tab) => {
@@ -668,7 +672,7 @@ export default function StudioAssetsLibraryModal({
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex items-center gap-3 px-4 py-3">
               <label htmlFor="studio-assets-search" className="sr-only">
-                Find a file
+                搜索文件
               </label>
               <div className="relative min-w-0 flex-1">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
@@ -679,7 +683,7 @@ export default function StudioAssetsLibraryModal({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Find by name, analysis or project"
+                  placeholder="按名称、分析任务或项目搜索"
                   className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10"
                 />
               </div>
@@ -691,7 +695,7 @@ export default function StudioAssetsLibraryModal({
                     role="combobox"
                     aria-expanded={projectMenuOpen}
                     aria-controls="studio-assets-project-listbox"
-                    aria-label="Project"
+                    aria-label="筛选项目"
                     onClick={() => setProjectMenuOpen(!projectMenuOpen)}
                     className="flex h-10 w-full cursor-pointer items-center justify-between rounded-md border border-input bg-input-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                   >
@@ -723,7 +727,7 @@ export default function StudioAssetsLibraryModal({
                           projectFilter === "all" ? "font-medium bg-hover" : ""
                         }`}
                       >
-                        All projects
+                        全部项目
                       </button>
                       {projects.map((p) => (
                         <button
@@ -751,7 +755,7 @@ export default function StudioAssetsLibraryModal({
             <div className="min-h-0 flex-1 overflow-y-auto border-t border-[hsl(var(--sidebar-border))]">
               {loadingRemote && visibleItems.length === 0 ? (
                 <div className="flex h-full items-center justify-center px-4 py-10 text-sm text-muted-foreground">
-                  Loading workspace assets...
+                  正在加载工作区资产...
                 </div>
               ) : visibleItems.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-3 px-6 py-10 text-center text-sm text-muted-foreground">
@@ -759,15 +763,13 @@ export default function StudioAssetsLibraryModal({
                   connectedIntegrationList.length > 0 ? (
                     <>
                       <p className="font-medium text-foreground">
-                        Connected providers:{" "}
+                        已关联服务：{" "}
                         {connectedIntegrationList
                           .map((c) => `${c.label} (${c.account})`)
-                          .join(", ")}
+                          .join("、")}
                       </p>
                       <p className="max-w-md text-xs text-muted-foreground">
-                        Import geospatial files directly via Add Data → Local
-                        File (GeoJSON, Shapefile ZIP, GeoTIFF, KML, GPX, CSV),
-                        or manage OAuth provider connections in Integrations.
+                        您可通过「添加数据 → 从本地电脑添加」直接导入空间数据（支持 GeoJSON、Shapefile ZIP、GeoTIFF、KML、GPX、CSV），或在「集成」页面管理 OAuth 服务连接。
                       </p>
                     </>
                   ) : (
@@ -783,7 +785,7 @@ export default function StudioAssetsLibraryModal({
                         }}
                         className="inline-flex h-8 cursor-pointer items-center rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-hover"
                       >
-                        Manage integrations
+                        管理集成
                       </button>
                     </div>
                   )}
@@ -848,17 +850,15 @@ export default function StudioAssetsLibraryModal({
         <div className="flex items-center gap-2 border-t border-[hsl(var(--sidebar-border))] px-6 py-4">
           <p className="mr-2 min-w-0 flex-1 text-xs leading-[18px] text-muted-foreground">
             {selectedItems.length > 0
-              ? `${selectedItems.length} ${
-                  selectedItems.length === 1 ? "asset" : "assets"
-                } selected. Each opens as a layer in Contents.`
-              : "Choose the files to add. Each opens as a layer in Contents."}
+              ? `已选择 ${selectedItems.length} 项资产，每项将作为独立图层添加到图层目录。`
+              : "选择要添加的文件，每项将作为独立图层添加到图层目录。"}
           </p>
           <button
             type="button"
             onClick={() => setOpen(false)}
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors hover:bg-hover hover:text-accent-foreground h-9 px-3 rounded-full focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Cancel
+            取消
           </button>
           <button
             type="button"
@@ -867,8 +867,8 @@ export default function StudioAssetsLibraryModal({
             className="btn-gradient inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium whitespace-nowrap text-background transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
           >
             {addingAssets
-              ? "Adding..."
-              : `Add${selectedItems.length > 0 ? ` (${selectedItems.length})` : ""}`}
+              ? "添加中..."
+              : `添加${selectedItems.length > 0 ? `（${selectedItems.length}）` : ""}`}
           </button>
         </div>
 
@@ -879,7 +879,7 @@ export default function StudioAssetsLibraryModal({
           className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
         >
           <CloseIcon size={16} />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">关闭</span>
         </button>
       </div>
     </div>

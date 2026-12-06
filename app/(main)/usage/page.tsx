@@ -42,7 +42,7 @@ export default function UsagePage() {
     try {
       const res = await fetch("/api/v1/usage");
       if (!res.ok) {
-        setLoadError(`Unable to load usage telemetry (HTTP ${res.status}).`);
+        setLoadError(`无法加载用量数据（HTTP ${res.status}）。`);
         return;
       }
       const data = (await res.json()) as { usage?: BackendUsageSummary };
@@ -50,7 +50,7 @@ export default function UsagePage() {
         setUsage(data.usage);
       }
     } catch {
-      setLoadError("Network error while loading usage telemetry.");
+      setLoadError("加载用量数据时发生网络错误。");
     } finally {
       setIsLoading(false);
     }
@@ -62,7 +62,7 @@ export default function UsagePage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("checkout") === "success") {
-        toast.success("Payment completed — your plan and credits are syncing.");
+        toast.success("支付已完成，正在同步您的套餐与积分。");
         void useUserStore.getState().fetchAndSetUsage();
         params.delete("checkout");
         const nextUrl = `${window.location.pathname}${
@@ -76,7 +76,11 @@ export default function UsagePage() {
   const plan = usage?.plan ?? (isLoading ? "Loading" : "Essentials");
   const normalizedPlan = plan.toLowerCase();
   const isTrialView = normalizedPlan === "trial";
-  const displayPlan = isTrialView ? "Essentials" : plan;
+  const displayPlan = isTrialView
+    ? "Essentials"
+    : plan === "Loading"
+    ? "加载中..."
+    : plan;
   const licenseStart = usage?.licenseStart || storeLicenseStart || "";
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
 
@@ -129,10 +133,10 @@ export default function UsagePage() {
       >
         <div className="container mx-auto flex min-h-full max-w-6xl flex-col px-6 pt-10 pb-12">
           <h1 className="text-2xl text-foreground font-bold mb-2">
-            Usage &amp; Plan Details
+            用量与套餐详情
           </h1>
           <p className="text-muted-foreground text-sm mb-4">
-            Monitor your usage and plan limits across all features
+            查看各项功能的实时用量与套餐配额
           </p>
           <div
             data-orientation="horizontal"
@@ -148,7 +152,7 @@ export default function UsagePage() {
                 onClick={() => void loadUsage()}
                 className="cursor-pointer rounded-md border border-destructive/40 px-3 py-1 text-xs font-medium hover:bg-destructive/10"
               >
-                Retry
+                重试
               </button>
             </div>
           )}
@@ -178,20 +182,20 @@ export default function UsagePage() {
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
                   <h2 className="text-base font-semibold text-foreground">
-                    Subscription Overview
+                    订阅概览
                   </h2>
                   <p className="text-sm text-muted-foreground mt-0.5">
-                    Your current plan and billing period
+                    当前套餐及计费周期
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                   <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))]">
                     <span className="text-xs font-semibold tracking-wide text-foreground capitalize">
-                      {displayPlan} Plan
+                      {displayPlan === "加载中..." ? displayPlan : `${displayPlan} 套餐`}
                     </span>
                   </div>
                   <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-300">
-                    {isTrialView ? "Trial" : "Active"}
+                    {isTrialView ? "试用中" : "生效中"}
                   </div>
                 </div>
               </div>
@@ -199,15 +203,13 @@ export default function UsagePage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 divide-y md:divide-y-0 md:divide-x divide-[hsl(var(--sidebar-border))]">
                 <div className="md:pr-6 pb-4 md:pb-0">
                   <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold mb-2">
-                    {isTrialView ? "Trial Period" : "Billing Period"}
+                    {isTrialView ? "试用周期" : "计费周期"}
                   </div>
                   <div className="text-lg font-semibold text-foreground mb-2 tabular-nums">
                     {periodStats
                       ? periodStats.isExpired
-                        ? "Period ended"
-                        : `${periodStats.daysRemaining} ${
-                            periodStats.daysRemaining === 1 ? "day" : "days"
-                          } remaining`
+                        ? "周期已结束"
+                        : `剩余 ${periodStats.daysRemaining} 天`
                       : "—"}
                   </div>
                   <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -230,7 +232,7 @@ export default function UsagePage() {
 
                 <div className="md:px-6 py-4 md:py-0">
                   <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold mb-2">
-                    License Start
+                    许可生效日期
                   </div>
                   <div className="flex items-center gap-2">
                     <CalendarDateIcon
@@ -246,7 +248,7 @@ export default function UsagePage() {
 
                 <div className="md:pl-6 pt-4 md:pt-0">
                   <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold mb-2">
-                    License End
+                    许可到期日期
                   </div>
                   <div className="flex items-center gap-2">
                     <CalendarDateIcon
@@ -272,10 +274,10 @@ export default function UsagePage() {
             >
               <div className="mb-5">
                 <h2 className="text-base font-semibold text-foreground">
-                  Feature Usage
+                  功能用量
                 </h2>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  Current usage for this billing period
+                  本计费周期内的当前用量
                 </p>
               </div>
 
@@ -284,14 +286,14 @@ export default function UsagePage() {
                 <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
-                      Analysis credits
+                      分析积分
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
                       {analysisPct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {analysisUsed} of {analysisLimit} credits
+                    已用 {analysisUsed} / {analysisLimit} 积分
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -302,14 +304,14 @@ export default function UsagePage() {
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                       <span>
-                        {Math.max(0, analysisLimit - analysisUsed)} remaining
+                        剩余 {Math.max(0, analysisLimit - analysisUsed)} 积分
                       </span>
                     </div>
                     <Link
                       href="/billing/analysis-credits"
                       className="mt-3 inline-flex h-8 w-full items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                     >
-                      Add credits
+                      增购积分
                     </Link>
                   </div>
                 </div>
@@ -318,14 +320,14 @@ export default function UsagePage() {
                 <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
-                      Messages
+                      对话消息
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
                       {messagesPct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {messagesUsed} of {messagesLimit}
+                    已用 {messagesUsed} / {messagesLimit} 条
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -335,7 +337,7 @@ export default function UsagePage() {
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      {Math.max(0, messagesLimit - messagesUsed)} remaining
+                      剩余 {Math.max(0, messagesLimit - messagesUsed)} 条
                     </div>
                   </div>
                 </div>
@@ -354,7 +356,7 @@ export default function UsagePage() {
                           : "text-muted-foreground"
                       }`}
                     >
-                      Export credits
+                      导出积分
                     </h3>
                     {exportAvailable ? (
                       <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
@@ -362,12 +364,12 @@ export default function UsagePage() {
                       </span>
                     ) : (
                       <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
-                        Not Available
+                        不可用
                       </div>
                     )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {exportUsed} credits of {exportLimit} credits
+                    已用 {exportUsed} / {exportLimit} 积分
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -382,8 +384,8 @@ export default function UsagePage() {
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
                       {exportAvailable
-                        ? `${Math.max(0, exportLimit - exportUsed)} remaining`
-                        : "Not available on your plan"}
+                        ? `剩余 ${Math.max(0, exportLimit - exportUsed)} 积分`
+                        : "当前套餐不包含此功能"}
                     </div>
                   </div>
                 </div>
@@ -392,14 +394,14 @@ export default function UsagePage() {
                 <div className="flex h-full flex-col rounded-xl border border-[hsl(var(--sidebar-border))] bg-background/30 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
-                      Cloud storage
+                      云端存储
                     </h3>
                     <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
                       {storagePct}%
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {formatStorageGb(storageBytesUsed)} of{" "}
+                    已用 {formatStorageGb(storageBytesUsed)} /{" "}
                     {formatStorageGb(storageLimitBytes)}
                   </div>
                   <div className="mt-auto pt-4">
@@ -410,7 +412,7 @@ export default function UsagePage() {
                       />
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
-                      {formatStorageGb(storageRemainingBytes)} remaining
+                      剩余 {formatStorageGb(storageRemainingBytes)}
                     </div>
                   </div>
                 </div>
@@ -427,7 +429,7 @@ export default function UsagePage() {
                         kbAvailable ? "text-foreground" : "text-muted-foreground"
                       }`}
                     >
-                      Knowledge-base documents
+                      知识库文档
                     </h3>
                     {kbAvailable ? (
                       <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
@@ -435,12 +437,12 @@ export default function UsagePage() {
                       </span>
                     ) : (
                       <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
-                        Not Available
+                        不可用
                       </div>
                     )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {kbUsed} of {kbLimit}
+                    已用 {kbUsed} / {kbLimit} 篇
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -453,8 +455,8 @@ export default function UsagePage() {
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
                       {kbAvailable
-                        ? `${Math.max(0, kbLimit - kbUsed)} remaining`
-                        : "Not available on your plan"}
+                        ? `剩余 ${Math.max(0, kbLimit - kbUsed)} 篇`
+                        : "当前套餐不包含此功能"}
                     </div>
                   </div>
                 </div>
@@ -473,7 +475,7 @@ export default function UsagePage() {
                           : "text-muted-foreground"
                       }`}
                     >
-                      Chat shares
+                      对话分享
                     </h3>
                     {chatSharesAvailable ? (
                       <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
@@ -481,12 +483,12 @@ export default function UsagePage() {
                       </span>
                     ) : (
                       <div className="inline-flex items-center rounded-full font-semibold border border-border bg-secondary text-secondary-foreground shrink-0 px-2 py-0.5 text-[10px]">
-                        Not Available
+                        不可用
                       </div>
                     )}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {chatSharesUsed} of {chatSharesLimit}
+                    已用 {chatSharesUsed} / {chatSharesLimit} 次
                   </div>
                   <div className="mt-auto pt-4">
                     <div className="w-full bg-foreground/10 rounded-full h-2">
@@ -501,8 +503,8 @@ export default function UsagePage() {
                     </div>
                     <div className="mt-2 text-[11px] text-muted-foreground">
                       {chatSharesAvailable
-                        ? `${Math.max(0, chatSharesLimit - chatSharesUsed)} remaining`
-                        : "Not available on your plan"}
+                        ? `剩余 ${Math.max(0, chatSharesLimit - chatSharesUsed)} 次`
+                        : "当前套餐不包含此功能"}
                     </div>
                   </div>
                 </div>
@@ -519,16 +521,16 @@ export default function UsagePage() {
             >
               <div className="mb-5">
                 <h2 className="text-base font-semibold text-foreground">
-                  Plan Limits
+                  套餐限额
                 </h2>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  Per-operation and maximum limits for your plan
+                  当前套餐的单次操作与最大额度限制
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
                 <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] last:border-0">
                   <span className="text-sm text-muted-foreground">
-                    Max analysis area
+                    最大分析面积
                   </span>
                   <span className="text-sm font-semibold text-foreground tabular-nums">
                     {maxAreaSqKm.toLocaleString()} km²
@@ -536,36 +538,35 @@ export default function UsagePage() {
                 </div>
                 <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] last:border-0">
                   <span className="text-sm text-muted-foreground">
-                    API &amp; MCP requests
+                    API 与 MCP 请求
                   </span>
                   <span className="text-sm font-semibold text-foreground tabular-nums">
-                    {apiRequests} ({apiKeysCount}{" "}
-                    {apiKeysCount === 1 ? "key" : "keys"})
+                    {apiRequests} 次（{apiKeysCount} 个密钥）
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] md:border-b-0">
                   <span className="text-sm text-muted-foreground">
-                    Storage backend
+                    存储后端
                   </span>
                   <span className="text-sm font-semibold text-foreground">
                     {usage?.storageMode === "supabase"
                       ? "Supabase PostgreSQL"
                       : usage?.storageMode === "supabase-partial"
-                      ? "Supabase + Local Cache"
+                      ? "Supabase + 本地缓存"
                       : usage?.storageMode === "ephemeral-tmp"
-                      ? "Ephemeral Tmp Store"
-                      : "Local JSON Store"}
+                      ? "临时目录存储"
+                      : "本地 JSON 存储"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-2.5">
                   <span className="text-sm text-muted-foreground">
-                    API keys &amp; MCP management
+                    API 密钥与 MCP 管理
                   </span>
                   <Link
                     href="/api-keys"
                     className="text-sm font-semibold text-foreground underline-offset-2 hover:underline"
                   >
-                    Manage keys
+                    管理密钥
                   </Link>
                 </div>
               </div>

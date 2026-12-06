@@ -50,7 +50,7 @@ function buildSandboxedVisualHtml(chart: InlineChartBlock): string {
   return `<div style="padding:12px 14px;">
     <div style="font-size:13px;font-weight:600;margin-bottom:4px;">${escapeHtml(chart.title)}</div>
     <div style="font-size:11px;opacity:0.65;margin-bottom:10px;">${escapeHtml(chart.xAxisLabel || "")}</div>
-    ${rowsHtml || '<div style="font-size:12px;opacity:0.7;">Interactive chart ready.</div>'}
+    ${rowsHtml || '<div style="font-size:12px;opacity:0.7;">交互式图表已就绪。</div>'}
   </div>`;
 }
 
@@ -147,9 +147,9 @@ export default function VisualFrameChart({
           type="button"
           onClick={() => setSandboxMode((v) => !v)}
           className="cursor-pointer rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          title="Switch between interactive Recharts and sandboxed visual frame"
+          title="在交互式图表视图与沙盒可视化视图之间切换"
         >
-          {sandboxMode ? "Recharts View" : "Visual Frame"}
+          {sandboxMode ? "交互图表视图" : "沙盒可视化视图"}
         </button>
       </div>
 
@@ -249,7 +249,7 @@ export default function VisualFrameChart({
                 </>
               )}
               <Tooltip
-                formatter={(val) => [`${String(val ?? "")}${inferredUnit}`, chart.xAxisLabel || "Value"]}
+                formatter={(val) => [`${String(val ?? "")}${inferredUnit}`, chart.xAxisLabel || "数值"]}
                 contentStyle={{
                   backgroundColor: isDark ? "#18181b" : "#ffffff",
                   borderColor: isDark ? "#3f3f46" : "#e2e8f0",

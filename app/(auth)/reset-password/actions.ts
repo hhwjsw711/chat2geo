@@ -5,25 +5,22 @@ import { createClient } from "@/utils/supabase/server";
 import { z } from "zod";
 
 const resetSchema = z.object({
-  email: z.string().trim().email("Please enter a valid email address."),
+  email: z.string().trim().email("请输入有效的邮箱地址。"),
 });
 
 const updatePasswordSchema = z
   .object({
     password: z
       .string()
-      .min(8, "Password must be at least 8 characters.")
-      .regex(/[A-Z]/, "Password must include at least one uppercase letter.")
-      .regex(/[a-z]/, "Password must include at least one lowercase letter.")
-      .regex(/[0-9]/, "Password must include at least one number.")
-      .regex(
-        /[^A-Za-z0-9]/,
-        "Password must include at least one special character."
-      ),
+      .min(8, "密码长度至少为 8 个字符。")
+      .regex(/[A-Z]/, "密码需包含至少一个大写字母。")
+      .regex(/[a-z]/, "密码需包含至少一个小写字母。")
+      .regex(/[0-9]/, "密码需包含至少一个数字。")
+      .regex(/[^A-Za-z0-9]/, "密码需包含至少一个特殊字符。"),
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match.",
+    message: "两次输入的密码不一致。",
     path: ["confirmPassword"],
   });
 
@@ -33,7 +30,7 @@ export async function requestPasswordReset(formData: FormData) {
   const validation = resetSchema.safeParse({ email });
   if (!validation.success) {
     return {
-      error: validation.error.errors[0]?.message || "Invalid email address.",
+      error: validation.error.errors[0]?.message || "邮箱地址无效。",
     };
   }
 
@@ -58,8 +55,7 @@ export async function requestPasswordReset(formData: FormData) {
 
   return {
     success: true,
-    message:
-      "If an account exists for that email, we have sent a password reset link.",
+    message: "如果该邮箱已关联账号，我们已向其发送密码重置链接，请查收邮件。",
   };
 }
 
@@ -73,7 +69,7 @@ export async function updatePassword(formData: FormData) {
   });
   if (!validation.success) {
     return {
-      error: validation.error.errors[0]?.message || "Invalid password.",
+      error: validation.error.errors[0]?.message || "密码格式不符合要求。",
     };
   }
 
@@ -85,8 +81,7 @@ export async function updatePassword(formData: FormData) {
 
   if (authError || !user) {
     return {
-      error:
-        "Your password recovery session has expired. Please request a new reset link.",
+      error: "您的密码重置会话已过期，请重新获取重置链接。",
     };
   }
 
@@ -100,6 +95,6 @@ export async function updatePassword(formData: FormData) {
 
   return {
     success: true,
-    message: "Your password has been updated. You can now sign in.",
+    message: "密码更新成功，您现在可以使用新密码登录。",
   };
 }

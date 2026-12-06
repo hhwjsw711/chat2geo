@@ -110,8 +110,8 @@ interface WorkspaceState {
 const DEFAULT_PROJECTS: WorkspaceProject[] = [
   {
     id: "56302d00-5ebb-425b-a602-954d052f7573",
-    name: "Personal Workspace",
-    description: "System-generated personal workspace created on first use.",
+    name: "个人工作区",
+    description: "首次使用时由系统自动创建的个人工作区。",
     icon: "folder",
     visibility: "private",
     isSystemDefault: true,

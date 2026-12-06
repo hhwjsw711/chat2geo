@@ -57,8 +57,7 @@ export default function ResetPasswordPage() {
       setError(result.error);
     } else if (result?.success) {
       setSuccessMessage(
-        result.message ??
-          "Check your inbox for a link to reset your password."
+        result.message ?? "重置密码链接已发送，请查收您的邮箱。"
       );
     }
 
@@ -79,7 +78,7 @@ export default function ResetPasswordPage() {
     if (result?.error) {
       setError(result.error);
     } else if (result?.success) {
-      setSuccessMessage(result.message ?? "Your password has been updated.");
+      setSuccessMessage(result.message ?? "您的密码已更新成功。");
       setTimeout(() => {
         router.push("/login");
       }, 1600);
@@ -92,12 +91,12 @@ export default function ResetPasswordPage() {
     <>
       <div className="flex flex-col space-y-2 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">
-          {isRecoveryMode ? "Set a new password" : "Reset your password"}
+          {isRecoveryMode ? "设置新密码" : "重置密码"}
         </h1>
         <p className="text-sm text-muted-foreground">
           {isRecoveryMode
-            ? "Choose a strong new password for your Chat2Geo account"
-            : "Enter your email address and we'll send you a link to reset your password"}
+            ? "请为您的 Chat2Geo 账号设置一个新的高强度密码"
+            : "请输入您的邮箱地址，我们将向您发送重置密码链接"}
         </p>
       </div>
 
@@ -105,7 +104,7 @@ export default function ResetPasswordPage() {
         {isRecoveryMode ? (
           <form onSubmit={handleUpdatePassword} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor={`${inputId}-new-password`}>New password</Label>
+              <Label htmlFor={`${inputId}-new-password`}>新密码</Label>
               <div className="relative">
                 <Input
                   id={`${inputId}-new-password`}
@@ -127,7 +126,7 @@ export default function ResetPasswordPage() {
 
             <div className="space-y-2">
               <Label htmlFor={`${inputId}-confirm-password`}>
-                Confirm new password
+                确认新密码
               </Label>
               <div className="relative">
                 <Input
@@ -150,7 +149,7 @@ export default function ResetPasswordPage() {
 
             {error && (
               <p className="text-destructive text-sm">
-                <strong>Error:</strong> {error}
+                <strong>错误：</strong> {error}
               </p>
             )}
 
@@ -160,18 +159,18 @@ export default function ResetPasswordPage() {
 
             <Button type="submit" disabled={loading} className="w-full">
               {loading && <Loader2 className="animate-spin" />}
-              Update Password
+              更新密码
             </Button>
           </form>
         ) : (
           <form onSubmit={handleRequestReset} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor={inputId}>Email</Label>
+              <Label htmlFor={inputId}>邮箱</Label>
               <Input
                 id={inputId}
                 name="email"
                 type="email"
-                placeholder="name@example.com"
+                placeholder="name@company.com"
                 required
                 autoComplete="email"
                 value={email}
@@ -181,7 +180,7 @@ export default function ResetPasswordPage() {
 
             {error && (
               <p className="text-destructive text-sm">
-                <strong>Error:</strong> {error}
+                <strong>错误：</strong> {error}
               </p>
             )}
 
@@ -191,7 +190,7 @@ export default function ResetPasswordPage() {
 
             <Button type="submit" disabled={loading} className="w-full">
               {loading && <Loader2 className="animate-spin" />}
-              Send Reset Link
+              发送重置链接
             </Button>
           </form>
         )}
@@ -201,29 +200,29 @@ export default function ResetPasswordPage() {
             href="/login"
             className="text-primary underline-offset-4 hover:underline"
           >
-            Back to login
+            返回登录
           </Link>
         </div>
       </div>
 
       <p className="px-8 text-center text-sm text-muted-foreground">
-        By continuing, you agree to our{" "}
+        继续操作即表示您同意我们的{" "}
         <button
           type="button"
           className="underline underline-offset-4 hover:text-primary"
           onClick={() => setOpenTerms(true)}
         >
-          Terms of Service
+          服务条款
         </button>{" "}
-        and{" "}
+        与{" "}
         <button
           type="button"
           className="underline underline-offset-4 hover:text-primary"
           onClick={() => setOpenPrivacy(true)}
         >
-          Privacy Policy
+          隐私政策
         </button>
-        .
+        。
       </p>
     </>
   );

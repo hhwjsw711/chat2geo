@@ -22,6 +22,21 @@ import {
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
 
+const PROJECT_ICON_LABELS_ZH: Record<string, string> = {
+  folder: "文件夹",
+  globe: "全球",
+  trees: "林业",
+  leaf: "生态保护",
+  droplets: "水文",
+  flame: "林火",
+  building: "城市",
+  mountain: "地形",
+  map: "制图",
+  satellite: "遥感",
+  layers: "GIS 图层",
+  shield: "气候风险",
+};
+
 export default function EditProjectModal() {
   const editingProjectId = useWorkspaceStore((s) => s.editingProjectId);
   const setEditingProjectId = useWorkspaceStore((s) => s.setEditingProjectId);
@@ -55,6 +70,8 @@ export default function EditProjectModal() {
   const selectedIconOption =
     PROJECT_ICON_OPTIONS.find((opt) => opt.id === icon) ??
     PROJECT_ICON_OPTIONS[0];
+  const selectedIconLabel =
+    PROJECT_ICON_LABELS_ZH[selectedIconOption.id] ?? selectedIconOption.label;
 
   const handleSave = async () => {
     if (!project || !isDirty || saving) return;
@@ -68,7 +85,7 @@ export default function EditProjectModal() {
       if (!ok) {
         useToastMessageStore
           .getState()
-          .setToastMessage("Failed to save project changes. Please try again.", "error");
+          .setToastMessage("保存项目修改失败，请重试。", "error");
         return;
       }
       setEditingProjectId(null);
@@ -87,10 +104,10 @@ export default function EditProjectModal() {
       <DialogContent className="max-w-md z-[12001] bg-background">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold leading-none tracking-tight">
-            Edit project
+            编辑项目
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Update the project&apos;s icon, name and description.
+            更新项目的图标、名称与简介。
           </DialogDescription>
         </DialogHeader>
 
@@ -100,12 +117,12 @@ export default function EditProjectModal() {
               className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
               htmlFor="project-form-name"
             >
-              Name
+              名称
             </label>
             <input
               id="project-form-name"
               maxLength={120}
-              placeholder="Project name"
+              placeholder="项目名称"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
@@ -121,7 +138,7 @@ export default function EditProjectModal() {
               id="project-form-icon-label"
               className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
             >
-              Icon
+              图标
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <Popover open={iconPickerOpen} onOpenChange={setIconPickerOpen}>
@@ -137,7 +154,7 @@ export default function EditProjectModal() {
                       strokeWidth={1.5}
                       className="shrink-0 text-foreground"
                     />
-                    <span>{selectedIconOption.label}</span>
+                    <span>{selectedIconLabel}</span>
                     <ChevronDownIcon
                       size={16}
                       strokeWidth={1.5}
@@ -153,11 +170,13 @@ export default function EditProjectModal() {
                     {PROJECT_ICON_OPTIONS.map((opt) => {
                       const IconComp = opt.Icon;
                       const active = icon === opt.id;
+                      const iconLabel =
+                        PROJECT_ICON_LABELS_ZH[opt.id] ?? opt.label;
                       return (
                         <button
                           key={opt.id}
                           type="button"
-                          title={opt.label}
+                          title={iconLabel}
                           onClick={() => {
                             setIcon(opt.id);
                             setIconPickerOpen(false);
@@ -170,7 +189,7 @@ export default function EditProjectModal() {
                         >
                           <IconComp size={18} strokeWidth={1.5} />
                           <span className="truncate w-full text-center">
-                            {opt.label}
+                            {iconLabel}
                           </span>
                         </button>
                       );
@@ -183,7 +202,7 @@ export default function EditProjectModal() {
               id="project-form-icon-hint"
               className="text-xs text-muted-foreground"
             >
-              Shown beside the project&apos;s name instead of the folder icon.
+              将替代默认文件夹图标显示在项目名称旁。
             </p>
           </div>
 
@@ -192,13 +211,13 @@ export default function EditProjectModal() {
               className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
               htmlFor="project-form-description"
             >
-              Description
+              简介
             </label>
             <textarea
               id="project-form-description"
               rows={4}
               maxLength={500}
-              placeholder="Optional description"
+              placeholder="可选的项目简介"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
@@ -216,7 +235,7 @@ export default function EditProjectModal() {
             onClick={() => setEditingProjectId(null)}
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none disabled:pointer-events-none disabled:opacity-40 border border-input bg-transparent hover:bg-hover hover:text-accent-foreground h-10 px-4 py-2"
           >
-            Cancel
+            取消
           </button>
           <button
             type="button"
@@ -224,7 +243,7 @@ export default function EditProjectModal() {
             onClick={handleSave}
             className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none disabled:pointer-events-none disabled:opacity-30 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
           >
-            {saving ? "Saving..." : "Save changes"}
+            {saving ? "保存中..." : "保存更改"}
           </button>
         </DialogFooter>
       </DialogContent>

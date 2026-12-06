@@ -62,7 +62,7 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
                 <StudioContentsPane mapActionsRef={mapActionsRef} />
               </Panel>
               <Separator
-                aria-label="Resize the Contents pane"
+                aria-label="调整图层目录宽度"
                 className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[2px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </>
@@ -75,7 +75,7 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
           {dockOpen && (
             <>
               <Separator
-                aria-label="Resize the dock"
+                aria-label="调整地理处理面板宽度"
                 className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[1px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
               <Panel
@@ -100,14 +100,14 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
           className="h-5 min-w-[184px] cursor-pointer rounded-full px-2 text-left text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
         >
           {copiedCoords ? (
-            <span className="text-foreground">Copied coordinates</span>
+            <span className="text-foreground">已复制坐标</span>
           ) : pointerCoords ? (
             <span>
               {pointerCoords.lat.toFixed(4)}°, {pointerCoords.lng.toFixed(4)}°
             </span>
           ) : (
             <span className="text-muted-foreground">
-              Move the pointer over the map
+              移动指针至地图上查看坐标
             </span>
           )}
         </button>

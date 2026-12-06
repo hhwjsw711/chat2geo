@@ -169,7 +169,7 @@ export const useStudioStore = create<StudioState>((set) => ({
   basemapVisible: true,
   pointerCoords: null,
   scaleText: "1:91,700,000",
-  crsText: "WGS 84 / Pseudo-Mercator",
+  crsText: "WGS84 / 伪墨卡托投影",
 
   layers: [],
   selectedLayerId: null,

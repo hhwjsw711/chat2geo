@@ -9,9 +9,9 @@ const TOUR_STEPS: DriveStep[] = [
   {
     element: "#tour-chat-input-editor",
     popover: {
-      title: "Ask Any Geospatial Question",
+      title: "提出任意地理空间问题",
       description:
-        "Describe a location, date window, or hazard. Type '@' to reference saved ROIs or uploaded files, and '/' for quick commands like /compose_insights.",
+        "描述目标位置、时间范围或风险事件。输入「@」可引用已保存的研究区（ROI）或上传文件，输入「/」可调用快捷指令（如 /compose_insights）。",
       side: "top",
       align: "center",
     },
@@ -19,9 +19,9 @@ const TOUR_STEPS: DriveStep[] = [
   {
     element: "#tour-chat-add-resources",
     popover: {
-      title: "Attach ROIs, Files & Project Assets",
+      title: "关联研究区（ROI）、文件与项目资产",
       description:
-        "Upload GeoJSON, CSV, or GeoTIFF layers from your device, draw a custom Region of Interest on the map, or pick reusable assets from your Asset Library.",
+        "从本地上传 GeoJSON、CSV 或 GeoTIFF 图层，在地图上绘制自定义研究区（ROI），或直接从资产库选用可复用资源。",
       side: "top",
       align: "start",
     },
@@ -29,9 +29,9 @@ const TOUR_STEPS: DriveStep[] = [
   {
     element: "#tour-chat-agent-mode",
     popover: {
-      title: "Choose Agent Mode & Session Controls",
+      title: "选择智能体模式与会话控制",
       description:
-        "Switch between fast Core analysis and deep multi-step workflows, inspect active Session Assets, or adjust Metric/Imperial units and integrations below.",
+        "在快速 Core 模式与深度多步 Super 模式之间自由切换，查看当前会话资产，或在下方调整公制/英制单位与外部数据集成。",
       side: "top",
       align: "start",
     },
@@ -39,9 +39,9 @@ const TOUR_STEPS: DriveStep[] = [
   {
     element: "#tour-open-insights-viewer, [data-tour='insights-panel']",
     popover: {
-      title: "Inspect Live Maps, 3D Terrain & Reports",
+      title: "查看实时地图、三维地形与分析报告",
       description:
-        "Open the Insights Viewer to explore satellite overlays, tilt into interactive 3D terrain, draw ROIs, inspect attribute tables, measure distances, or share reports.",
+        "打开洞察视图浏览卫星影像叠加图层，倾斜视角探索交互式三维地形，绘制研究区（ROI）、查看属性表、量算距离或分享报告。",
       side: "left",
       align: "center",
     },
@@ -73,14 +73,16 @@ export default function GuidedTourOverlay() {
 
     const instance = driver({
       showProgress: true,
+      progressText: "{{current}} / {{total}}",
       animate: true,
       allowClose: true,
       overlayOpacity: 0.45,
       stagePadding: 8,
       stageRadius: 12,
-      nextBtnText: "Next",
-      prevBtnText: "Back",
-      doneBtnText: "Done",
+      nextBtnText: "下一步",
+      prevBtnText: "上一步",
+      doneBtnText: "完成",
+      closeBtnLabel: "关闭",
       steps: activeSteps,
       onHighlighted: (_el, _step, opts) => {
         const idx = opts.state.activeIndex;

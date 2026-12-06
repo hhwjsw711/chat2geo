@@ -38,6 +38,12 @@ import { formatDateTimeUtc } from "@/lib/utils/date-format";
 type ProjectsTab = "my-projects" | "shared-by-me" | "shared-with-me";
 type ShareFilter = "all" | "active" | "revoked";
 
+const SHARE_FILTER_LABELS: Record<ShareFilter, string> = {
+  all: "全部",
+  active: "共享中",
+  revoked: "已撤销",
+};
+
 function ProjectsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -117,13 +123,13 @@ function ProjectsPageContent() {
     try {
       const created = await addProject(trimmed, newDesc.trim(), newIcon);
       if (created) {
-        toast.success(`Created project "${trimmed}"`);
+        toast.success(`已创建项目「${trimmed}」`);
         setNewName("");
         setNewDesc("");
         setNewIcon("folder");
         setCreateOpen(false);
       } else {
-        toast.error("Failed to create project. Please try again.");
+        toast.error("创建项目失败，请重试。");
       }
     } finally {
       setCreating(false);
@@ -132,10 +138,10 @@ function ProjectsPageContent() {
 
   const searchPlaceholder =
     activeTab === "my-projects"
-      ? "Search your projects..."
+      ? "搜索我的项目..."
       : activeTab === "shared-by-me"
-      ? "Search by project or recipient..."
-      : "Search shared projects...";
+      ? "按项目或接收者搜索..."
+      : "搜索共享项目...";
 
   const tabButtonClass =
     "inline-flex cursor-pointer items-center justify-center whitespace-nowrap px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground group/tab gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground";
@@ -152,9 +158,9 @@ function ProjectsPageContent() {
         }}
       >
         <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-6 pt-10 pb-12">
-          <h1 className="mb-2 text-2xl font-bold">Projects</h1>
+          <h1 className="mb-2 text-2xl font-bold">项目</h1>
           <p className="mb-4 text-sm text-muted-foreground">
-            Manage your projects and the shares you&apos;ve sent or received.
+            管理您的项目以及已发送或收到的共享内容。
           </p>
           <div
             data-orientation="horizontal"
@@ -182,7 +188,7 @@ function ProjectsPageContent() {
                   onClick={() => setActiveTab("my-projects")}
                   className={tabButtonClass}
                 >
-                  My projects
+                  我的项目
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
                     {projects.length}
                   </span>
@@ -195,7 +201,7 @@ function ProjectsPageContent() {
                   onClick={() => setActiveTab("shared-by-me")}
                   className={tabButtonClass}
                 >
-                  Shared by me
+                  我共享的
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
                     {sharedByMeProjects.length}
                   </span>
@@ -208,7 +214,7 @@ function ProjectsPageContent() {
                   onClick={() => setActiveTab("shared-with-me")}
                   className={tabButtonClass}
                 >
-                  Shared with me
+                  共享给我的
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
                     0
                   </span>
@@ -221,10 +227,12 @@ function ProjectsPageContent() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        aria-label="Filter shared projects"
+                        aria-label="筛选共享项目"
                         className="flex cursor-pointer items-center justify-between border border-input bg-input-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 h-9 w-full rounded-lg sm:w-32"
                       >
-                        <span className="capitalize">{shareFilter}</span>
+                        <span className="capitalize">
+                          {SHARE_FILTER_LABELS[shareFilter]}
+                        </span>
                         <ChevronDownIcon
                           size={16}
                           strokeWidth={1.5}
@@ -243,7 +251,7 @@ function ProjectsPageContent() {
                             onClick={() => setShareFilter(opt)}
                             className="cursor-pointer capitalize"
                           >
-                            {opt}
+                            {SHARE_FILTER_LABELS[opt]}
                           </DropdownMenuItem>
                         )
                       )}
@@ -282,13 +290,13 @@ function ProjectsPageContent() {
                   <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
                     <h3 className="text-lg font-semibold text-foreground">
                       {searchQuery.trim()
-                        ? "No matching projects"
-                        : "No projects yet"}
+                        ? "未找到匹配的项目"
+                        : "暂无项目"}
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground">
                       {searchQuery.trim()
-                        ? `No projects matched "${searchQuery.trim()}".`
-                        : "Create a project to group related chats, ROIs, and reports."}
+                        ? `未找到包含「${searchQuery.trim()}」的项目。`
+                        : "创建项目以归类相关的对话、研究区（ROI）与分析报告。"}
                     </p>
                     {searchQuery.trim() && (
                       <button
@@ -296,7 +304,7 @@ function ProjectsPageContent() {
                         onClick={() => setSearchQuery("")}
                         className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted"
                       >
-                        Clear search
+                        清除搜索
                       </button>
                     )}
                   </div>
@@ -317,11 +325,11 @@ function ProjectsPageContent() {
                           />
                           {project.isSystemDefault && (
                             <div className="inline-flex items-center rounded-full py-0.5 font-semibold transition-colors border border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-400 h-5 px-1.5 text-[10px]">
-                              Default
+                              默认
                             </div>
                           )}
                           <div className="inline-flex items-center rounded-full py-0.5 font-semibold transition-colors border border-border bg-muted text-foreground h-5 px-1.5 text-[10px] capitalize">
-                            {project.visibility ?? "private"}
+                            {project.visibility === "shared" ? "已共享" : "私有"}
                           </div>
                         </div>
 
@@ -330,7 +338,7 @@ function ProjectsPageContent() {
                             <DropdownMenuTrigger asChild>
                               <button
                                 type="button"
-                                aria-label={`Open actions for ${project.name}`}
+                                aria-label={`打开项目 ${project.name} 的操作菜单`}
                                 className="cursor-pointer flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
                               >
                                 <MoreVerticalIcon size={15} strokeWidth={1.1} />
@@ -346,7 +354,7 @@ function ProjectsPageContent() {
                                 className="cursor-pointer gap-2"
                               >
                                 <NewChatIcon size={15} strokeWidth={1.1} />
-                                Edit project
+                                编辑项目
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={async () => {
@@ -360,19 +368,19 @@ function ProjectsPageContent() {
                                   if (ok) {
                                     toast.success(
                                       nextVis === "shared"
-                                        ? `Marked "${project.name}" as shared`
-                                        : `Set "${project.name}" back to private`
+                                        ? `已将「${project.name}」设为共享`
+                                        : `已将「${project.name}」设为私有`
                                     );
                                   } else {
-                                    toast.error("Failed to update project visibility.");
+                                    toast.error("更新项目可见性失败。");
                                   }
                                 }}
                                 className="cursor-pointer gap-2"
                               >
                                 <PencilEditIcon size={15} strokeWidth={1.1} />
                                 {project.visibility === "shared"
-                                  ? "Make private"
-                                  : "Share project"}
+                                  ? "设为私有"
+                                  : "共享项目"}
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 disabled={project.isSystemDefault}
@@ -385,7 +393,7 @@ function ProjectsPageContent() {
                                 className="cursor-pointer gap-2 text-destructive focus:text-destructive"
                               >
                                 <TrashIcon size={15} strokeWidth={1.1} />
-                                Delete project
+                                删除项目
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -396,7 +404,7 @@ function ProjectsPageContent() {
                         {project.name}
                       </p>
                       <p className="line-clamp-2 text-xs text-muted-foreground">
-                        {project.description || "No description"}
+                        {project.description || "暂无描述"}
                       </p>
 
                       <div className="space-y-1 text-xs text-muted-foreground tabular-nums">
@@ -407,7 +415,7 @@ function ProjectsPageContent() {
                             className="h-3.5 w-3.5"
                           />
                           <span>
-                            Created {formatDateTimeUtc(project.createdAt)}
+                            创建于 {formatDateTimeUtc(project.createdAt)}
                           </span>
                         </span>
                         <span className="flex items-center gap-1.5">
@@ -417,15 +425,14 @@ function ProjectsPageContent() {
                             className="h-3.5 w-3.5"
                           />
                           <span>
-                            Updated {formatDateTimeUtc(project.updatedAt)}
+                            更新于 {formatDateTimeUtc(project.updatedAt)}
                           </span>
                         </span>
                       </div>
 
                       <div className="flex items-center justify-between border-t border-[hsl(var(--sidebar-border))] pt-3">
                         <span className="text-xs text-muted-foreground">
-                          {project.chats.length}{" "}
-                          {project.chats.length === 1 ? "chat" : "chats"}
+                          {project.chats.length} 条对话
                         </span>
                         <button
                           type="button"
@@ -434,7 +441,7 @@ function ProjectsPageContent() {
                           }
                           className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-muted-foreground transition-all hover:translate-x-0.5 hover:text-foreground"
                         >
-                          Chats
+                          对话
                           <ChevronRightIcon
                             size={16}
                             strokeWidth={1.5}
@@ -455,13 +462,13 @@ function ProjectsPageContent() {
                   <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
                     <h3 className="text-lg font-semibold text-foreground">
                       {shareFilter === "revoked"
-                        ? "Revoked share history is not tracked"
-                        : "You haven't shared anything yet"}
+                        ? "不记录已撤销的共享历史"
+                        : "您尚未共享任何项目"}
                     </h3>
                     <p className="mt-2 text-sm text-muted-foreground">
                       {shareFilter === "revoked"
-                        ? "When you revoke a shared project, it immediately returns to Private in My projects."
-                        : "Mark a project as shared from its menu or share a report from an active chat."}
+                        ? "撤销项目共享后，该项目将立即恢复为「我的项目」中的私有状态。"
+                        : "您可以在项目菜单中将项目设为共享，或在对话中分享分析报告。"}
                     </p>
                   </div>
                 ) : (
@@ -479,7 +486,7 @@ function ProjectsPageContent() {
                               className="text-muted-foreground"
                             />
                             <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                              Active share
+                              共享中
                             </span>
                           </div>
                           <button
@@ -489,19 +496,19 @@ function ProjectsPageContent() {
                                 visibility: "private",
                               });
                               if (ok) {
-                                toast.success(`Revoked share for "${project.name}"`);
+                                toast.success(`已撤销「${project.name}」的共享`);
                               } else {
-                                toast.error("Failed to revoke project share.");
+                                toast.error("撤销项目共享失败。");
                               }
                             }}
                             className="cursor-pointer text-xs font-medium text-destructive hover:underline"
                           >
-                            Revoke
+                            撤销共享
                           </button>
                         </div>
                         <p className="font-medium">{project.name}</p>
                         <p className="text-xs text-muted-foreground line-clamp-2">
-                          {project.description || "Shared workspace project"}
+                          {project.description || "共享工作区项目"}
                         </p>
                         <div className="mt-auto flex items-center justify-end border-t border-[hsl(var(--sidebar-border))] pt-3">
                           <button
@@ -511,7 +518,7 @@ function ProjectsPageContent() {
                             }
                             className="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"
                           >
-                            View chats
+                            查看对话
                             <ChevronRightIcon size={16} strokeWidth={1.5} />
                           </button>
                         </div>
@@ -526,12 +533,10 @@ function ProjectsPageContent() {
               <div role="tabpanel" className="mt-0 flex-1">
                 <div className="rounded-lg border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-10 text-center">
                   <h3 className="text-lg font-semibold text-foreground">
-                    No shares received
+                    暂未收到共享项目
                   </h3>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    Multi-user organization project sharing is not enabled on
-                    single-tenant self-hosted deployments. Share individual
-                    reports via Public Links from any chat.
+                    单租户自托管部署暂不支持多用户组织级项目共享。您可在任意对话中通过公开链接分享单份分析报告。
                   </p>
                 </div>
               </div>
@@ -545,15 +550,14 @@ function ProjectsPageContent() {
         <DialogContent className="max-w-md z-[12001] bg-background">
           <form onSubmit={handleCreateProject}>
             <DialogHeader>
-              <DialogTitle>Create new project</DialogTitle>
+              <DialogTitle>新建项目</DialogTitle>
               <DialogDescription>
-                Organize chats, ROIs, and geospatial reports into a dedicated
-                workspace.
+                将相关对话、研究区（ROI）与地理空间分析报告归类至独立工作区。
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Icon</label>
+                <label className="text-sm font-medium">图标</label>
                 <div className="grid grid-cols-6 gap-1.5">
                   {PROJECT_ICON_OPTIONS.map(({ id, label, Icon }) => (
                     <button
@@ -577,7 +581,7 @@ function ProjectsPageContent() {
                   htmlFor="new-project-name"
                   className="text-sm font-medium"
                 >
-                  Name
+                  项目名称
                 </label>
                 <input
                   id="new-project-name"
@@ -586,7 +590,7 @@ function ProjectsPageContent() {
                   maxLength={120}
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g., Pacific Northwest Forest Watch"
+                  placeholder="例如：长江流域生态监测"
                   className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
                 />
               </div>
@@ -596,7 +600,7 @@ function ProjectsPageContent() {
                     htmlFor="new-project-desc"
                     className="text-sm font-medium"
                   >
-                    Description
+                    项目描述
                   </label>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
                     {newDesc.length} / 500
@@ -608,7 +612,7 @@ function ProjectsPageContent() {
                   maxLength={500}
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="Optional description"
+                  placeholder="选填描述"
                   className="flex w-full rounded-md border border-input bg-input-background px-3 py-2 text-sm text-foreground"
                 />
               </div>
@@ -620,14 +624,14 @@ function ProjectsPageContent() {
                 onClick={() => setCreateOpen(false)}
                 className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-40"
               >
-                Cancel
+                取消
               </button>
               <button
                 type="submit"
                 disabled={!newName.trim() || creating}
                 className="inline-flex h-9 cursor-pointer items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
               >
-                {creating ? "Creating..." : "Create project"}
+                {creating ? "创建中..." : "创建项目"}
               </button>
             </DialogFooter>
           </form>
@@ -643,14 +647,13 @@ function ProjectsPageContent() {
       >
         <DialogContent className="max-w-md z-[12001] bg-background">
           <DialogHeader>
-            <DialogTitle>Delete project?</DialogTitle>
+            <DialogTitle>确认删除项目？</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete{" "}
+              确定要删除项目「
               <span className="font-medium text-foreground">
                 {confirmDeleteProject?.name}
               </span>
-              ? Any chats in this project will be moved back to Personal
-              Workspace.
+              」吗？该项目下的所有对话将自动移回个人工作区。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -660,7 +663,7 @@ function ProjectsPageContent() {
               onClick={() => setConfirmDeleteProject(null)}
               className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-muted disabled:opacity-40"
             >
-              Cancel
+              取消
             </button>
             <button
               type="button"
@@ -671,10 +674,10 @@ function ProjectsPageContent() {
                 try {
                   const ok = await deleteProject(confirmDeleteProject.id);
                   if (ok) {
-                    toast.success(`Deleted "${confirmDeleteProject.name}"`);
+                    toast.success(`已删除项目「${confirmDeleteProject.name}」`);
                     setConfirmDeleteProject(null);
                   } else {
-                    toast.error("Failed to delete project.");
+                    toast.error("删除项目失败。");
                   }
                 } finally {
                   setDeletingProject(false);
@@ -682,7 +685,7 @@ function ProjectsPageContent() {
               }}
               className="inline-flex h-9 cursor-pointer items-center rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-40"
             >
-              {deletingProject ? "Deleting..." : "Delete project"}
+              {deletingProject ? "删除中..." : "确认删除"}
             </button>
           </DialogFooter>
         </DialogContent>

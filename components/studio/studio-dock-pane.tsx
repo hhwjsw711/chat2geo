@@ -182,16 +182,16 @@ function ToolDetailView({
       }
       addJob({
         id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: `${tool.title} (${selectedInput.name})`,
+        title: `${tool.title}（${selectedInput.name}）`,
         category: "tool",
         status: "completed",
-        detail: `Created ${output.name} (${output.featureCount.toLocaleString("en-US")} ${
+        detail: `已创建 ${output.name}（${output.featureCount.toLocaleString("zh-CN")} ${
           output.kind === "table"
-            ? "rows"
+            ? "行记录"
             : output.kind === "raster"
-            ? "cells"
-            : "features"
-        })`,
+            ? "个像元"
+            : "个要素"
+        }）`,
         createdAt: new Date().toISOString(),
         durationMs: Math.max(1, Math.round(performance.now() - start)),
         outputLayerId: output.id,
@@ -201,7 +201,7 @@ function ToolDetailView({
       }
       setDockTab("jobs");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Tool execution failed");
+      setErrorMsg(err instanceof Error ? err.message : "工具执行失败");
     }
   };
 
@@ -211,7 +211,7 @@ function ToolDetailView({
         <button
           type="button"
           onClick={() => setActiveToolId(null)}
-          aria-label="Back to the toolboxes"
+          aria-label="返回工具箱列表"
           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none hover:bg-hover mt-1 h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <svg
@@ -255,10 +255,10 @@ function ToolDetailView({
           <div className="space-y-1">
             <label className="font-medium text-foreground">
               {tool.id === "raster_calculator"
-                ? "Raster A (Primary)"
+                ? "栅格 A（主图层）"
                 : tool.id === "zonal_statistics"
-                ? "Value Raster"
-                : "Input Layer"}
+                ? "值栅格"
+                : "输入图层"}
             </label>
             <select
               value={selectedInput?.id ?? ""}
@@ -273,14 +273,14 @@ function ToolDetailView({
             >
               {compatible.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.name} ({l.featureCount.toLocaleString("en-US")})
+                  {l.name} ({l.featureCount.toLocaleString("zh-CN")})
                 </option>
               ))}
             </select>
             {selectedInput?.kind === "raster" && selectedInput.raster && (
               <p className="text-[11px] text-muted-foreground tabular-nums">
-                {selectedInput.raster.width}×{selectedInput.raster.height} px ·
-                Range {selectedInput.raster.min.toFixed(2)} –{" "}
+                {selectedInput.raster.width}×{selectedInput.raster.height} 像素 ·
+                值域 {selectedInput.raster.min.toFixed(2)} –{" "}
                 {selectedInput.raster.max.toFixed(2)}
               </p>
             )}
@@ -294,12 +294,12 @@ function ToolDetailView({
             <div className="space-y-1">
               <label className="font-medium text-foreground">
                 {tool.id === "clip"
-                  ? "Clip Polygon Layer"
+                  ? "裁剪面图层"
                   : tool.id === "spatial_join"
-                  ? "Join Features Layer"
+                  ? "连接要素图层"
                   : tool.id === "raster_calculator"
-                  ? "Raster B (Optional)"
-                  : "Zone Polygons Layer"}
+                  ? "栅格 B（可选）"
+                  : "区域面图层"}
               </label>
               <select
                 value={secondaryLayerId}
@@ -315,14 +315,14 @@ function ToolDetailView({
                 className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {tool.id === "raster_calculator" && (
-                  <option value="">None (single-raster expression)</option>
+                  <option value="">无（单栅格表达式）</option>
                 )}
                 {secondaryPool.length === 0 ? (
-                  <option value="">No compatible layer available</option>
+                  <option value="">暂无兼容图层</option>
                 ) : (
                   secondaryPool.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.name} ({l.featureCount.toLocaleString("en-US")})
+                      {l.name} ({l.featureCount.toLocaleString("zh-CN")})
                     </option>
                   ))
                 )}
@@ -334,7 +334,7 @@ function ToolDetailView({
           {tool.id === "spatial_join" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                Spatial Relationship
+                空间关系
               </label>
               <select
                 value={spatialPredicate}
@@ -349,10 +349,10 @@ function ToolDetailView({
                 }
                 className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <option value="intersects">Intersects</option>
-                <option value="contains">Contains</option>
-                <option value="within">Within</option>
-                <option value="nearest">Nearest feature (adds distance)</option>
+                <option value="intersects">相交</option>
+                <option value="contains">包含</option>
+                <option value="within">位于内部</option>
+                <option value="nearest">最近要素（附加距离）</option>
               </select>
             </div>
           )}
@@ -361,7 +361,7 @@ function ToolDetailView({
           {tool.id === "buffer" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                Distance (metres, negative to inset polygons)
+                缓冲距离（米，负值表示面要素向内缩进）
               </label>
               <input
                 type="number"
@@ -376,7 +376,7 @@ function ToolDetailView({
           {tool.id === "filter" && selectedInput && (
             <>
               <div className="space-y-1">
-                <label className="font-medium text-foreground">Field</label>
+                <label className="font-medium text-foreground">字段</label>
                 <select
                   value={field}
                   onChange={(e) => setField(e.target.value)}
@@ -392,7 +392,7 @@ function ToolDetailView({
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
                   <label className="font-medium text-foreground">
-                    Operator
+                    运算符
                   </label>
                   <select
                     value={operator}
@@ -405,19 +405,19 @@ function ToolDetailView({
                     <option value=">=">&gt;=</option>
                     <option value="<">&lt;</option>
                     <option value="<=">&lt;=</option>
-                    <option value="contains">contains</option>
-                    <option value="starts_with">starts with</option>
-                    <option value="is_not_empty">not empty</option>
+                    <option value="contains">包含</option>
+                    <option value="starts_with">开头为</option>
+                    <option value="is_not_empty">非空</option>
                   </select>
                 </div>
                 <div className="col-span-2 space-y-1">
-                  <label className="font-medium text-foreground">Value</label>
+                  <label className="font-medium text-foreground">值</label>
                   <input
                     type="text"
                     value={value}
                     disabled={operator === "is_not_empty"}
                     onChange={(e) => setValue(e.target.value)}
-                    placeholder="Enter value"
+                    placeholder="请输入值"
                     className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   />
                 </div>
@@ -430,7 +430,7 @@ function ToolDetailView({
             <>
               <div className="space-y-1">
                 <label className="font-medium text-foreground">
-                  Metric Field
+                  统计字段
                 </label>
                 <select
                   value={field}
@@ -446,14 +446,14 @@ function ToolDetailView({
               </div>
               <div className="space-y-1">
                 <label className="font-medium text-foreground">
-                  Group By Field (Optional)
+                  分组字段（可选）
                 </label>
                 <select
                   value={groupField}
                   onChange={(e) => setGroupField(e.target.value)}
                   className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="__all__">None (overall summary)</option>
+                  <option value="__all__">不分组（全局汇总）</option>
                   {selectedInput.fields.map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -469,25 +469,25 @@ function ToolDetailView({
             <>
               <div className="space-y-1">
                 <label className="font-medium text-foreground">
-                  Target Field Name (new or existing)
+                  目标字段名（新建或已有字段）
                 </label>
                 <input
                   type="text"
                   value={field}
                   onChange={(e) => setField(e.target.value)}
-                  placeholder="e.g. density_per_ha"
+                  placeholder="例如：density_per_ha"
                   className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
               <div className="space-y-1">
                 <label className="font-medium text-foreground">
-                  Expression
+                  计算表达式
                 </label>
                 <input
                   type="text"
                   value={expression}
                   onChange={(e) => setExpression(e.target.value)}
-                  placeholder="e.g. $area_ha * 100 or round(val / 10, 2)"
+                  placeholder="例如：$area_ha * 100 或 round(val / 10, 2)"
                   className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 font-mono text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <div className="flex flex-wrap gap-1 pt-0.5">
@@ -517,14 +517,14 @@ function ToolDetailView({
             <>
               <div className="space-y-1">
                 <label className="font-medium text-foreground">
-                  Dissolve By Field
+                  融合字段
                 </label>
                 <select
                   value={field}
                   onChange={(e) => setField(e.target.value)}
                   className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="__all__">Dissolve all features into one</option>
+                  <option value="__all__">将全部要素融合为一个</option>
                   {selectedInput.fields.map((f) => (
                     <option key={f} value={f}>
                       {f}
@@ -535,17 +535,17 @@ function ToolDetailView({
               {selectedInput.fields.length > 0 && (
                 <div className="space-y-1">
                   <label className="font-medium text-foreground">
-                    Aggregate Numeric Field (Optional)
+                    聚合数值字段（可选）
                   </label>
                   <select
                     value={groupField}
                     onChange={(e) => setGroupField(e.target.value)}
                     className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <option value="__none__">None</option>
+                    <option value="__none__">无</option>
                     {selectedInput.fields.map((f) => (
                       <option key={f} value={f}>
-                        {f} (sum &amp; mean)
+                        {f}（求和与均值）
                       </option>
                     ))}
                   </select>
@@ -558,20 +558,20 @@ function ToolDetailView({
           {tool.id === "project" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                Target Coordinate System
+                目标坐标系
               </label>
               <select
                 value={value || "EPSG:3857"}
                 onChange={(e) => setValue(e.target.value)}
                 className="flex h-8 w-full rounded-md border border-input bg-input-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <option value="EPSG:4326">WGS 84 Geographic (EPSG:4326)</option>
-                <option value="EPSG:3857">Web Mercator (EPSG:3857)</option>
-                <option value="EPSG:32610">WGS 84 / UTM zone 10N (EPSG:32610)</option>
-                <option value="EPSG:32618">WGS 84 / UTM zone 18N (EPSG:32618)</option>
-                <option value="EPSG:32632">WGS 84 / UTM zone 32N (EPSG:32632)</option>
-                <option value="EPSG:32650">WGS 84 / UTM zone 50N (EPSG:32650)</option>
-                <option value="EPSG:32722">WGS 84 / UTM zone 22S (EPSG:32722)</option>
+                <option value="EPSG:4326">WGS84 地理坐标系 (EPSG:4326)</option>
+                <option value="EPSG:3857">Web 墨卡托投影 (EPSG:3857)</option>
+                <option value="EPSG:32610">WGS84 / UTM 10N 分带 (EPSG:32610)</option>
+                <option value="EPSG:32618">WGS84 / UTM 18N 分带 (EPSG:32618)</option>
+                <option value="EPSG:32632">WGS84 / UTM 32N 分带 (EPSG:32632)</option>
+                <option value="EPSG:32650">WGS84 / UTM 50N 分带 (EPSG:32650)</option>
+                <option value="EPSG:32722">WGS84 / UTM 22S 分带 (EPSG:32722)</option>
               </select>
             </div>
           )}
@@ -580,7 +580,7 @@ function ToolDetailView({
           {tool.id === "raster_calculator" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                Map Algebra Expression (use A and optional B)
+                地图代数表达式（使用 A 及可选的 B）
               </label>
               <input
                 type="text"
@@ -610,7 +610,7 @@ function ToolDetailView({
           {tool.id === "reclassify" && (
             <div className="space-y-1">
               <label className="font-medium text-foreground">
-                Range Breakpoints (min..max:class, leave blank for 4 equal bands)
+                重分类区间（格式 min..max:类别，留空默认分为 4 个等距分级）
               </label>
               <textarea
                 rows={3}
@@ -638,7 +638,7 @@ function ToolDetailView({
             selectedSecondary.fields.length > 0 && (
               <div className="space-y-1">
                 <label className="font-medium text-foreground">
-                  Zone Label Field
+                  区域标识字段
                 </label>
                 <select
                   value={field}
@@ -657,7 +657,7 @@ function ToolDetailView({
           {/* Output Layer Name */}
           <div className="space-y-1">
             <label className="font-medium text-foreground">
-              Output Layer Name
+              输出图层名称
             </label>
             <input
               type="text"
@@ -678,7 +678,7 @@ function ToolDetailView({
             type="submit"
             className="btn-gradient inline-flex h-8 w-full cursor-pointer items-center justify-center rounded-full px-4 text-xs font-medium text-background"
           >
-            Run
+            运行
           </button>
         </form>
       )}
@@ -740,7 +740,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
 
   return (
     <section
-      aria-label="Geoprocessing and Jobs"
+      aria-label="地理处理与任务"
       className="flex h-full min-h-0 flex-col bg-background"
       dir="ltr"
       data-orientation="horizontal"
@@ -750,7 +750,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
         <div
           role="tablist"
           aria-orientation="horizontal"
-          aria-label="Dock"
+          aria-label="工具面板"
           className="inline-flex items-center justify-center border border-border bg-muted text-muted-foreground h-7 min-w-0 rounded-lg p-0.5"
         >
           <button
@@ -761,7 +761,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
             onClick={() => setDockTab("geoprocessing")}
             className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:bg-background data-[state=active]:text-foreground gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground h-full px-2.5 py-0 text-[13px]"
           >
-            Geoprocessing
+            地理处理
           </button>
           <button
             type="button"
@@ -771,7 +771,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
             onClick={() => setDockTab("jobs")}
             className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:bg-background data-[state=active]:text-foreground gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground h-full px-2.5 py-0 text-[13px]"
           >
-            Jobs
+            任务
             {jobs.length > 0 && (
               <span className="rounded-full bg-foreground/10 px-1.5 text-[11px] tabular-nums">
                 {jobs.length}
@@ -783,7 +783,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
         <button
           type="button"
           onClick={() => setDockOpen(false)}
-          aria-label="Close the dock"
+          aria-label="关闭工具面板"
           className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none hover:bg-hover h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground [&_svg]:h-3.5 [&_svg]:w-3.5 focus-visible:ring-2 focus-visible:ring-ring my-auto ml-auto"
         >
           <svg
@@ -823,7 +823,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
           ) : (
             <div className="px-2 py-2">
               <label htmlFor="studio-find-tool" className="sr-only">
-                Find a tool
+                搜索工具
               </label>
               <div className="relative px-1">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
@@ -857,12 +857,12 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
                   type="search"
                   value={toolSearch}
                   onChange={(e) => setToolSearch(e.target.value)}
-                  placeholder="Find a tool"
+                  placeholder="搜索工具"
                   className="flex w-full rounded-md border border-input bg-input-background text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 h-8 px-2.5 py-1 text-[13px] pl-9"
                 />
               </div>
 
-              <ul role="tree" aria-label="Toolboxes" className="mt-2">
+              <ul role="tree" aria-label="工具箱" className="mt-2">
                 {filteredToolboxes.map((tb) => {
                   const tbOpen = normalizedQuery
                     ? true
@@ -970,7 +970,7 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
 
                 {filteredToolboxes.length === 0 && (
                   <li className="px-3 py-6 text-center text-xs text-muted-foreground">
-                    No matching tools found.
+                    未找到匹配的工具。
                   </li>
                 )}
               </ul>
@@ -989,10 +989,9 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
           {jobs.length === 0 ? (
             <div className="flex flex-col items-center px-6 pt-10 pb-6 text-center">
               <StudioJobsEmpty32Icon />
-              <p className="mt-3 text-[13px] font-semibold">No jobs yet</p>
+              <p className="mt-3 text-[13px] font-semibold">暂无任务</p>
               <p className="mt-1 max-w-[240px] text-xs leading-[18px] text-muted-foreground">
-                Files you add and tools you run appear here with their progress
-                and results. They run on this computer, in this browser.
+                您添加的数据文件和运行的工具将在此显示进度与结果。所有计算均在当前浏览器本地运行。
               </p>
             </div>
           ) : (
@@ -1018,7 +1017,11 @@ export default function StudioDockPane({ mapActionsRef }: StudioDockPaneProps) {
                           : "bg-amber-500/15 text-amber-600"
                       }`}
                     >
-                      {job.status}
+                      {job.status === "completed"
+                        ? "已完成"
+                        : job.status === "failed"
+                        ? "失败"
+                        : "运行中"}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">

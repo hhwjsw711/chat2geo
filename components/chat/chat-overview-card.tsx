@@ -59,7 +59,7 @@ export default function ChatOverviewCard({
             <button
               type="button"
               onClick={() => setExpanded((prev) => !prev)}
-              aria-label={expanded ? "Collapse panel" : "Expand panel"}
+              aria-label={expanded ? "收起面板" : "展开面板"}
               aria-expanded={expanded}
               data-state={expanded ? "open" : "closed"}
               className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none h-8 w-8 shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
@@ -103,7 +103,7 @@ export default function ChatOverviewCard({
                 <section className="px-3 py-3">
                   <header className="px-1 pb-1.5">
                     <span className="text-xs font-semibold text-muted-foreground">
-                      Project
+                      所属项目
                     </span>
                   </header>
                   <div>
@@ -155,7 +155,7 @@ export default function ChatOverviewCard({
                 <section className="px-3 py-3">
                   <header className="px-1 pb-1.5">
                     <span className="text-xs font-semibold text-muted-foreground">
-                      Overview
+                      会话概览
                     </span>
                   </header>
                   <div>
@@ -188,7 +188,7 @@ export default function ChatOverviewCard({
                           />
                         </svg>
                         <span className="truncate text-sm text-foreground/90">
-                          Messages
+                          消息数
                         </span>
                       </div>
                       <span className="text-sm tabular-nums text-foreground/70">
@@ -232,7 +232,7 @@ export default function ChatOverviewCard({
                           />
                         </svg>
                         <span className="truncate text-sm text-foreground/90">
-                          Layers
+                          图层数
                         </span>
                       </div>
                       <span className="text-sm tabular-nums text-foreground/70">
@@ -255,7 +255,7 @@ export default function ChatOverviewCard({
                     <section className="px-3 py-3">
                       <header className="px-1 pb-1.5">
                         <span className="text-xs font-semibold text-muted-foreground">
-                          Layers
+                          图层
                         </span>
                       </header>
                       <div>
@@ -266,7 +266,7 @@ export default function ChatOverviewCard({
                                 <button
                                   type="button"
                                   onClick={() => onOpenLayer(layer.id)}
-                                  title={`${layer.name} · Click to open map`}
+                                  title={`${layer.name} · 点击在地图中查看`}
                                   className="flex w-full items-center gap-1.5 overflow-hidden rounded-sm px-1 py-1.5 text-left transition-colors hover:bg-[hsl(var(--hover))]"
                                 >
                                   <span

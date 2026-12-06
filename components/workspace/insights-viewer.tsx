@@ -79,7 +79,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
     features: [
       {
         type: "Feature",
-        properties: { className: "Built Area", sharePct: 68.62, color: "#C4281B", height: 42 },
+        properties: { className: "建成区", sharePct: 68.62, color: "#C4281B", height: 42 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -95,7 +95,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
       },
       {
         type: "Feature",
-        properties: { className: "Water", sharePct: 18.24, color: "#419BDF", height: 2 },
+        properties: { className: "水体", sharePct: 18.24, color: "#419BDF", height: 2 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -111,7 +111,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
       },
       {
         type: "Feature",
-        properties: { className: "Trees", sharePct: 12.92, color: "#397D49", height: 16 },
+        properties: { className: "林木", sharePct: 12.92, color: "#397D49", height: 16 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -127,7 +127,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
       },
       {
         type: "Feature",
-        properties: { className: "Water (Reservoir)", sharePct: 2.1, color: "#419BDF", height: 2 },
+        properties: { className: "水体（水库）", sharePct: 2.1, color: "#419BDF", height: 2 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -143,7 +143,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
       },
       {
         type: "Feature",
-        properties: { className: "Grass", sharePct: 0.19, color: "#88B053", height: 4 },
+        properties: { className: "草地", sharePct: 0.19, color: "#88B053", height: 4 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -169,23 +169,34 @@ const BASEMAP_CARDS: Array<{
 }> = [
   {
     id: "satellite",
-    label: "Satellite",
-    title: "Aerial imagery",
+    label: "卫星影像",
+    title: "航空与卫星影像",
     previewUrl: "/api/services/google-maps/basemaps/satellite?z=6&x=18&y=24",
   },
   {
     id: "roadmap",
-    label: "Streets",
-    title: "Roads and place labels",
+    label: "街道地图",
+    title: "道路与地名标注",
     previewUrl: "/api/services/google-maps/basemaps/roadmap?z=6&x=18&y=24",
   },
   {
     id: "hybrid",
-    label: "Hybrid",
-    title: "Satellite with labels",
+    label: "混合视图",
+    title: "带标注的卫星影像",
     previewUrl: "/api/services/google-maps/basemaps/hybrid?z=6&x=18&y=24",
   },
 ];
+
+const ATTRIBUTE_FIELD_LABELS: Record<string, string> = {
+  name: "名称",
+  source: "来源",
+  geometry_type: "几何类型",
+  area_km2: "面积 (km²)",
+  className: "地类名称",
+  sharePct: "占比 (%)",
+  color: "颜色",
+  height: "高度 (m)",
+};
 
 function buildRectangleRing(
   a: [number, number],
@@ -207,24 +218,24 @@ function buildRectangleRing(
 function formatAreaMetric(areaM2: number, unitSystem: "metric" | "imperial"): string {
   if (unitSystem === "imperial") {
     const sqMi = areaM2 / 2_589_988.11;
-    if (sqMi >= 0.1) return `${sqMi.toFixed(2)} sq mi`;
+    if (sqMi >= 0.1) return `${sqMi.toFixed(2)} 平方英里`;
     const acres = areaM2 / 4046.856;
-    return `${acres.toFixed(1)} acres`;
+    return `${acres.toFixed(1)} 英亩`;
   }
   const km2 = areaM2 / 1_000_000;
   if (km2 >= 0.1) return `${km2.toFixed(2)} km²`;
   const ha = areaM2 / 10_000;
-  return `${ha.toFixed(2)} ha`;
+  return `${ha.toFixed(2)} 公顷`;
 }
 
 function formatDistanceMetric(meters: number, unitSystem: "metric" | "imperial"): string {
   if (unitSystem === "imperial") {
     const miles = meters / 1609.344;
-    if (miles >= 0.1) return `${miles.toFixed(2)} mi`;
-    return `${Math.round(meters * 3.28084).toLocaleString("en-US")} ft`;
+    if (miles >= 0.1) return `${miles.toFixed(2)} 英里`;
+    return `${Math.round(meters * 3.28084).toLocaleString("zh-CN")} 英尺`;
   }
   if (meters >= 1000) return `${(meters / 1000).toFixed(2)} km`;
-  return `${Math.round(meters).toLocaleString("en-US")} m`;
+  return `${Math.round(meters).toLocaleString("zh-CN")} m`;
 }
 
 function downloadBlob(content: string, filename: string, mime: string) {
@@ -503,8 +514,8 @@ export default function InsightsViewer({
         }
         return {
           id: String(ml.id || ml.name || "layer"),
-          name: String(ml.name || "Map Layer"),
-          createdAt: "Session layer",
+          name: String(ml.name || "地图图层"),
+          createdAt: "会话图层",
           visible: ml.visible !== false,
           opacity: typeof ml.opacity === "number" ? ml.opacity : 0.85,
           kind: ml.type === "roi" || ml.geojson ? "vector" : "raster",
@@ -1460,7 +1471,7 @@ export default function InsightsViewer({
         coordinates: [closed],
       };
       setPendingRoiPolygon(poly);
-      setPendingRoiName(`ROI ${roiGeometries.length + 1}`);
+      setPendingRoiName(`研究区 ${roiGeometries.length + 1}`);
       setRoiHoverPoint(null);
     },
     [roiGeometries.length]
@@ -1497,7 +1508,7 @@ export default function InsightsViewer({
             roiVerticesRef.current = next;
             setRoiVertices(next);
             setPendingRoiPolygon({ type: "Polygon", coordinates: [ring] });
-            setPendingRoiName(`ROI ${roiGeometries.length + 1}`);
+            setPendingRoiName(`研究区 ${roiGeometries.length + 1}`);
             setRoiHoverPoint(null);
           }
         } else {
@@ -1541,9 +1552,9 @@ export default function InsightsViewer({
         if (hits.length > 0) {
           const hit = hits[0];
           const hitLayerId = hit.layer.id || "";
-          let layerName = "Map Feature";
+          let layerName = "地图要素";
           if (hitLayerId === "georetina-saved-rois-fill") {
-            layerName = `Saved ROI: ${String(hit.properties?.name ?? "ROI")}`;
+            layerName = `已保存研究区：${String(hit.properties?.name ?? "研究区")}`;
           } else {
             const safeSuffix = hitLayerId.replace(
               /^dyn-vec-(fill|ext|line|circle)-/,
@@ -1574,19 +1585,19 @@ export default function InsightsViewer({
           e.lngLat.lat <= n
         ) {
           const props: Record<string, unknown> = {
-            "Layer Type": layer.kind,
-            Latitude: Number(e.lngLat.lat.toFixed(5)),
-            Longitude: Number(e.lngLat.lng.toFixed(5)),
-            Opacity: `${Math.round(layer.opacity * 100)}%`,
+            图层类型: layer.kind === "vector" ? "矢量图层" : "栅格图层",
+            纬度: Number(e.lngLat.lat.toFixed(5)),
+            经度: Number(e.lngLat.lng.toFixed(5)),
+            透明度: `${Math.round(layer.opacity * 100)}%`,
           };
           if (layer.tileUrl) {
-            props.Source = "Google Earth Engine tile overlay";
+            props["数据来源"] = "Google Earth Engine 瓦片图层";
           }
           if (layer.legend && layer.legend.length > 0) {
-            props["Legend Classes"] = layer.legend
+            props["图例分类"] = layer.legend
               .slice(0, 4)
               .map((l) => (l.share ? `${l.label} (${l.share})` : l.label))
-              .join(", ");
+              .join("、");
           }
           setIdentifiedMapFeature({
             lngLat: [e.lngLat.lng, e.lngLat.lat],
@@ -1812,7 +1823,7 @@ export default function InsightsViewer({
         const poly = turf.polygon([[...pts, pts[0]]]);
         const areaM2 = turf.area(poly);
         const perimM = turf.length(turf.polygonToLine(poly), { units: "meters" });
-        return `${formatAreaMetric(areaM2, unitSystem)} · Perim ${formatDistanceMetric(perimM, unitSystem)}`;
+        return `面积 ${formatAreaMetric(areaM2, unitSystem)} · 周长 ${formatDistanceMetric(perimM, unitSystem)}`;
       }
     } catch {
       return null;
@@ -1824,7 +1835,7 @@ export default function InsightsViewer({
   const handleSavePendingRoi = async () => {
     if (!pendingRoiPolygon || savingRoi) return;
     setSavingRoi(true);
-    const name = pendingRoiName.trim() || `ROI ${roiGeometries.length + 1}`;
+    const name = pendingRoiName.trim() || `研究区 ${roiGeometries.length + 1}`;
     const localId = `roi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     let persistedId = localId;
 
@@ -2124,7 +2135,7 @@ export default function InsightsViewer({
         });
       sets.push({
         id: "__saved_rois__",
-        name: `Saved ROIs (${roiFeatures.length})`,
+        name: `已保存研究区 (${roiFeatures.length})`,
         features: roiFeatures,
         fields: ["name", "source", "geometry_type", "area_km2"],
       });
@@ -2374,7 +2385,7 @@ export default function InsightsViewer({
       if (!roi.geometry) continue;
       out.push({
         id: `roi-${roi.id}`,
-        name: roi.name || "ROI",
+        name: roi.name || "研究区",
         color: "#0ea5e9",
         opacity: 0.75,
         visible: true,
@@ -2383,7 +2394,7 @@ export default function InsightsViewer({
           features: [
             {
               type: "Feature",
-              properties: { name: roi.name || "ROI" },
+              properties: { name: roi.name || "研究区" },
               geometry: roi.geometry as GeoJSON.Geometry,
             },
           ],
@@ -2544,7 +2555,7 @@ export default function InsightsViewer({
         {insightsTab === "report" && !isStudioLayout ? (
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="text-sm font-medium text-foreground">
-              Insights Viewer
+              洞察视图
             </span>
             <button
               type="button"
@@ -2552,7 +2563,7 @@ export default function InsightsViewer({
               className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
             >
               <MapPinTabIcon size={13} strokeWidth={1.8} />
-              Map
+              地图
             </button>
           </div>
         ) : (
@@ -2561,7 +2572,7 @@ export default function InsightsViewer({
             <div
               className="relative flex h-8 items-center rounded-full border border-border/70 bg-background/60 p-0.5 shadow-sm backdrop-blur"
               role="tablist"
-              aria-label="Insights view"
+              aria-label="洞察视图切换"
             >
               <span
                 aria-hidden="true"
@@ -2586,7 +2597,7 @@ export default function InsightsViewer({
                 }`}
               >
                 <MapPinTabIcon size={14} strokeWidth={1.8} />
-                Map
+                地图
               </button>
               <button
                 type="button"
@@ -2613,7 +2624,7 @@ export default function InsightsViewer({
                 role="switch"
                 aria-checked={isStudioLayout}
                 data-state={isStudioLayout ? "checked" : "unchecked"}
-                aria-label="Studio layout"
+                aria-label="切换空间工作室布局"
                 onClick={() => {
                   if (!isStudioLayout) {
                     handleOpenInStudio();
@@ -2628,7 +2639,7 @@ export default function InsightsViewer({
                   className="pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0"
                 />
               </button>
-              Studio
+              空间工作室
             </label>
           </div>
         )}
@@ -2639,7 +2650,7 @@ export default function InsightsViewer({
             <button
               type="button"
               onClick={() => setIsMaximized(!isMaximized)}
-              aria-label="Maximize Studio"
+              aria-label="最大化空间工作室"
               className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-colors h-8 w-8 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             >
               <MaximizeMapIcon size={16} strokeWidth={1.6} />
@@ -2648,7 +2659,7 @@ export default function InsightsViewer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close sidebar"
+            aria-label="收起洞察面板"
             className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-colors h-8 w-8 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
           >
             <ChevronRightIcon size={18} strokeWidth={1.5} />
@@ -2684,11 +2695,10 @@ export default function InsightsViewer({
                   }}
                 >
                   <p className="text-sm font-semibold text-foreground">
-                    No report generated for this chat yet
+                    当前对话尚未生成报告
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                    Run a geospatial analysis in chat to generate an interactive
-                    report with charts, tables, and exportable insights.
+                    在对话中发起空间分析，即可生成包含图表、数据表与可导出洞察的交互式报告。
                   </p>
                   <button
                     type="button"
@@ -2696,7 +2706,7 @@ export default function InsightsViewer({
                     className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
                   >
                     <MapPinTabIcon size={13} strokeWidth={1.8} />
-                    Return to Map
+                    返回地图
                   </button>
                 </div>
               </div>
@@ -2721,7 +2731,8 @@ export default function InsightsViewer({
             <button
               type="button"
               onClick={() => setIsMaximized(!isMaximized)}
-              aria-label="Maximize map"
+              aria-label={isMaximized ? "还原地图" : "最大化地图"}
+              title={isMaximized ? "还原地图" : "最大化地图"}
               className="absolute top-2 left-2 z-20 bg-background/80 p-1 text-foreground hover:bg-muted cursor-pointer transition-colors backdrop-blur-sm border border-border/50"
               style={{ borderRadius: "8px" }}
             >
@@ -2744,7 +2755,7 @@ export default function InsightsViewer({
                   <button
                     type="button"
                     onClick={() => setIdentifiedMapFeature(null)}
-                    aria-label="Close identify"
+                    aria-label="关闭要素识别"
                     className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -2753,14 +2764,14 @@ export default function InsightsViewer({
                 <div className="max-h-52 overflow-y-auto p-2 text-xs">
                   {Object.keys(identifiedMapFeature.properties).length === 0 ? (
                     <p className="py-2 text-center text-muted-foreground">
-                      No feature attributes
+                      暂无要素属性
                     </p>
                   ) : (
                     <dl className="divide-y divide-border/60">
                       {Object.entries(identifiedMapFeature.properties).map(([k, v]) => (
                         <div key={k} className="flex justify-between gap-3 py-1">
                           <dt className="truncate font-medium text-muted-foreground">
-                            {k}
+                            {ATTRIBUTE_FIELD_LABELS[k] ?? k}
                           </dt>
                           <dd className="max-w-[60%] truncate text-right text-foreground">
                             {String(v ?? "")}
@@ -2799,7 +2810,7 @@ export default function InsightsViewer({
                     )}
                     <button
                       type="button"
-                      aria-label="Active layer details and actions"
+                      aria-label="当前图层详情与操作"
                       aria-haspopup="menu"
                       aria-expanded={activeLayerInfoOpen}
                       onClick={() => setActiveLayerInfoOpen((v) => !v)}
@@ -2843,7 +2854,7 @@ export default function InsightsViewer({
                   {activeLayerInfoOpen && (
                     <div
                       role="menu"
-                      aria-label="Active layer actions"
+                      aria-label="当前图层操作"
                       style={{
                         width:
                           mapPaneWidth > 0
@@ -2858,9 +2869,9 @@ export default function InsightsViewer({
                         </p>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
                           {topVisibleLayer.kind === "vector"
-                            ? "Vector layer"
-                            : "Raster / Land Cover layer"}{" "}
-                          · {Math.round(topVisibleLayer.opacity * 100)}% opacity
+                            ? "矢量图层"
+                            : "栅格 / 土地覆盖图层"}{" "}
+                          · 透明度 {Math.round(topVisibleLayer.opacity * 100)}%
                           {topVisibleLayer.createdAt
                             ? ` · ${topVisibleLayer.createdAt}`
                             : ""}
@@ -2876,7 +2887,7 @@ export default function InsightsViewer({
                           }}
                           className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
                         >
-                          <span>Zoom to layer extent</span>
+                          <span>缩放到图层范围</span>
                           <SearchIcon size={13} className="text-muted-foreground" />
                         </button>
                         <button
@@ -2890,7 +2901,7 @@ export default function InsightsViewer({
                           }}
                           className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
                         >
-                          <span>Style &amp; opacity</span>
+                          <span>样式与透明度</span>
                           <Layers className="h-3.5 w-3.5 text-muted-foreground" />
                         </button>
                         <button
@@ -2902,7 +2913,7 @@ export default function InsightsViewer({
                           }}
                           className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
                         >
-                          <span>Export GeoJSON / CSV</span>
+                          <span>导出 GeoJSON / CSV</span>
                           <Download className="h-3.5 w-3.5 text-muted-foreground" />
                         </button>
                       </div>
@@ -2950,21 +2961,21 @@ export default function InsightsViewer({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" />
                         <span className="truncate text-sm font-medium text-foreground">
-                          Opening the 3D view
+                          正在开启 3D 视图
                         </span>
                       </div>
                       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                        {buildings3DLoadingStep} of 4
+                        {buildings3DLoadingStep} / 4
                       </span>
                     </div>
                     <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
                       {buildings3DLoadingStep === 1
-                        ? "Loading 3D terrain mesh"
+                        ? "正在加载 3D 地形网格"
                         : buildings3DLoadingStep === 2
-                          ? "Starting the 3D engine"
+                          ? "正在启动 3D 引擎"
                           : buildings3DLoadingStep === 3
-                            ? "Extruding 3D buildings"
-                            : "Applying analysis layers"}
+                            ? "正在生成 3D 建筑模型"
+                            : "正在加载分析图层"}
                     </p>
                     <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-foreground/10">
                       <div
@@ -3000,7 +3011,7 @@ export default function InsightsViewer({
                         }`}
                       >
                         <Building2 className="h-3 w-3" />
-                        <span>3D City</span>
+                        <span>3D 城市</span>
                       </button>
                       <button
                         type="button"
@@ -3042,7 +3053,7 @@ export default function InsightsViewer({
                     <button
                       type="button"
                       onClick={() => setShow3DBuildings((v) => !v)}
-                      title="Toggle 3D buildings (visible at city zoom)"
+                      title="切换 3D 建筑显示（城市缩放级别可见）"
                       className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                         show3DBuildings
                           ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
@@ -3050,12 +3061,12 @@ export default function InsightsViewer({
                       }`}
                     >
                       <Building2 className="h-3 w-3" />
-                      <span>Buildings</span>
+                      <span>3D 建筑</span>
                     </button>
                     <span className="h-3.5 w-px bg-border/80" />
                     <Mountain className="h-3.5 w-3.5 text-emerald-500" />
                     <span className="text-muted-foreground font-medium">
-                      Terrain
+                      地形
                     </span>
                     {([1, 1.5, 2.5] as const).map((ex) => (
                       <button
@@ -3073,7 +3084,7 @@ export default function InsightsViewer({
                     ))}
                     <button
                       type="button"
-                      title="Reset 3D view angle"
+                      title="重置 3D 视角"
                       onClick={() =>
                         mapInstanceRef.current?.easeTo({
                           pitch: 60,
@@ -3096,8 +3107,8 @@ export default function InsightsViewer({
                 <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[5000] max-w-[85%]">
                   <div className="flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-gray-950 shadow-lg">
                     <span>
-                      ROI Drawing Mode (
-                      {roiDrawShape === "rectangle" ? "Rectangle" : "Polygon"})
+                      研究区（ROI）绘制模式（
+                      {roiDrawShape === "rectangle" ? "矩形" : "多边形"}）
                     </span>
                     {liveRoiAreaM2 > 0 && (
                       <span className="rounded-full bg-black/15 px-2 py-0.5 text-[11px] tabular-nums">
@@ -3111,7 +3122,7 @@ export default function InsightsViewer({
                   <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[5001] w-80 max-w-[92vw] rounded-xl border border-border bg-background/95 p-4 shadow-xl backdrop-blur-md">
                     <div className="flex items-center justify-between mb-2">
                       <p className="text-sm font-semibold text-foreground">
-                        Save Region of Interest
+                        保存研究区（ROI）
                       </p>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {formatAreaMetric(liveRoiAreaM2, unitSystem)}
@@ -3121,7 +3132,7 @@ export default function InsightsViewer({
                       type="text"
                       value={pendingRoiName}
                       onChange={(e) => setPendingRoiName(e.target.value)}
-                      placeholder="Region name (e.g. Study Area 1)"
+                      placeholder="输入研究区名称（如：研究区 1）"
                       autoFocus
                       onKeyDown={(e) => {
                         if (e.key === "Enter") handleSavePendingRoi();
@@ -3129,9 +3140,8 @@ export default function InsightsViewer({
                       className="flex h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <p className="mt-1.5 text-[11px] text-muted-foreground">
-                      Saved ROIs appear in{" "}
-                      <code className="rounded bg-muted px-1">@</code> mentions
-                      and Studio Assets Library.
+                      保存后的研究区（ROI）将同步至{" "}
+                      <code className="rounded bg-muted px-1">@</code> 引用菜单与空间工作室资产库。
                     </p>
                     <div className="mt-3 flex items-center justify-end gap-2">
                       <button
@@ -3142,7 +3152,7 @@ export default function InsightsViewer({
                         }}
                         className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                       >
-                        Redraw
+                        重新绘制
                       </button>
                       <button
                         type="button"
@@ -3151,7 +3161,7 @@ export default function InsightsViewer({
                         className="btn-gradient inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-xs font-medium text-background disabled:opacity-50"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        {savingRoi ? "Saving..." : "Save ROI"}
+                        {savingRoi ? "保存中..." : "保存研究区"}
                       </button>
                     </div>
                   </div>
@@ -3162,22 +3172,21 @@ export default function InsightsViewer({
                         <button
                           type="button"
                           onClick={() => setShowRoiHelp(false)}
-                          aria-label="Close help"
+                          aria-label="关闭提示"
                           className="absolute top-2 right-2 rounded-sm p-1 text-muted-foreground hover:text-foreground hover:bg-foreground/10 cursor-pointer"
                         >
                           <CloseIcon size={15} />
                         </button>
                         <p className="text-sm font-medium text-center">
-                          Draw a Region of Interest (ROI)
+                          绘制研究区（ROI）
                         </p>
                         <p className="mt-1.5 text-xs text-center text-muted-foreground">
                           {roiDrawShape === "rectangle"
-                            ? "Click once to set the first corner, then click again to complete the bounding box."
-                            : "Click on the map to add vertices, then double-click or press Finish Polygon."}
+                            ? "点击地图确定第一个角点，再次点击即可完成矩形范围绘制。"
+                            : "在地图上依次点击添加顶点，双击或点击“完成绘制”即可闭合多边形。"}
                         </p>
                         <p className="mt-1.5 text-[11px] text-center text-muted-foreground border-t border-border pt-1.5">
-                          Press <span className="font-semibold">Escape</span> to
-                          cancel.
+                          按 <span className="font-semibold">Esc</span> 键取消绘制。
                         </p>
                       </div>
                     </div>
@@ -3204,7 +3213,7 @@ export default function InsightsViewer({
                         : "text-muted-foreground"
                     }`}
                   >
-                    Distance
+                    测距
                   </button>
                   <button
                     type="button"
@@ -3219,11 +3228,11 @@ export default function InsightsViewer({
                         : "text-muted-foreground"
                     }`}
                   >
-                    Area
+                    测面
                   </button>
                 </div>
                 <span className="font-semibold text-foreground tabular-nums">
-                  {measureReadout ?? "Click map to start"}
+                  {measureReadout ?? "点击地图开始测量"}
                 </span>
                 {measurePoints.length > 0 && (
                   <button
@@ -3234,12 +3243,12 @@ export default function InsightsViewer({
                     }}
                     className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                   >
-                    Clear
+                    清除
                   </button>
                 )}
                 <button
                   type="button"
-                  aria-label="Close measure tool"
+                  aria-label="关闭测量工具"
                   onClick={() => {
                     setMeasureMode("off");
                     setMeasurePoints([]);
@@ -3266,7 +3275,7 @@ export default function InsightsViewer({
                 <div
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label="Resize Map Layers drawer"
+                  aria-label="调整图层面板宽度"
                   onMouseDown={handleStartResizeLayersDrawer}
                   className="absolute top-0 right-0 z-30 h-full w-2 cursor-ew-resize group rounded-r-xl"
                 >
@@ -3281,11 +3290,11 @@ export default function InsightsViewer({
                     }}
                   >
                     <h2 className="text-sm font-medium text-foreground">
-                      Map Layers
+                      地图图层
                     </h2>
                     <button
                       type="button"
-                      aria-label="Close Map Layers"
+                      aria-label="关闭图层面板"
                       onClick={() => setLayersDrawerOpen(false)}
                       className="inline-flex cursor-pointer items-center justify-center hover:bg-hover h-7 w-7 rounded-sm p-0 text-foreground hover:text-foreground/80"
                     >
@@ -3308,8 +3317,8 @@ export default function InsightsViewer({
                       />
                       <input
                         type="search"
-                        placeholder="Search layers..."
-                        aria-label="Search layers"
+                        placeholder="搜索图层..."
+                        aria-label="搜索图层"
                         value={layerSearch}
                         onChange={(e) => setLayerSearch(e.target.value)}
                         className="flex w-full rounded-md border border-input bg-input-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring h-8 pl-8 text-sm"
@@ -3328,11 +3337,10 @@ export default function InsightsViewer({
                         }}
                         className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors hover:bg-[hsl(var(--hover))] h-7 rounded-sm px-2 text-xs text-muted-foreground hover:text-foreground"
                       >
-                        {allVisible ? "Hide all" : "Show all"}
+                        {allVisible ? "全部隐藏" : "全部显示"}
                       </button>
                       <span className="text-xs text-muted-foreground">
-                        {filteredLayers.length}{" "}
-                        {filteredLayers.length === 1 ? "layer" : "layers"}
+                        共 {filteredLayers.length} 个图层
                       </span>
                     </div>
                   )}
@@ -3340,10 +3348,10 @@ export default function InsightsViewer({
                   <div className="flex-1 overflow-y-auto custom-scrollbar">
                     {filteredLayers.length === 0 ? (
                       <div className="flex h-full items-center justify-center px-3 py-10 text-center text-sm text-muted-foreground">
-                        No layers yet. Run a geospatial analysis or draw an ROI.
+                        暂无图层。请在对话中发起空间分析或绘制研究区（ROI）。
                       </div>
                     ) : (
-                      <ul aria-label="Map layers, top layer first">
+                      <ul aria-label="地图图层列表（顶层优先）">
                         {filteredLayers.map((layer) => {
                           const legendExpanded = Boolean(
                             expandedLegendIds[layer.id]
@@ -3400,11 +3408,11 @@ export default function InsightsViewer({
                                         setDragLayerIdx(sessionIdx);
                                       }}
                                       onDragEnd={() => setDragLayerIdx(null)}
-                                      aria-label={`Reorder ${layer.name}`}
+                                      aria-label={`调整 ${layer.name} 顺序`}
                                       title={
                                         canReorder
-                                          ? "Drag to reorder layer"
-                                          : "Add another layer to reorder"
+                                          ? "拖拽调整图层顺序"
+                                          : "添加更多图层后可调整顺序"
                                       }
                                       className={`flex shrink-0 items-center rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${
                                         canReorder
@@ -3472,8 +3480,8 @@ export default function InsightsViewer({
                                       type="button"
                                       aria-label={
                                         layer.visible
-                                          ? `Hide ${layer.name}`
-                                          : `Show ${layer.name}`
+                                          ? `隐藏 ${layer.name}`
+                                          : `显示 ${layer.name}`
                                       }
                                       onClick={() => {
                                         if (chatId) {
@@ -3550,8 +3558,8 @@ export default function InsightsViewer({
                                   <div className="flex items-center gap-2 ml-11 transition-opacity relative">
                                     <button
                                       type="button"
-                                      title="Zoom to layer"
-                                      aria-label={`Zoom to ${layer.name}`}
+                                      title="缩放到图层"
+                                      aria-label={`缩放到 ${layer.name}`}
                                       onClick={() => handleZoomToLayer(layer)}
                                       className="inline-flex cursor-pointer items-center justify-center transition-colors hover:bg-[hsl(var(--hover))] h-7 w-7 rounded-sm p-0 text-muted-foreground hover:text-foreground/80"
                                     >
@@ -3592,8 +3600,8 @@ export default function InsightsViewer({
 
                                     <button
                                       type="button"
-                                      title="Style, opacity & export"
-                                      aria-label={`Style ${layer.name}`}
+                                      title="样式、透明度与导出"
+                                      aria-label={`设置 ${layer.name} 样式`}
                                       aria-expanded={opacityOpen}
                                       onClick={() =>
                                         setOpacityOpenLayerId(
@@ -3648,8 +3656,8 @@ export default function InsightsViewer({
 
                                     <button
                                       type="button"
-                                      aria-label={`Delete ${layer.name}`}
-                                      title={`Delete ${layer.name}`}
+                                      aria-label={`删除 ${layer.name}`}
+                                      title={`删除 ${layer.name}`}
                                       onClick={() => {
                                         if (chatId) {
                                           removeSessionLayer(chatId, layer.id);
@@ -3698,8 +3706,8 @@ export default function InsightsViewer({
                                     {layer.legend.length > 0 && (
                                       <button
                                         type="button"
-                                        aria-label={`Toggle legend for ${layer.name}`}
-                                        title={`Toggle legend for ${layer.name}`}
+                                        aria-label={`展开或收起 ${layer.name} 图例`}
+                                        title={`展开或收起 ${layer.name} 图例`}
                                         aria-expanded={legendExpanded}
                                         onClick={() =>
                                           setExpandedLegendIds((prev) => ({
@@ -3738,7 +3746,7 @@ export default function InsightsViewer({
                                     <div className="ml-11 mt-1 space-y-2 rounded-md border border-border/70 bg-background/85 p-2.5 shadow-sm">
                                       <div>
                                         <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                                          <span>Opacity</span>
+                                          <span>透明度</span>
                                           <span className="tabular-nums font-medium text-foreground">
                                             {Math.round(layer.opacity * 100)}%
                                           </span>
@@ -3747,7 +3755,7 @@ export default function InsightsViewer({
                                           type="range"
                                           min={0}
                                           max={100}
-                                          aria-label={`Opacity for ${layer.name}`}
+                                          aria-label={`调整 ${layer.name} 透明度`}
                                           value={Math.round(layer.opacity * 100)}
                                           onChange={(e) => {
                                             if (chatId) {
@@ -3791,13 +3799,14 @@ export default function InsightsViewer({
                                           className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded border border-border/70 bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                                         >
                                           <Download className="h-3 w-3" />
-                                          Export
+                                          导出
                                         </button>
                                         {canReorder && (
                                           <div className="flex items-center gap-1">
                                             <button
                                               type="button"
-                                              title="Move layer up"
+                                              title="上移图层"
+                                              aria-label="上移图层"
                                               disabled={sessionIdx === 0}
                                               onClick={() =>
                                                 chatId &&
@@ -3813,7 +3822,8 @@ export default function InsightsViewer({
                                             </button>
                                             <button
                                               type="button"
-                                              title="Move layer down"
+                                              title="下移图层"
+                                              aria-label="下移图层"
                                               disabled={
                                                 sessionIdx ===
                                                 sessionLayers.length - 1
@@ -3883,7 +3893,7 @@ export default function InsightsViewer({
                       <div className="border-t border-sidebar-border/80 px-3 py-2.5">
                         <div className="mb-1.5 flex items-center justify-between">
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            Saved Regions (ROI)
+                            已保存研究区（ROI）
                           </span>
                           <span className="text-[11px] tabular-nums text-muted-foreground">
                             {roiGeometries.length}
@@ -3905,8 +3915,8 @@ export default function InsightsViewer({
                                 {roi.geometry && (
                                   <button
                                     type="button"
-                                    title={`Zoom to ${roi.name}`}
-                                    aria-label={`Zoom to ${roi.name}`}
+                                    title={`缩放到 ${roi.name}`}
+                                    aria-label={`缩放到 ${roi.name}`}
                                     onClick={() =>
                                       handleZoomToRoi(
                                         roi.geometry as GeoJSON.Geometry
@@ -3919,8 +3929,8 @@ export default function InsightsViewer({
                                 )}
                                 <button
                                   type="button"
-                                  title={`Delete ${roi.name}`}
-                                  aria-label={`Delete ${roi.name}`}
+                                  title={`删除 ${roi.name}`}
+                                  aria-label={`删除 ${roi.name}`}
                                   onClick={() => handleDeleteRoi(roi.id)}
                                   className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-red-600"
                                 >
@@ -3943,15 +3953,16 @@ export default function InsightsViewer({
                 {mapLegendOpen && (
                   <div
                     role="region"
-                    aria-label="Map legend details"
+                    aria-label="地图图例详情"
                     className="w-60 max-h-72 overflow-y-auto custom-scrollbar rounded-xl border border-border/60 bg-background/90 p-3 text-xs shadow-xl backdrop-blur-xl"
                   >
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-semibold text-foreground">
-                        Legend
+                        图例
                       </span>
                       <button
                         type="button"
+                        aria-label="关闭图例"
                         onClick={() => setMapLegendOpen(false)}
                         className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
                       >
@@ -3997,7 +4008,7 @@ export default function InsightsViewer({
 
                 <button
                   type="button"
-                  aria-label="Map legend"
+                  aria-label="地图图例"
                   aria-expanded={mapLegendOpen}
                   onClick={() => setMapLegendOpen((prev) => !prev)}
                   className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background dark:bg-background/70 dark:ring-white/5"
@@ -4052,7 +4063,7 @@ export default function InsightsViewer({
                       strokeWidth="2"
                     />
                   </svg>
-                  Legend
+                  图例
                 </button>
               </div>
             )}
@@ -4082,7 +4093,7 @@ export default function InsightsViewer({
                         }
                         aria-autocomplete="list"
                         aria-controls="map-address-search-listbox"
-                        aria-label="Enter an address"
+                        aria-label="搜索地点或输入坐标"
                         value={addressQuery}
                         onChange={(e) => {
                           suppressPlacesQueryRef.current = null;
@@ -4114,12 +4125,12 @@ export default function InsightsViewer({
                             setAddressSearchOpen(false);
                           }
                         }}
-                        placeholder="Enter an address"
+                        placeholder="搜索地点或输入经纬度坐标"
                         className="flex h-10 rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm w-full pl-10 pr-10"
                       />
                       <button
                         type="button"
-                        aria-label="Submit address search"
+                        aria-label="搜索地点"
                         disabled={addressResolving || addressQuery.trim().length === 0}
                         onClick={handleSubmitAddressSearch}
                         className="cursor-pointer justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 py-2 absolute inset-y-0 left-0 flex items-center px-2"
@@ -4131,7 +4142,7 @@ export default function InsightsViewer({
                       </button>
                       <button
                         type="button"
-                        aria-label="Close address search"
+                        aria-label="关闭地点搜索"
                         onClick={() => setAddressSearchOpen(false)}
                         className="cursor-pointer justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 py-2 absolute inset-y-0 right-0 flex items-center px-2"
                       >
@@ -4207,7 +4218,7 @@ export default function InsightsViewer({
                     }`}
                   >
                     <Square className="h-3.5 w-3.5" />
-                    Rectangle
+                    绘制矩形
                   </button>
                   <button
                     type="button"
@@ -4223,7 +4234,7 @@ export default function InsightsViewer({
                     }`}
                   >
                     <Pentagon className="h-3.5 w-3.5" />
-                    Polygon
+                    绘制多边形
                   </button>
                   {roiDrawShape === "polygon" &&
                     roiVertices.length >= 3 &&
@@ -4234,7 +4245,7 @@ export default function InsightsViewer({
                         className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        Finish ({roiVertices.length} pts)
+                        完成绘制（{roiVertices.length} 个点）
                       </button>
                     )}
                   <button
@@ -4242,7 +4253,7 @@ export default function InsightsViewer({
                     onClick={cancelRoiDrawing}
                     className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
                   >
-                    Cancel
+                    取消
                   </button>
                 </div>
               ) : (
@@ -4255,16 +4266,16 @@ export default function InsightsViewer({
                     <div
                       role="dialog"
                       aria-modal="false"
-                      aria-label="Basemap options"
+                      aria-label="底图选项"
                       className="pointer-events-auto absolute bottom-full left-1/2 z-[13000] mb-3 w-60 -translate-x-1/2 rounded-2xl border border-foreground/10 bg-background/95 p-2.5 shadow-xl backdrop-blur-xl"
                     >
                       <div className="mb-2 flex items-center justify-between gap-2 pl-1">
                         <span className="text-[11px] font-medium uppercase tracking-wide text-foreground/55">
-                          Basemap
+                          底图
                         </span>
                         <button
                           type="button"
-                          aria-label="Close basemap picker"
+                          aria-label="关闭底图选择"
                           onClick={() => setBasemapPickerOpen(false)}
                           className="inline-flex cursor-pointer items-center justify-center h-6 w-6 rounded-full text-foreground/60 hover:bg-foreground/10 hover:text-foreground"
                         >
@@ -4325,8 +4336,8 @@ export default function InsightsViewer({
                   <button
                     id="tour-map-layers"
                     type="button"
-                    aria-label="Map Layers"
-                    title="Map Layers"
+                    aria-label="地图图层"
+                    title="地图图层"
                     onClick={() => setLayersDrawerOpen(!layersDrawerOpen)}
                     className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
                       layersDrawerOpen
@@ -4340,8 +4351,8 @@ export default function InsightsViewer({
                   <button
                     id="tour-map-draw-roi"
                     type="button"
-                    aria-label="Draw ROI"
-                    title="Draw Region of Interest"
+                    aria-label="绘制研究区（ROI）"
+                    title="绘制研究区（ROI）"
                     onClick={() => {
                       setMeasureMode("off");
                       setMeasurePoints([]);
@@ -4355,8 +4366,8 @@ export default function InsightsViewer({
 
                   <button
                     type="button"
-                    aria-label="Measure distance or area"
-                    title="Measure distance / area"
+                    aria-label="测距或测面"
+                    title="测量（测距 / 测面）"
                     onClick={() => {
                       if (measureMode === "off") {
                         setMeasureMode("distance");
@@ -4378,8 +4389,8 @@ export default function InsightsViewer({
                   <button
                     id="tour-map-toggle-basemap"
                     type="button"
-                    aria-label="Basemap"
-                    title="Switch Basemap"
+                    aria-label="切换底图"
+                    title="切换底图"
                     onClick={() => setBasemapPickerOpen(!basemapPickerOpen)}
                     className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
                       basemapPickerOpen
@@ -4393,8 +4404,8 @@ export default function InsightsViewer({
                   <button
                     id="tour-map-attribute-table"
                     type="button"
-                    aria-label="Attribute Table"
-                    title="Attribute Table"
+                    aria-label="属性表"
+                    title="属性表"
                     onClick={() => setAttrTableOpen(!attrTableOpen)}
                     className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
                       attrTableOpen
@@ -4408,8 +4419,8 @@ export default function InsightsViewer({
                   <button
                     id="tour-map-search-address"
                     type="button"
-                    aria-label="Search address"
-                    title="Search Address"
+                    aria-label="搜索地点"
+                    title="搜索地点"
                     onClick={() => setAddressSearchOpen(!addressSearchOpen)}
                     className={`inline-flex cursor-pointer items-center justify-center h-10 w-10 rounded-sm transition-colors ${
                       addressSearchOpen
@@ -4429,12 +4440,12 @@ export default function InsightsViewer({
             <div className="flex h-60 shrink-0 flex-col border-t border-border bg-background z-[10002]">
               <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/50 px-3">
                 <span className="text-xs font-semibold text-foreground shrink-0">
-                  Attribute Table
+                  属性表
                 </span>
                 {attrDatasets.length > 0 && (
                   <>
                     <select
-                      aria-label="Select vector layer for attribute table"
+                      aria-label="选择属性表矢量图层"
                       value={activeAttrDataset?.id ?? ""}
                       onChange={(e) => {
                         setAttrLayerId(e.target.value);
@@ -4452,11 +4463,11 @@ export default function InsightsViewer({
                       type="search"
                       value={attrSearch}
                       onChange={(e) => setAttrSearch(e.target.value)}
-                      placeholder="Filter rows..."
+                      placeholder="筛选属性记录..."
                       className="h-7 w-40 rounded border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground"
                     />
                     <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {filteredAttrRows.length} rows
+                      共 {filteredAttrRows.length} 条记录
                     </span>
                     <button
                       type="button"
@@ -4464,14 +4475,14 @@ export default function InsightsViewer({
                       className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-hover"
                     >
                       <Download className="h-3 w-3" />
-                      CSV
+                      导出 CSV
                     </button>
                   </>
                 )}
                 <button
                   type="button"
                   onClick={() => setAttrTableOpen(false)}
-                  aria-label="Close attribute table"
+                  aria-label="关闭属性表"
                   className={`${
                     attrDatasets.length === 0 ? "ml-auto" : ""
                   } inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground`}
@@ -4483,8 +4494,7 @@ export default function InsightsViewer({
               <div className="min-h-0 flex-1 overflow-auto">
                 {!activeAttrDataset || activeAttrDataset.fields.length === 0 ? (
                   <div className="flex h-full items-center justify-center px-4 text-xs text-muted-foreground">
-                    No vector features or saved ROIs in this session yet. Draw an
-                    ROI or run a vector analysis to inspect attributes.
+                    当前会话暂无矢量要素或已保存的研究区（ROI）。请先绘制研究区或运行矢量分析以查看属性表。
                   </div>
                 ) : (
                   <table className="w-full border-collapse text-left text-xs">
@@ -4506,7 +4516,7 @@ export default function InsightsViewer({
                             }}
                             className="cursor-pointer whitespace-nowrap px-2.5 py-1.5 font-medium text-muted-foreground hover:text-foreground select-none"
                           >
-                            {col}
+                            {ATTRIBUTE_FIELD_LABELS[col] ?? col}
                             {attrSortCol === col
                               ? attrSortAsc
                                 ? " ↑"
@@ -4521,7 +4531,7 @@ export default function InsightsViewer({
                         <tr
                           key={row.idx}
                           onClick={() => handleZoomToFeature(row.feat)}
-                          title="Click row to zoom to feature"
+                          title="点击行缩放到对应要素"
                           className="cursor-pointer hover:bg-hover/70"
                         >
                           <td className="px-2 py-1.5 text-muted-foreground tabular-nums">

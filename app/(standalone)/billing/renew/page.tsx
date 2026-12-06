@@ -14,33 +14,33 @@ import { formatShortDateUtc } from "@/lib/utils/date-format";
 import { openPaddleTransactionCheckout } from "@/lib/billing/paddle-client";
 
 const ESSENTIALS_FEATURES = [
-  "50 analysis credits / month",
-  "100 AI messages / month",
-  "1 GB storage",
-  "10 projects",
-  "Core and Super agents",
-  "50 km² max AOI",
-  "Email support",
+  "每月 50 点分析积分",
+  "每月 100 条 AI 对话消息",
+  "1 GB 云端存储",
+  "10 个项目",
+  "Core 模式与 Super 模式智能体",
+  "单次最大 50 km² 研究区（ROI）",
+  "邮件技术支持",
 ];
 
 const PRO_FEATURES = [
-  "200 analysis credits / month",
-  "300 AI messages / month",
-  "10 GB storage",
-  "50 projects",
-  "250 km² max AOI",
-  "Core and Super agents",
-  "Advanced Knowledge Base",
-  "Priority email support",
+  "每月 200 点分析积分",
+  "每月 300 条 AI 对话消息",
+  "10 GB 云端存储",
+  "50 个项目",
+  "单次最大 250 km² 研究区（ROI）",
+  "Core 模式与 Super 模式智能体",
+  "高级知识库",
+  "优先邮件技术支持",
 ];
 
 const ENTERPRISE_FEATURES = [
-  "Everything in Pro",
-  "API access for user provisioning and licensing",
-  "Custom analysis credits and AI messages",
-  "Custom storage and analysis areas",
-  "Procurement and invoicing support",
-  "Premium support and SLA options",
+  "包含 Pro 套餐全部功能",
+  "支持用户开通与授权管理的 API 访问",
+  "定制分析积分与 AI 对话额度",
+  "定制云端存储与分析区域上限",
+  "支持企业采购与开票流程",
+  "专属技术支持与 SLA 服务协议",
 ];
 
 export default function BillingRenewPage() {
@@ -75,7 +75,7 @@ export default function BillingRenewPage() {
     });
   }, []);
 
-  const userEmail = billingMeta?.userEmail || storeEmail || "Signed-in account";
+  const userEmail = billingMeta?.userEmail || storeEmail || "已登录账号";
   const rawPlan = usage?.plan ?? "Essentials";
   const currentPlan =
     rawPlan.toLowerCase() === "trial"
@@ -87,12 +87,12 @@ export default function BillingRenewPage() {
   const isEnterpriseCurrent = currentPlan.toLowerCase() === "enterprise";
 
   const billingFooterLabel = billingMeta?.stripeConfigured
-    ? "Secure checkout via Stripe"
+    ? "由 Stripe 提供安全结账"
     : billingMeta?.paddleConfigured
-    ? "Secure checkout via Paddle"
+    ? "由 Paddle 提供安全结账"
     : billingMeta?.canSelfManage
-    ? "Secure checkout via Paddle (self-hosted admin fallback active)"
-    : "Secure checkout via Paddle";
+    ? "由 Paddle 提供安全结账（已启用自托管管理员回退模式）"
+    : "由 Paddle 提供安全结账";
 
   const handleCheckout = async (planId: "Essentials" | "Pro", planLabel: string) => {
     setUpdatingPlan(planId);
@@ -125,17 +125,17 @@ export default function BillingRenewPage() {
           successUrl: paddleData.successUrl,
         });
         if (opened) {
-          toast.success(`Opened Paddle checkout for ${planLabel}.`);
+          toast.success(`已打开 ${planLabel} 的 Paddle 结账窗口。`);
           return;
         }
-        toast.error("Paddle checkout overlay could not be initialized. Check NEXT_PUBLIC_PADDLE_CLIENT_TOKEN.");
+        toast.error("Paddle 结账弹窗未能初始化，请检查 NEXT_PUBLIC_PADDLE_CLIENT_TOKEN 配置。");
         return;
       }
 
       if (paddleData.code !== "PADDLE_NOT_CONFIGURED") {
         toast.error(
           paddleData.error ||
-            `Unable to start Paddle checkout for ${planLabel} (HTTP ${paddleRes.status}).`
+            `无法发起 ${planLabel} 的 Paddle 结账（HTTP ${paddleRes.status}）。`
         );
         return;
       }
@@ -152,15 +152,15 @@ export default function BillingRenewPage() {
       if (res.ok && data.usage) {
         setUsage(data.usage);
         void useUserStore.getState().fetchAndSetUsage();
-        toast.success(`Switched workspace plan to ${planLabel}.`);
+        toast.success(`已将工作区套餐切换为 ${planLabel}。`);
       } else {
         toast.error(
           data.error?.message ||
-            `Unable to switch to ${planLabel}. Configure PADDLE_API_KEY & PADDLE_PRICE_${planId.toUpperCase()} for live Paddle checkout.`
+            `无法切换至 ${planLabel}。请配置 PADDLE_API_KEY 与 PADDLE_PRICE_${planId.toUpperCase()} 以启用线上 Paddle 支付。`
         );
       }
     } catch {
-      toast.error("Network error while updating billing plan.");
+      toast.error("更新订阅套餐时发生网络错误。");
     } finally {
       setUpdatingPlan(null);
     }
@@ -240,20 +240,20 @@ export default function BillingRenewPage() {
                   className="h-4 w-4 -scale-x-100"
                   aria-hidden="true"
                 />
-                Back to workspace
+                返回工作区
               </button>
             </div>
 
             <div className="space-y-3">
               <h1 className="text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl sm:leading-tight">
-                Renew your Chat2Geo plan
+                续订您的 Chat2Geo 套餐
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
-                Welcome back. Renew your{" "}
+                欢迎回来。您可以续订当前的{" "}
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   {currentPlan}
                 </span>{" "}
-                plan or pick a different tier.
+                套餐，或选择其他版本。
               </p>
             </div>
           </div>
@@ -267,11 +267,11 @@ export default function BillingRenewPage() {
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">
                   {currentPlan}
                 </span>
-                {licenseEnd ? ` · ends ${formatShortDateUtc(licenseEnd)}` : ""}
+                {licenseEnd ? ` · 到期日 ${formatShortDateUtc(licenseEnd)}` : ""}
               </span>
             </div>
             <div className="mt-3 border-t border-zinc-200/70 pt-3 text-xs text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400 md:text-right">
-              <p>Questions or checkout issues?</p>
+              <p>有疑问或支付遇到问题？</p>
               <a
                 href="mailto:contact@chat2geo.com"
                 className="mt-1 inline-flex font-medium text-zinc-900 underline-offset-4 transition-colors hover:text-zinc-700 hover:underline dark:text-zinc-50 dark:hover:text-zinc-200"
@@ -291,7 +291,7 @@ export default function BillingRenewPage() {
                 {isEssentialsCurrent && (
                   <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
                     <div className="inline-flex items-center py-0.5 border h-6 rounded-full border-zinc-200/80 bg-white/60 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-600 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300">
-                      Current plan
+                      当前套餐
                     </div>
                   </div>
                 )}
@@ -304,29 +304,28 @@ export default function BillingRenewPage() {
                     $69
                   </span>
                   <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                    / month
+                    / 月
                   </span>
                 </div>
                 <div className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-500/20 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-status-dot-pulse" />
-                  Includes a 14-day free trial
+                  包含 14 天免费试用
                 </div>
                 <p className="mt-4 min-h-11.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Essential Chat2Geo access for individual geospatial
-                  workflows.
+                  面向个人地理空间分析工作流的 Chat2Geo 基础版本。
                 </p>
 
                 <button
                   type="button"
                   disabled={updatingPlan !== null}
-                  onClick={() => handleCheckout("Essentials", "Essentials ($69/month)")}
+                  onClick={() => handleCheckout("Essentials", "Essentials（$69/月）")}
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium border border-zinc-200/80 bg-transparent text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5 disabled:opacity-50"
                 >
                   {updatingPlan === "Essentials"
-                    ? "Updating plan..."
+                    ? "正在更新套餐..."
                     : isEssentialsCurrent
-                    ? "Renew Essentials"
-                    : "Switch to Essentials"}
+                    ? "续订 Essentials"
+                    : "切换至 Essentials"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -338,7 +337,7 @@ export default function BillingRenewPage() {
                 <div className="my-6 flex items-center gap-3">
                   <div className="h-px flex-1 bg-zinc-200/70 dark:bg-white/[0.08]" />
                   <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-500 dark:text-zinc-400">
-                    Features
+                    套餐权益
                   </span>
                   <div className="h-px flex-1 bg-zinc-200/70 dark:bg-white/[0.08]" />
                 </div>
@@ -381,7 +380,7 @@ export default function BillingRenewPage() {
               <div className="relative flex flex-1 flex-col">
                 <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
                   <div className="inline-flex items-center py-0.5 h-6 rounded-full border-0 bg-emerald-600/15 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-700 ring-1 ring-emerald-600/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25">
-                    {isProCurrent ? "Current plan" : "Most Popular"}
+                    {isProCurrent ? "当前套餐" : "最受欢迎"}
                   </div>
                 </div>
 
@@ -393,23 +392,24 @@ export default function BillingRenewPage() {
                     $169
                   </span>
                   <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                    / month
+                    / 月
                   </span>
                 </div>
                 <p className="mt-4 min-h-11.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Expanded credit allowance for recurring professional
-                  workflows.
+                  更高分析积分与存储配额，满足高频专业地理空间分析需求。
                 </p>
 
                 <button
                   type="button"
                   disabled={updatingPlan !== null}
-                  onClick={() => handleCheckout("Pro", "Pro ($169/month)")}
+                  onClick={() => handleCheckout("Pro", "Pro（$169/月）")}
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium bg-emerald-600 text-white shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] hover:bg-emerald-500 dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-400 dark:shadow-[0_8px_24px_-6px_rgba(16,185,129,0.4)] disabled:opacity-50"
                 >
                   {updatingPlan === "Pro"
-                    ? "Updating plan..."
-                    : "Renew Pro"}
+                    ? "正在更新套餐..."
+                    : isProCurrent
+                    ? "续订 Pro"
+                    : "升级至 Pro"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -421,7 +421,7 @@ export default function BillingRenewPage() {
                 <div className="my-6 flex items-center gap-3">
                   <div className="h-px flex-1 bg-zinc-200/70 dark:bg-white/[0.08]" />
                   <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-500 dark:text-zinc-400">
-                    Features
+                    套餐权益
                   </span>
                   <div className="h-px flex-1 bg-zinc-200/70 dark:bg-white/[0.08]" />
                 </div>
@@ -452,7 +452,7 @@ export default function BillingRenewPage() {
                 {isEnterpriseCurrent && (
                   <div className="absolute right-5 top-5 z-10 flex flex-col items-end gap-1.5">
                     <div className="inline-flex items-center py-0.5 border h-6 rounded-full border-zinc-200/80 bg-white/60 px-3 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-600 backdrop-blur-sm dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300">
-                      Current plan
+                      当前套餐
                     </div>
                   </div>
                 )}
@@ -461,12 +461,11 @@ export default function BillingRenewPage() {
                 </h2>
                 <div className="mt-6">
                   <span className="text-4xl font-bold tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
-                    Let&apos;s talk
+                    定制报价
                   </span>
                 </div>
                 <p className="mt-4 min-h-[2.875rem] text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Custom commercial terms for teams that need managed
-                  onboarding.
+                  为需要专属部署与团队上手支持的企业提供定制化商务方案。
                 </p>
 
                 <a
@@ -475,7 +474,7 @@ export default function BillingRenewPage() {
                   href="https://chat2geo.com/contact"
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full border border-zinc-200/80 bg-transparent font-medium text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5"
                 >
-                  Contact sales
+                  联系销售
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -487,7 +486,7 @@ export default function BillingRenewPage() {
                 <div className="my-6 flex items-center gap-3">
                   <div className="h-px flex-1 bg-zinc-200/70 dark:bg-white/[0.08]" />
                   <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-500 dark:text-zinc-400">
-                    Features
+                    套餐权益
                   </span>
                   <div className="h-px flex-1 bg-zinc-200/70 dark:bg-white/[0.08]" />
                 </div>
@@ -516,9 +515,9 @@ export default function BillingRenewPage() {
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-500/80 dark:text-zinc-500">
             <span>{billingFooterLabel}</span>
             <span aria-hidden="true">·</span>
-            <span>Prices in USD</span>
+            <span>价格单位为美元（USD）</span>
             <span aria-hidden="true">·</span>
-            <span>Cancel anytime</span>
+            <span>随时可取消</span>
           </div>
         </section>
 

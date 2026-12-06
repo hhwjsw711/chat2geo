@@ -16,13 +16,13 @@ import { Label } from "@/components/ui/label";
 import { Loader2, ShieldCheck } from "lucide-react";
 
 const FOOTER_LINKS = [
-  { label: "Product", href: "https://chat2geo.com/" },
-  { label: "Pricing", href: "https://chat2geo.com/pricing" },
-  { label: "Docs", href: "https://chat2geo.com/docs" },
-  { label: "Terms", href: "https://chat2geo.com/terms-and-conditions" },
-  { label: "Privacy", href: "https://chat2geo.com/privacy-policy" },
-  { label: "Refunds", href: "https://chat2geo.com/refund-policy" },
-  { label: "Support", href: "https://chat2geo.com/contact" },
+  { label: "产品", href: "https://chat2geo.com/" },
+  { label: "定价", href: "https://chat2geo.com/pricing" },
+  { label: "文档", href: "https://chat2geo.com/docs" },
+  { label: "服务条款", href: "https://chat2geo.com/terms-and-conditions" },
+  { label: "隐私政策", href: "https://chat2geo.com/privacy-policy" },
+  { label: "退款政策", href: "https://chat2geo.com/refund-policy" },
+  { label: "支持", href: "https://chat2geo.com/contact" },
 ];
 
 interface PendingMfaState {
@@ -51,9 +51,9 @@ export default function Login() {
     const urlError = params.get("error");
     if (urlError) {
       if (urlError === "oauth_callback_failed") {
-        setError("Authentication callback failed. Please try signing in again.");
+        setError("身份验证回调失败，请重新尝试登录。");
       } else if (urlError === "email_verification_failed") {
-        setError("Email verification link is invalid or has expired.");
+        setError("邮箱验证链接无效或已过期。");
       } else {
         setError(urlError);
       }
@@ -73,7 +73,7 @@ export default function Login() {
               userName:
                 (userData?.user?.user_metadata?.name as string | undefined) ||
                 userData?.user?.email?.split("@")[0] ||
-                "Account",
+                "账户",
               userEmail: userData?.user?.email || "",
               userRole: "USER",
               userOrganization: "",
@@ -161,7 +161,7 @@ export default function Login() {
         <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center gap-6">
           <div className="flex justify-center lg:hidden">
             <Image
-              alt="Chat2Geo logo"
+              alt="Chat2Geo 徽标"
               width={72}
               height={58}
               className="dark:hidden"
@@ -169,7 +169,7 @@ export default function Login() {
               priority
             />
             <Image
-              alt="Chat2Geo logo"
+              alt="Chat2Geo 徽标"
               width={72}
               height={58}
               className="hidden dark:block"
@@ -180,18 +180,18 @@ export default function Login() {
 
           <div className="flex flex-col space-y-2 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {mfaState ? "Two-Factor Verification" : "Sign in to Chat2Geo"}
+              {mfaState ? "双重身份验证（2FA）" : "登录 Chat2Geo"}
             </h1>
             <p className="text-sm text-muted-foreground">
               {mfaState
-                ? "Enter the 6-digit code from your authenticator app"
-                : "Risk and conservation insights, just a prompt away"}
+                ? "请输入身份验证器应用生成的 6 位验证码"
+                : "风险评估与生态保护洞察，一句提问即可触达"}
             </p>
           </div>
 
           {!mfaState && (
             <p className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground">
-              New accounts require an organization email.
+              新注册账号需使用组织或企业邮箱。
             </p>
           )}
 
@@ -200,7 +200,7 @@ export default function Login() {
               <div className="flex flex-col space-y-1">
                 <Label htmlFor="mfa-code" className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-primary" />
-                  Authenticator Code
+                  身份验证器验证码
                 </Label>
                 <Input
                   id="mfa-code"
@@ -218,7 +218,7 @@ export default function Login() {
 
               {error && (
                 <p className="text-destructive text-sm">
-                  <strong>Error:</strong> {error}
+                  <strong>错误：</strong> {error}
                 </p>
               )}
 
@@ -228,7 +228,7 @@ export default function Login() {
                 className="w-full rounded-full"
               >
                 {(loading || isPending) && <Loader2 className="animate-spin" />}
-                Verify &amp; Continue
+                验证并继续
               </Button>
 
               <Button
@@ -247,13 +247,13 @@ export default function Login() {
                   setError(null);
                 }}
               >
-                Back to password sign-in
+                返回密码登录
               </Button>
             </form>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4" method="post">
               <div className="flex flex-col space-y-1">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">邮箱</Label>
                 <Input
                   id="email"
                   name="email"
@@ -266,12 +266,12 @@ export default function Login() {
 
               <div className="flex flex-col space-y-1">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="password">密码</Label>
                   <Link
                     href="/reset-password"
                     className="text-xs text-muted-foreground hover:text-primary"
                   >
-                    Forgot password?
+                    忘记密码？
                   </Link>
                 </div>
                 <div className="relative">
@@ -293,7 +293,7 @@ export default function Login() {
 
               {error && (
                 <p className="text-destructive text-sm">
-                  <strong>Error:</strong> {error}
+                  <strong>错误：</strong> {error}
                 </p>
               )}
 
@@ -303,13 +303,13 @@ export default function Login() {
                 className="w-full rounded-full"
               >
                 {(loading || isPending) && <Loader2 className="animate-spin" />}
-                Sign in
+                登录
               </Button>
 
               <div className="text-center text-sm">
-                Don&apos;t have an account?{" "}
+                还没有账号？{" "}
                 <Link href="/signup" className="underline hover:text-primary">
-                  Sign up
+                  注册
                 </Link>
               </div>
             </form>
@@ -323,7 +323,7 @@ export default function Login() {
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
                   <span className="bg-background px-2 text-muted-foreground">
-                    Or continue with
+                    或使用以下方式登录
                   </span>
                 </div>
               </div>
@@ -345,7 +345,7 @@ export default function Login() {
                     }
                   } catch (err) {
                     const msg =
-                      err instanceof Error ? err.message : "Google sign-in failed";
+                      err instanceof Error ? err.message : "Google 登录失败";
                     if (!msg.includes("NEXT_REDIRECT")) {
                       setError(msg);
                       setGoogleLoading(false);
@@ -384,7 +384,7 @@ export default function Login() {
                     </svg>
                   </div>
                   <div className="flex-1 h-full flex items-center justify-center bg-[#4285F4] text-white font-medium text-sm px-6 transition-colors hover:bg-[#3367d6] active:bg-[#2955c8]">
-                    {googleLoading ? "Connecting..." : "Sign in with Google"}
+                    {googleLoading ? "正在连接..." : "使用 Google 登录"}
                   </div>
                 </button>
               </form>
@@ -392,30 +392,30 @@ export default function Login() {
           )}
 
           <p className="px-8 text-center text-sm text-muted-foreground">
-            By signing in, you agree to our{" "}
+            登录即表示您同意我们的{" "}
             <a
               href="https://chat2geo.com/terms-and-conditions"
               className="rounded-md underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               target="_blank"
               rel="noopener noreferrer"
             >
-              Terms of Service
+              服务条款
             </a>{" "}
-            and{" "}
+            与{" "}
             <a
               href="https://chat2geo.com/privacy-policy"
               className="rounded-md underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               target="_blank"
               rel="noopener noreferrer"
             >
-              Privacy Policy
+              隐私政策
             </a>
-            .
+            。
           </p>
         </div>
 
         <nav
-          aria-label="Product and legal"
+          aria-label="产品与法律链接"
           className="absolute inset-x-0 bottom-6 z-30 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 px-4 text-sm text-muted-foreground lg:px-8"
         >
           {FOOTER_LINKS.map((link) => (

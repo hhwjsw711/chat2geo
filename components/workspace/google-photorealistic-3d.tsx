@@ -80,10 +80,10 @@ declare global {
 }
 
 const LOADING_STEPS: Array<{ step: number; label: string; pct: number }> = [
-  { step: 1, label: "Loading 3D map library", pct: 25 },
-  { step: 2, label: "Starting the 3D engine", pct: 50 },
-  { step: 3, label: "Syncing camera & terrain", pct: 75 },
-  { step: 4, label: "Applying analysis layers", pct: 100 },
+  { step: 1, label: "正在加载 3D 地图库", pct: 25 },
+  { step: 2, label: "正在启动 3D 引擎", pct: 50 },
+  { step: 3, label: "正在同步视角与地形", pct: 75 },
+  { step: 4, label: "正在加载分析图层", pct: 100 },
 ];
 
 let mapsJsPromise: Promise<void> | null = null;
@@ -145,7 +145,7 @@ function loadGoogleMapsJs(apiKey: string): Promise<void> {
     };
 
     timeoutTimer = window.setTimeout(() => {
-      finishErr("Timed out loading Google Maps 3D library.");
+      finishErr("加载 Google 3D 地图库超时。");
     }, 15000);
 
     window.__chat2geoGmaps3dInit = () => {
@@ -162,7 +162,7 @@ function loadGoogleMapsJs(apiKey: string): Promise<void> {
       });
       existing.addEventListener(
         "error",
-        () => finishErr("Failed to load Google Maps JS API"),
+        () => finishErr("无法加载 Google Maps JS API。"),
         { once: true }
       );
       return;
@@ -176,7 +176,7 @@ function loadGoogleMapsJs(apiKey: string): Promise<void> {
       apiKey
     )}&v=beta&libraries=maps3d&loading=async&callback=__chat2geoGmaps3dInit`;
     script.onload = () => waitForImportLibrary();
-    script.onerror = () => finishErr("Failed to load Google Maps 3D script");
+    script.onerror = () => finishErr("无法加载 Google 3D 地图脚本。");
     document.head.appendChild(script);
   });
 
@@ -451,7 +451,7 @@ export default function GooglePhotorealistic3D({
 
   useEffect(() => {
     if (!apiKey) {
-      setError("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY is not configured.");
+      setError("尚未配置 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY。");
       setLoading(false);
       return;
     }
@@ -481,7 +481,7 @@ export default function GooglePhotorealistic3D({
 
         const Map3DElementCtor = maps3d?.Map3DElement;
         if (!Map3DElementCtor) {
-          throw new Error("Google Maps 3D library unavailable on this API key.");
+          throw new Error("当前 API Key 不支持 Google 3D 地图库。");
         }
 
         maps3dLibRef.current = maps3d;
@@ -573,7 +573,7 @@ export default function GooglePhotorealistic3D({
           setError(
             err instanceof Error
               ? err.message
-              : "Failed to initialize Google Photorealistic 3D view."
+              : "Google 3D 实景视图初始化失败。"
           );
           setLoading(false);
         }
@@ -686,11 +686,11 @@ export default function GooglePhotorealistic3D({
               <div className="flex items-center gap-2.5 min-w-0">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
                 <span className="truncate text-sm font-medium text-foreground">
-                  Opening the 3D view
+                  正在开启 3D 视图
                 </span>
               </div>
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                {activeStepMeta.step} of 4
+                {activeStepMeta.step} / 4
               </span>
             </div>
             <p className="mt-1.5 pl-6 text-xs text-muted-foreground">
@@ -709,7 +709,7 @@ export default function GooglePhotorealistic3D({
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/85 p-6 text-center">
           <div className="max-w-sm rounded-xl border border-border bg-background p-4 shadow-md">
             <p className="text-sm font-semibold text-foreground">
-              Google Photorealistic 3D Unavailable
+              Google 3D 实景暂不可用
             </p>
             <p className="mt-1 text-xs text-muted-foreground">{error}</p>
           </div>

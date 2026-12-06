@@ -68,14 +68,14 @@ export default async function SharedReportPage({
           />
           <span>Chat2Geo</span>
           <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-            Report
+            报告
           </span>
         </Link>
         <Link
           href="/"
           className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-[hsl(var(--hover))]"
         >
-          Open Workspace
+          打开工作区
         </Link>
       </header>
       <main className="flex-1">

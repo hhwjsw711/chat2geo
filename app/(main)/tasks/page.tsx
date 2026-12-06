@@ -49,32 +49,39 @@ interface TaskItem {
 }
 
 const ANALYSIS_OPTIONS = [
-  { id: "lulc_dynamic_world", label: "Land Use / Land Cover" },
-  { id: "lulc_change", label: "Land Cover Change" },
-  { id: "urban_heat_island", label: "Urban Heat Island" },
-  { id: "air_pollution", label: "Atmospheric Air Quality" },
-  { id: "climate_risk", label: "Climate & Precipitation Risk" },
-  { id: "weather_forecast", label: "Weather Forecast" },
-  { id: "forest_loss", label: "Forest Loss" },
-  { id: "remote_sensing_flood", label: "Remote Sensing Flood Risk" },
-  { id: "physics_flood_exposure", label: "Physics Flood Exposure" },
-  { id: "vegetation_monitoring", label: "Vegetation Monitoring" },
-  { id: "restoration_trajectory", label: "Restoration Trajectory" },
-  { id: "wildfire_susceptibility", label: "Wildfire Susceptibility" },
-  { id: "physical_risk_screening", label: "Physical Risk Screening" },
-  { id: "roi_spatial_profile", label: "ROI Spatial Footprint" },
+  { id: "lulc_dynamic_world", label: "土地利用与土地覆盖" },
+  { id: "lulc_change", label: "土地覆盖变化监测" },
+  { id: "urban_heat_island", label: "城市热岛效应" },
+  { id: "air_pollution", label: "大气空气质量" },
+  { id: "climate_risk", label: "气候与降水风险" },
+  { id: "weather_forecast", label: "气象预报" },
+  { id: "forest_loss", label: "森林损毁监测" },
+  { id: "remote_sensing_flood", label: "遥感洪涝风险" },
+  { id: "physics_flood_exposure", label: "物理模型洪水暴露分析" },
+  { id: "vegetation_monitoring", label: "植被长势监测" },
+  { id: "restoration_trajectory", label: "生态修复轨迹" },
+  { id: "wildfire_susceptibility", label: "野火易发性评估" },
+  { id: "physical_risk_screening", label: "物理气候风险筛查" },
+  { id: "roi_spatial_profile", label: "研究区（ROI）空间画像" },
 ];
 
 const ANALYSIS_LABEL_MAP = Object.fromEntries(
   ANALYSIS_OPTIONS.map((o) => [o.id, o.label])
 );
 
+const OUTCOME_LABELS: Record<OutcomeFilter, string> = {
+  all: "全部",
+  succeeded: "成功",
+  failed: "失败",
+  cancelled: "已取消",
+};
+
 function formatDuration(seconds?: number | null): string {
   if (!seconds || seconds <= 0) return "—";
-  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 60) return `${Math.round(seconds)}秒`;
   const m = Math.floor(seconds / 60);
   const s = Math.round(seconds % 60);
-  return `${m}m ${s}s`;
+  return `${m}分 ${s}秒`;
 }
 
 export default function TasksPage() {
@@ -91,11 +98,11 @@ export default function TasksPage() {
 
   // Create form state
   const [newTitle, setNewTitle] = useState("");
-  const [newLocation, setNewLocation] = useState("Tokyo");
+  const [newLocation, setNewLocation] = useState("上海");
   const [newAnalysisType, setNewAnalysisType] = useState("urban_heat_island");
   const [newCron, setNewCron] = useState("0 9 * * 1");
   const [newPrompt, setNewPrompt] = useState(
-    "Monitor urban heat island and daily peak temperatures."
+    "监测城市热岛效应与日间最高地表温度变化。"
   );
   const [creating, setCreating] = useState(false);
 
@@ -187,7 +194,7 @@ export default function TasksPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: newTitle.trim(),
-          location: newLocation.trim() || "Tokyo, Japan",
+          location: newLocation.trim() || "上海",
           analysisType: newAnalysisType,
           cronExpression: newCron.trim() || "0 9 * * 1",
           prompt: newPrompt.trim(),
@@ -198,11 +205,11 @@ export default function TasksPage() {
         setNewTitle("");
         setCreateOpen(false);
         setActiveTab("schedules");
-        toast.success("Schedule created");
+        toast.success("定时任务已创建");
         await loadTasks();
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data.error || "Failed to create schedule");
+        toast.error(data.error || "创建定时任务失败");
       }
     } finally {
       setCreating(false);
@@ -216,12 +223,12 @@ export default function TasksPage() {
         method: "POST",
       });
       if (res.ok) {
-        toast.success("Task completed");
+        toast.success("任务执行完成");
         await loadTasks();
         setActiveTab("completed");
       } else {
         const data = await res.json().catch(() => ({}));
-        toast.error(data.error || "Task run failed");
+        toast.error(data.error || "任务执行失败");
         await loadTasks();
       }
     } finally {
@@ -239,7 +246,7 @@ export default function TasksPage() {
     if (res.ok) {
       await loadTasks();
     } else {
-      toast.error("Failed to update schedule");
+      toast.error("更新定时任务失败");
     }
   };
 
@@ -250,9 +257,9 @@ export default function TasksPage() {
     });
     if (res.ok) {
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
-      toast.success("Task deleted");
+      toast.success("任务已删除");
     } else {
-      toast.error("Failed to delete task");
+      toast.error("删除任务失败");
     }
   };
 
@@ -279,20 +286,13 @@ export default function TasksPage() {
         // fall through
       }
     }
-    toast(task.lastResultSummary || "Run details saved.");
+    toast(task.lastResultSummary || "运行详情已保存。");
   };
 
   const tabButtonClass =
     "inline-flex cursor-pointer items-center justify-center whitespace-nowrap px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground group/tab gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground";
 
-  const outcomeLabel =
-    outcomeFilter === "all"
-      ? `All (${outcomeCounts.all})`
-      : outcomeFilter === "succeeded"
-      ? `Succeeded (${outcomeCounts.succeeded})`
-      : outcomeFilter === "failed"
-      ? `Failed (${outcomeCounts.failed})`
-      : `Cancelled (${outcomeCounts.cancelled})`;
+  const outcomeLabel = `${OUTCOME_LABELS[outcomeFilter]}（${outcomeCounts[outcomeFilter]}）`;
 
   return (
     <main className="grow">
@@ -306,9 +306,9 @@ export default function TasksPage() {
         }}
       >
         <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-6 pt-10 pb-12">
-          <h1 className="mb-2 text-2xl font-bold">Tasks</h1>
+          <h1 className="mb-2 text-2xl font-bold">定时任务</h1>
           <p className="mb-4 text-sm text-muted-foreground">
-            Track your analysis tasks and the schedules that run them.
+            追踪您的分析任务以及定时调度计划。
           </p>
           <div
             data-orientation="horizontal"
@@ -323,46 +323,46 @@ export default function TasksPage() {
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-foreground">
-                  Create Recurring Geospatial Analysis Schedule
+                  创建周期性地理空间分析定时任务
                 </h2>
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
                   className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
                 >
-                  Cancel
+                  取消
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Schedule Name
+                    任务名称
                   </label>
                   <input
                     type="text"
                     required
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Weekly Tokyo Heat Watch"
+                    placeholder="例如：上海每周热岛监测"
                     className="h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Target Location / ROI
+                    目标区域 / 研究区（ROI）
                   </label>
                   <input
                     type="text"
                     required
                     value={newLocation}
                     onChange={(e) => setNewLocation(e.target.value)}
-                    placeholder="Tokyo, Japan"
+                    placeholder="例如：上海，中国"
                     className="h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm text-foreground"
                   />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Analysis Pipeline
+                    分析模型
                   </label>
                   <select
                     value={newAnalysisType}
@@ -378,7 +378,7 @@ export default function TasksPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Cron Expression (UTC)
+                    Cron 表达式（UTC）
                   </label>
                   <input
                     type="text"
@@ -391,7 +391,7 @@ export default function TasksPage() {
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Analysis Prompt
+                  分析提示词
                 </label>
                 <input
                   type="text"
@@ -407,7 +407,7 @@ export default function TasksPage() {
                   disabled={creating}
                   className="btn-gradient inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background disabled:opacity-50"
                 >
-                  {creating ? "Creating..." : "Create Schedule"}
+                  {creating ? "创建中..." : "创建定时任务"}
                 </button>
               </div>
             </form>
@@ -433,7 +433,7 @@ export default function TasksPage() {
                   onClick={() => setActiveTab("active")}
                   className={tabButtonClass}
                 >
-                  Active
+                  进行中
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
                     {activeRuns.length}
                   </span>
@@ -446,7 +446,7 @@ export default function TasksPage() {
                   onClick={() => setActiveTab("completed")}
                   className={tabButtonClass}
                 >
-                  Completed
+                  已完成
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
                     {completedRuns.length}
                   </span>
@@ -459,7 +459,7 @@ export default function TasksPage() {
                   onClick={() => setActiveTab("schedules")}
                   className={tabButtonClass}
                 >
-                  Schedules
+                  定时计划
                   <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground/10 px-1.5 text-[11px] font-medium leading-5 text-foreground/75">
                     {schedules.length}
                   </span>
@@ -472,7 +472,7 @@ export default function TasksPage() {
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        aria-label="Filter by outcome"
+                        aria-label="按执行结果筛选"
                         className="flex cursor-pointer items-center justify-between border border-input bg-input-background px-3 py-2 ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 h-9 w-40 shrink-0 rounded-lg text-sm"
                       >
                         <span>{outcomeLabel}</span>
@@ -495,7 +495,7 @@ export default function TasksPage() {
                           onClick={() => setOutcomeFilter(opt)}
                           className="cursor-pointer capitalize"
                         >
-                          {opt} ({outcomeCounts[opt]})
+                          {OUTCOME_LABELS[opt]}（{outcomeCounts[opt]}）
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
@@ -509,7 +509,7 @@ export default function TasksPage() {
                     className="btn-gradient inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-medium text-background transition-opacity hover:opacity-90"
                   >
                     <PlusIcon size={14} strokeWidth={1.8} />
-                    New Schedule
+                    新建定时任务
                   </button>
                 )}
 
@@ -523,8 +523,8 @@ export default function TasksPage() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
                       activeTab === "schedules"
-                        ? "Search schedules..."
-                        : "Search tasks..."
+                        ? "搜索定时计划..."
+                        : "搜索任务..."
                     }
                     className="flex h-10 w-full border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10 rounded-lg"
                   />
@@ -535,10 +535,10 @@ export default function TasksPage() {
                   onClick={loadTasks}
                   aria-label={
                     activeTab === "schedules"
-                      ? "Refresh schedules"
-                      : "Refresh tasks"
+                      ? "刷新定时计划"
+                      : "刷新任务"
                   }
-                  title="Refresh"
+                  title="刷新"
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 hover:bg-hover hover:text-accent-foreground h-10 w-10 rounded-lg shrink-0"
                 >
                   <RefreshIcon
@@ -557,17 +557,16 @@ export default function TasksPage() {
                   <TasksIcon size={22} strokeWidth={1.5} />
                 </div>
                 <h2 className="text-lg font-semibold text-foreground">
-                  Scheduled tasks are not available on your plan
+                  当前套餐暂不支持定时任务
                 </h2>
                 <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                  Upgrade to Essentials or Pro to automate recurring geospatial
-                  monitoring on custom cron schedules.
+                  升级至 Essentials 或 Pro 套餐，通过自定义 Cron 表达式自动执行周期性地理空间监测。
                 </p>
                 <Link
                   href="/billing/renew"
                   className="btn-gradient mt-6 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
                 >
-                  <span>Upgrade plan</span>
+                  <span>升级套餐</span>
                   <ChevronRightIcon size={14} strokeWidth={1.5} />
                 </Link>
               </div>
@@ -575,10 +574,10 @@ export default function TasksPage() {
               <div className="mt-0 min-h-0 flex-1">
                 <div className="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
                   {activeTab === "active"
-                    ? "No active tasks. Anything you start will show up here."
+                    ? "当前暂无进行中的任务。您启动的分析任务将显示在这里。"
                     : activeTab === "completed"
-                    ? "No completed tasks yet. Run any analysis in chat or execute a schedule to see completed runs here."
-                    : "No schedules yet. Click New Schedule above to automate recurring geospatial monitoring."}
+                    ? "暂无已完成任务。在对话中运行分析或执行定时计划后，历史记录将显示在这里。"
+                    : "暂无定时计划。点击上方「新建定时任务」以自动化周期性地理空间监测。"}
                 </div>
               </div>
             ) : activeTab === "completed" ? (
@@ -612,7 +611,7 @@ export default function TasksPage() {
                           <div className="flex items-center gap-2 min-w-0">
                             <span
                               className={`h-2 w-2 shrink-0 rounded-full ${statusColor}`}
-                              aria-label={task.outcome ?? "succeeded"}
+                              aria-label={OUTCOME_LABELS[task.outcome ?? "succeeded"]}
                             />
                             <h3 className="truncate text-sm font-semibold text-foreground">
                               {task.title}
@@ -640,7 +639,7 @@ export default function TasksPage() {
                         <span className="inline-flex items-center gap-1.5 truncate max-w-[55%]">
                           <FolderIcon size={13} strokeWidth={1.5} className="shrink-0" />
                           <span className="truncate">
-                            {task.projectName || "Personal Workspace"}
+                            {task.projectName || "个人工作区"}
                           </span>
                         </span>
 
@@ -680,12 +679,12 @@ export default function TasksPage() {
                           </span>
                           {task.cronExpression && (
                             <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-mono text-muted-foreground">
-                              cron: {task.cronExpression}
+                              Cron: {task.cronExpression}
                             </span>
                           )}
                           {task.nextRunAt && task.kind === "schedule" && (
                             <span className="text-[11px] text-muted-foreground">
-                              Next: {formatShortDateUtc(task.nextRunAt)}
+                              下次执行：{formatShortDateUtc(task.nextRunAt)}
                             </span>
                           )}
                         </div>
@@ -708,22 +707,22 @@ export default function TasksPage() {
                               className="inline-flex h-8 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
                             >
                               {runningTaskId === task.id
-                                ? "Running..."
-                                : "Run Now"}
+                                ? "运行中..."
+                                : "立即运行"}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleTogglePause(task)}
                               className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
                             >
-                              {task.status === "paused" ? "Resume" : "Pause"}
+                              {task.status === "paused" ? "恢复" : "暂停"}
                             </button>
                           </>
                         )}
                         <button
                           type="button"
                           onClick={(e) => handleDeleteTask(task.id, e)}
-                          aria-label="Delete task"
+                          aria-label="删除任务"
                           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive"
                         >
                           <TrashIcon size={14} strokeWidth={1.6} />

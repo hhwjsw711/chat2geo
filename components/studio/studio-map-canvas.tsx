@@ -61,7 +61,7 @@ export default function StudioMapCanvas({
     const gl = probeCanvas.getContext("webgl2");
     if (!gl) {
       setMapInitError(
-        "WebGL2 is required to display the interactive map canvas. Enable hardware acceleration or open in a WebGL2-capable browser."
+        "显示交互式地图画布需要 WebGL2 支持。请开启硬件加速或在支持 WebGL2 的浏览器中打开。"
       );
       return;
     }
@@ -137,7 +137,7 @@ export default function StudioMapCanvas({
       setMapInitError(
         err instanceof Error
           ? err.message
-          : "WebGL2 is required to display the interactive map canvas."
+          : "显示交互式地图画布需要 WebGL2 支持。"
       );
       return;
     }
@@ -215,12 +215,12 @@ export default function StudioMapCanvas({
               layerId: layer.id,
               layerName: layer.name,
               properties: {
-                Source: tileUrl
-                  ? "Remote tile layer (pixel values live on GEE server)"
-                  : "Raster metadata only",
-                Latitude: Number(e.lngLat.lat.toFixed(5)),
-                Longitude: Number(e.lngLat.lng.toFixed(5)),
-                CRS: layer.crs,
+                来源: tileUrl
+                  ? "远程瓦片图层（像元值托管于 GEE 服务器）"
+                  : "仅包含栅格元数据",
+                纬度: Number(e.lngLat.lat.toFixed(5)),
+                经度: Number(e.lngLat.lng.toFixed(5)),
+                坐标系: layer.crs,
               },
             });
             return;
@@ -239,13 +239,13 @@ export default function StudioMapCanvas({
             layerId: layer.id,
             layerName: layer.name,
             properties: {
-              Value:
+              像元值:
                 !Number.isFinite(pixelVal) || (noData !== undefined && pixelVal === noData)
-                  ? "NoData"
+                  ? "无数据 (NoData)"
                   : Number(pixelVal.toFixed(4)),
-              "Pixel (row, col)": `${row}, ${col}`,
-              "Layer Range": `${min.toFixed(2)} – ${max.toFixed(2)}`,
-              CRS: layer.crs,
+              "像元位置（行, 列）": `${row}, ${col}`,
+              图层值域: `${min.toFixed(2)} – ${max.toFixed(2)}`,
+              坐标系: layer.crs,
             },
           });
           return;
@@ -255,10 +255,10 @@ export default function StudioMapCanvas({
       setIdentifiedFeature({
         lngLat: [e.lngLat.lng, e.lngLat.lat],
         layerId: "basemap",
-        layerName: "Basemap",
+        layerName: "底图",
         properties: {
-          Latitude: Number(e.lngLat.lat.toFixed(5)),
-          Longitude: Number(e.lngLat.lng.toFixed(5)),
+          纬度: Number(e.lngLat.lat.toFixed(5)),
+          经度: Number(e.lngLat.lng.toFixed(5)),
         },
       });
     });
@@ -581,7 +581,7 @@ export default function StudioMapCanvas({
           {mapInitError && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-muted/95 p-6 text-center">
               <p className="text-sm font-medium text-foreground">
-                Interactive 3D/WebGL2 map canvas is unavailable in this browser context
+                当前浏览器环境不支持交互式 3D / WebGL2 地图画布
               </p>
               <p className="max-w-md text-xs text-muted-foreground">
                 {mapInitError}
@@ -613,7 +613,7 @@ export default function StudioMapCanvas({
               <button
                 type="button"
                 onClick={() => setIdentifiedFeature(null)}
-                aria-label="Close identify"
+                aria-label="关闭要素识别"
                 className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground"
               >
                 ×
@@ -622,7 +622,7 @@ export default function StudioMapCanvas({
             <div className="max-h-56 overflow-y-auto p-2 text-xs">
               {Object.keys(identifiedFeature.properties).length === 0 ? (
                 <p className="py-2 text-center text-muted-foreground">
-                  No attributes
+                  暂无属性信息
                 </p>
               ) : (
                 <dl className="divide-y divide-border/60">
@@ -648,12 +648,12 @@ export default function StudioMapCanvas({
         <div className="flex h-52 shrink-0 flex-col border-t border-border bg-background">
           <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/50 px-3">
             <span className="text-xs font-semibold">
-              Attribute Table — {selectedLayer.name} ({tableRows.length})
+              属性表 — {selectedLayer.name}（{tableRows.length}）
             </span>
             <button
               type="button"
               onClick={() => setAttributeTableOpen(false)}
-              aria-label="Close attribute table"
+              aria-label="关闭属性表"
               className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground"
             >
               ×
@@ -662,7 +662,7 @@ export default function StudioMapCanvas({
           <div className="min-h-0 flex-1 overflow-auto">
             {selectedLayer.fields.length === 0 ? (
               <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                No attributes available for this layer.
+                该图层暂无可用属性。
               </div>
             ) : (
               <table className="w-full border-collapse text-left text-xs">

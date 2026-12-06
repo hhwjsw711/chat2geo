@@ -21,16 +21,16 @@ export const metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.chat2geo.com"
   ),
-  title: "Login to Chat2Geo",
-  description: "Risk and conservation insights, just a prompt away",
+  title: "登录 Chat2Geo",
+  description: "风险评估与生态保护洞察，一句提问即可触达",
   manifest: "/manifest.json",
   icons: {
     icon: "/favicon.ico",
     apple: "/apple-touch-icon.png",
   },
   openGraph: {
-    title: "Login to Chat2Geo",
-    description: "Risk and conservation insights, just a prompt away",
+    title: "登录 Chat2Geo",
+    description: "风险评估与生态保护洞察，一句提问即可触达",
     images: ["/opengraph-image.png"],
   },
 };
@@ -41,7 +41,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="zh-CN" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
         <ThemeProvider
           attribute="class"

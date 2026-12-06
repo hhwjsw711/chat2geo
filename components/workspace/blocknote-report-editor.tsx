@@ -32,12 +32,12 @@ export default function BlockNoteReportEditor({
       blocks.push({
         type: "heading",
         props: { level: 2 },
-        content: "Key Metrics",
+        content: "核心指标",
       });
       for (const kpi of report.kpis) {
         blocks.push({
           type: "bulletListItem",
-          content: `${kpi.label}: ${kpi.value}${kpi.unit ? ` ${kpi.unit}` : ""} — ${kpi.description}`,
+          content: `${kpi.label}：${kpi.value}${kpi.unit ? ` ${kpi.unit}` : ""} — ${kpi.description}`,
         });
       }
     }

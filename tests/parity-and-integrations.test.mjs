@@ -55,8 +55,8 @@ test("CSS animations (82/82 keyframes), auth layout title, radius override, and 
 
   const authLayout = fs.readFileSync(path.join(ROOT, "app/(auth)/layout.tsx"), "utf8");
   assert.ok(
-    authLayout.includes("Login to Chat2Geo"),
-    "Auth layout must use Chat2Geo auth title"
+    authLayout.includes("登录 Chat2Geo") && authLayout.includes('lang="zh-CN"'),
+    "Auth layout must use localized Chinese Chat2Geo auth title and zh-CN lang"
   );
   assert.ok(
     authLayout.includes('defaultTheme="system"'),
@@ -66,8 +66,8 @@ test("CSS animations (82/82 keyframes), auth layout title, radius override, and 
 
   const notFoundPage = fs.readFileSync(path.join(ROOT, "app/global-not-found.tsx"), "utf8");
   assert.ok(
-    notFoundPage.includes("Lost in the map.") && notFoundPage.includes("Page Not Found - Chat2Geo"),
-    "Global 404 page must show Chat2Geo 'Lost in the map.' screen"
+    notFoundPage.includes("坐标超出地图范围。") && notFoundPage.includes("页面未找到 - Chat2Geo"),
+    "Global 404 page must show localized Chat2Geo 404 screen"
   );
 
   assert.ok(fs.existsSync(path.join(ROOT, "app/fonts/GeistVF.woff")), "Shared GeistVF.woff missing");

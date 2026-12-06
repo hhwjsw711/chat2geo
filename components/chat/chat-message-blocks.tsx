@@ -44,7 +44,7 @@ export function StreamdownDataTable({ table }: { table: DataTableBlock }) {
     ].join("\n");
     navigator.clipboard?.writeText(tsv).catch(() => {});
     setCopied(true);
-    useToastMessageStore.getState().setToastMessage("Table copied to clipboard.");
+    useToastMessageStore.getState().setToastMessage("表格已复制到剪贴板。");
     setTimeout(() => setCopied(false), 1800);
   };
 
@@ -72,7 +72,7 @@ export function StreamdownDataTable({ table }: { table: DataTableBlock }) {
         <div className="relative">
           <button
             type="button"
-            title={copied ? "Copied!" : "Copy table"}
+            title={copied ? "已复制！" : "复制表格"}
             onClick={handleCopy}
             className="cursor-pointer p-1 text-muted-foreground transition-all hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -95,7 +95,7 @@ export function StreamdownDataTable({ table }: { table: DataTableBlock }) {
         <div className="relative">
           <button
             type="button"
-            title="Download table"
+            title="下载 CSV 表格"
             onClick={handleDownloadCsv}
             className="cursor-pointer p-1 text-muted-foreground transition-all hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -829,7 +829,7 @@ export function InlineVisualChartCard({
           </div>
           <button
             type="button"
-            aria-label={`Expand ${chart.title}`}
+            aria-label={`展开 ${chart.title}`}
             onClick={() => onExpand(chart)}
             className="absolute top-1 right-1 z-10 cursor-pointer rounded-lg border border-border/60 bg-[hsl(var(--background-sidebar))]/90 p-1 text-foreground transition hover:bg-[hsl(var(--hover))]"
           >
@@ -906,7 +906,7 @@ export function ChartExpandModal({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close"
+          aria-label="关闭"
           className="absolute right-4 top-4 cursor-pointer rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-foreground"
         >
           <svg
@@ -926,7 +926,7 @@ export function ChartExpandModal({
               strokeWidth="1.5"
             />
           </svg>
-          <span className="sr-only">Close</span>
+          <span className="sr-only">关闭</span>
         </button>
       </div>
     </>
@@ -1044,7 +1044,7 @@ export function ResultArtifactCard({
             <div className="relative z-10 inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-background text-sm font-medium text-foreground dark:bg-transparent">
               <button
                 type="button"
-                aria-label={`Export ${artifact.title} via ${exportTarget}`}
+                aria-label={`通过 ${exportTarget === "Download" ? "本地下载" : exportTarget} 导出 ${artifact.title}`}
                 onClick={() => handleTriggerExport(exportTarget)}
                 className="inline-flex h-full min-w-0 cursor-pointer items-center py-0 pr-2.5 pl-3 transition-colors hover:bg-muted dark:hover:bg-[hsl(var(--hover))]"
               >
@@ -1078,8 +1078,8 @@ export function ResultArtifactCard({
                 <span className="ml-2 cq-420-inline truncate">
                   {exportTarget === "Download"
                     ? artifact.kind === "report"
-                      ? "Export HTML"
-                      : "Export GeoJSON"
+                      ? "导出 HTML"
+                      : "导出 GeoJSON"
                     : exportTarget}
                 </span>
               </button>
@@ -1088,7 +1088,7 @@ export function ResultArtifactCard({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label={`Choose export destination for ${artifact.title}`}
+                    aria-label={`选择 ${artifact.title} 的导出方式`}
                     className="cursor-pointer inline-flex w-9 items-center justify-center transition-colors hover:bg-muted dark:hover:bg-[hsl(var(--hover))]"
                   >
                     <svg
@@ -1140,13 +1140,13 @@ export function ResultArtifactCard({
                     </svg>
                     <span className="text-sm">
                       {artifact.kind === "report"
-                        ? "Download HTML report"
-                        : "Download GeoJSON"}
+                        ? "下载 HTML 报告"
+                        : "下载 GeoJSON"}
                     </span>
                   </DropdownMenuItem>
                   <div className="my-1 border-t border-border/60" />
                   <div className="px-2 py-1 text-[11px] text-muted-foreground">
-                    Direct cloud export requires enterprise connectors
+                    云端直传导出需配置企业级连接器
                   </div>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1215,13 +1215,13 @@ export function RichMessageItem({
     }
     if (message.attributions && message.attributions.length > 0) {
       sections.push(
-        `Attributions:\n${message.attributions.map((a) => `- ${a}`).join("\n")}`
+        `数据来源与归属：\n${message.attributions.map((a) => `- ${a}`).join("\n")}`
       );
     }
     const plain = sections.filter(Boolean).join("\n\n");
     navigator.clipboard?.writeText(plain).catch(() => {});
     setCopied(true);
-    useToastMessageStore.getState().setToastMessage("Copied full message to clipboard.");
+    useToastMessageStore.getState().setToastMessage("完整消息已复制到剪贴板。");
     setTimeout(() => setCopied(false), 1800);
   };
 
@@ -1243,7 +1243,7 @@ export function RichMessageItem({
                           rows={3}
                           value={editDraft}
                           onChange={(e) => setEditDraft(e.target.value)}
-                          aria-label="Edit message"
+                          aria-label="编辑消息"
                           className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                         />
                         <div className="flex justify-end gap-2">
@@ -1255,7 +1255,7 @@ export function RichMessageItem({
                             }}
                             className="inline-flex h-7 cursor-pointer items-center rounded-md border border-border px-2.5 text-xs font-medium text-foreground hover:bg-[hsl(var(--hover))]"
                           >
-                            Cancel
+                            取消
                           </button>
                           <button
                             type="button"
@@ -1269,7 +1269,7 @@ export function RichMessageItem({
                             }}
                             className="inline-flex h-7 cursor-pointer items-center rounded-md bg-foreground px-3 text-xs font-medium text-background disabled:opacity-50"
                           >
-                            Save &amp; resend
+                            保存并重新发送
                           </button>
                         </div>
                       </div>
@@ -1292,8 +1292,8 @@ export function RichMessageItem({
                         <button
                           type="button"
                           onClick={handleCopyText}
-                          aria-label="Copy to clipboard"
-                          title={copied ? "Copied" : "Copy to clipboard"}
+                          aria-label="复制到剪贴板"
+                          title={copied ? "已复制" : "复制到剪贴板"}
                           className="inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 opacity-0 group-hover/message:opacity-60 hover:opacity-100 hover:bg-transparent transition-opacity duration-200 text-foreground"
                         >
                           <svg
@@ -1328,8 +1328,8 @@ export function RichMessageItem({
                               setEditDraft(message.text);
                               setIsEditing(true);
                             }}
-                            aria-label="Edit message"
-                            title="Edit message"
+                            aria-label="编辑消息"
+                            title="编辑消息"
                             className="inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 opacity-0 group-hover/message:opacity-60 hover:opacity-100 hover:bg-transparent transition-opacity duration-200 text-foreground"
                           >
                             <svg
@@ -1503,7 +1503,7 @@ export function RichMessageItem({
                                   className="font-semibold"
                                   data-streamdown="strong"
                                 >
-                                  Attributions:
+                                  数据来源与归属：
                                 </span>
                               </p>
                               <ul
@@ -1551,8 +1551,8 @@ export function RichMessageItem({
                 <button
                   type="button"
                   onClick={handleCopyText}
-                  aria-label="Copy to clipboard"
-                  title={copied ? "Copied" : "Copy to clipboard"}
+                  aria-label="复制到剪贴板"
+                  title={copied ? "已复制" : "复制到剪贴板"}
                   className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-all duration-200 h-8 w-8 opacity-60 hover:opacity-100 hover:bg-transparent text-foreground"
                 >
                   <svg
@@ -1584,8 +1584,8 @@ export function RichMessageItem({
                   <button
                     type="button"
                     onClick={() => onRegenerate(message.id)}
-                    aria-label="Regenerate response"
-                    title="Regenerate response"
+                    aria-label="重新生成回复"
+                    title="重新生成回复"
                     className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-all duration-200 h-8 w-8 opacity-60 hover:opacity-100 hover:bg-transparent text-foreground"
                   >
                     <svg
@@ -1610,7 +1610,7 @@ export function RichMessageItem({
                 <div className="flex items-center gap-0.5">
                   <button
                     type="button"
-                    aria-label="Good response"
+                    aria-label="赞同此回复"
                     aria-pressed={message.feedback === "up"}
                     onClick={() => onFeedback(message.id, "up")}
                     className={`inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 transition-opacity duration-200 hover:bg-transparent ${
@@ -1646,7 +1646,7 @@ export function RichMessageItem({
                   </button>
                   <button
                     type="button"
-                    aria-label="Bad response"
+                    aria-label="不满意此回复"
                     aria-pressed={message.feedback === "down"}
                     onClick={() => onFeedback(message.id, "down")}
                     className={`inline-flex cursor-pointer items-center justify-center rounded-sm h-8 w-8 transition-opacity duration-200 hover:bg-transparent ${

@@ -48,7 +48,7 @@ const PROVIDERS: IntegrationProvider[] = [
     id: "arcgis_online",
     name: "ArcGIS Online",
     description:
-      "Import ArcGIS layers and export Chat2Geo layers to ArcGIS Online.",
+      "导入 ArcGIS 图层，并将 Chat2Geo 图层导出至 ArcGIS Online。",
     logo: "/vendors-logos/arcgis-online.svg",
     authorizePath: "/api/auth/esri/authorize",
     envHint: "ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET",
@@ -57,7 +57,7 @@ const PROVIDERS: IntegrationProvider[] = [
     id: "google_drive",
     name: "Google Drive",
     description:
-      "Import selected geospatial files and export layers, drafted reports or analysis files to Drive.",
+      "导入选定的地理空间文件，并将图层、分析报告草稿或结果文件导出至 Google Drive。",
     logo: "/vendors-logos/google-drive.svg",
     authorizePath: "/api/auth/google-drive/authorize",
     filesPath: "/api/integrations/google-drive/files",
@@ -67,7 +67,7 @@ const PROVIDERS: IntegrationProvider[] = [
     id: "onedrive",
     name: "Microsoft OneDrive",
     description:
-      "Import geospatial files and export layers, reports or analysis files to OneDrive and SharePoint.",
+      "导入地理空间文件，并将图层、报告或分析文件导出至 OneDrive 与 SharePoint。",
     logo: "/vendors-logos/microsoft-onedrive.svg",
     authorizePath: "/api/auth/onedrive/authorize",
     filesPath: "/api/integrations/onedrive/files",
@@ -101,7 +101,7 @@ export default function IntegrationsPage() {
         const label =
           PROVIDERS.find((p) => p.id === mappedId)?.name ||
           connectedProvider;
-        toast.success(`Connected to ${label} via OAuth`);
+        toast.success(`已通过 OAuth 连接 ${label}`);
         params.delete("connected");
         const nextUrl = `${window.location.pathname}${
           params.toString() ? `?${params.toString()}` : ""
@@ -128,7 +128,7 @@ export default function IntegrationsPage() {
         return;
       }
       toast.error(
-        `${provider.name} OAuth is not configured on this server. Set ${provider.envHint} in environment variables to enable live OAuth.`
+        `当前服务端尚未配置 ${provider.name} OAuth。请在环境变量中设置 ${provider.envHint} 以启用 OAuth 授权。`
       );
       return;
     }
@@ -147,7 +147,7 @@ export default function IntegrationsPage() {
         const errData = (await res.json().catch(() => ({}))) as {
           error?: string;
         };
-        toast.error(errData.error || `Failed to disconnect ${provider.name}`);
+        toast.error(errData.error || `断开 ${provider.name} 连接失败`);
         return;
       }
       const data = (await res.json()) as {
@@ -165,7 +165,7 @@ export default function IntegrationsPage() {
         setBrowsingProvider(null);
         setCloudFiles([]);
       }
-      toast.success(`Disconnected from ${provider.name}`);
+      toast.success(`已断开与 ${provider.name} 的连接`);
     } finally {
       setBusyProvider(null);
     }
@@ -182,13 +182,13 @@ export default function IntegrationsPage() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(data.error || `Failed to list ${provider.name} files.`);
+        toast.error(data.error || `获取 ${provider.name} 文件列表失败。`);
         setCloudFiles([]);
       } else {
         setCloudFiles(Array.isArray(data.files) ? data.files : []);
       }
     } catch {
-      toast.error(`Network error listing ${provider.name} files.`);
+      toast.error(`获取 ${provider.name} 文件列表时发生网络错误。`);
       setCloudFiles([]);
     } finally {
       setLoadingFiles(false);
@@ -238,13 +238,13 @@ export default function IntegrationsPage() {
         error?: string;
       };
       if (!res.ok) {
-        toast.error(data.error || `Failed to export test file to ${provider.name}.`);
+        toast.error(data.error || `导出测试文件至 ${provider.name} 失败。`);
         return;
       }
-      toast.success(`Exported ${data.file?.name || "test GeoJSON"} to ${provider.name}`);
+      toast.success(`已将 ${data.file?.name || "测试 GeoJSON"} 导出至 ${provider.name}`);
       await handleBrowseFiles(provider);
     } catch {
-      toast.error(`Network error exporting to ${provider.name}.`);
+      toast.error(`导出至 ${provider.name} 时发生网络错误。`);
     } finally {
       setExportingSample(false);
     }
@@ -265,10 +265,10 @@ export default function IntegrationsPage() {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-2xl text-foreground font-bold mb-2">
-                Integrations
+                外部数据集成
               </h1>
               <p className="text-muted-foreground text-sm mb-4">
-                Connect your preferred services and data sources
+                连接您常用的云端服务与地理空间数据源
               </p>
             </div>
           </div>
@@ -324,7 +324,7 @@ export default function IntegrationsPage() {
                           className="text-emerald-600 dark:text-emerald-400 mr-2"
                         />
                         <span className="text-emerald-600 dark:text-emerald-400">
-                          Connected
+                          已连接
                           {state?.accountLabel ? ` · ${state.accountLabel}` : ""}
                         </span>
                       </>
@@ -336,7 +336,7 @@ export default function IntegrationsPage() {
                           className="text-muted-foreground mr-2"
                         />
                         <span className="text-muted-foreground">
-                          Not connected
+                          未连接
                         </span>
                       </>
                     )}
@@ -349,7 +349,7 @@ export default function IntegrationsPage() {
                         onClick={() => void handleBrowseFiles(provider)}
                         className="cursor-pointer rounded-full border border-border bg-background px-3.5 py-1.5 text-sm font-medium text-foreground transition-all hover:bg-hover"
                       >
-                        Browse files
+                        浏览文件
                       </button>
                     )}
                     <button
@@ -363,10 +363,10 @@ export default function IntegrationsPage() {
                       }
                     >
                       {isBusy
-                        ? "Updating..."
+                        ? "更新中..."
                         : isConnected
-                        ? "Disconnect"
-                        : "Connect"}
+                        ? "断开连接"
+                        : "连接"}
                     </button>
                   </div>
                 </div>
@@ -379,7 +379,7 @@ export default function IntegrationsPage() {
           <section className="mt-8 rounded-lg border border-border bg-background p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">
-                {browsingProvider.name} Files
+                {browsingProvider.name} 文件
               </h2>
               <div className="flex items-center gap-2">
                 <button
@@ -388,24 +388,24 @@ export default function IntegrationsPage() {
                   onClick={() => void handleExportSample(browsingProvider)}
                   className="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-hover disabled:opacity-50"
                 >
-                  {exportingSample ? "Exporting..." : "Export test GeoJSON"}
+                  {exportingSample ? "导出中..." : "导出测试 GeoJSON"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setBrowsingProvider(null)}
                   className="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground"
                 >
-                  Close
+                  关闭
                 </button>
               </div>
             </div>
             {loadingFiles ? (
               <p className="text-sm text-muted-foreground">
-                Loading files from {browsingProvider.name}...
+                正在从 {browsingProvider.name} 加载文件...
               </p>
             ) : cloudFiles.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No geospatial files found in {browsingProvider.name}. Click &quot;Export test GeoJSON&quot; to test writing a file.
+                在 {browsingProvider.name} 中未找到地理空间文件。点击“导出测试 GeoJSON”可测试写入文件。
               </p>
             ) : (
               <ul className="divide-y divide-border text-sm">
@@ -421,9 +421,9 @@ export default function IntegrationsPage() {
                           {file.name}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {file.mimeType || "file"}
+                          {file.mimeType || "文件"}
                           {updatedAt
-                            ? ` · Updated ${new Date(updatedAt).toLocaleDateString()}`
+                            ? ` · 更新于 ${new Date(updatedAt).toLocaleDateString("zh-CN")}`
                             : ""}
                         </p>
                       </div>
@@ -434,7 +434,7 @@ export default function IntegrationsPage() {
                           rel="noreferrer"
                           className="ml-4 shrink-0 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
                         >
-                          Open
+                          打开
                         </a>
                       )}
                     </li>

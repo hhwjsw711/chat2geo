@@ -35,7 +35,7 @@ export default function AddArcGisLayerClient() {
 
   return (
     <div className="flex items-center justify-center h-screen">
-      <h1 className="text-lg font-bold">Loading Layers...</h1>
+      <h1 className="text-lg font-bold">正在加载图层...</h1>
     </div>
   );
 }

@@ -26,7 +26,7 @@ export const metadata = {
     process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.chat2geo.com"
   ),
   title: "Chat2Geo",
-  description: "AI-powered geospatial intelligence & analytics",
+  description: "AI 驱动的地理空间智能与分析平台",
   manifest: "/manifest.json",
   icons: {
     icon: "/favicon.ico",
@@ -34,7 +34,7 @@ export const metadata = {
   },
   openGraph: {
     title: "Chat2Geo",
-    description: "AI-powered geospatial intelligence & analytics",
+    description: "AI 驱动的地理空间智能与分析平台",
     images: ["/opengraph-image.png"],
   },
 };
@@ -70,7 +70,7 @@ async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null>
             dbProfile?.name ??
             (meta.full_name as string | undefined) ??
             data.user.email?.split("@")[0] ??
-            "User",
+            "用户",
           role: dbProfile?.role ?? "USER",
           organization:
             dbProfile?.organization ??
@@ -102,9 +102,9 @@ async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null>
     const end = new Date(today.getTime() + 14 * 86_400_000);
     return {
       email: "dev@chat2geo.local",
-      name: "Local Developer",
+      name: "本地开发者",
       role: "ADMIN",
-      organization: "Self-Hosted Workspace",
+      organization: "自托管工作区",
       licenseStart: today.toISOString().slice(0, 10),
       licenseEnd: end.toISOString().slice(0, 10),
     };
@@ -120,7 +120,7 @@ export default async function StandaloneRootLayout({
   const userProfile = await resolveStandaloneUserProfile();
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="zh-CN" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
         <ThemeProvider
           attribute="class"

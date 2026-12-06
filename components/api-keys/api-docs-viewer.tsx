@@ -57,10 +57,10 @@ export default function ApiDocsViewer({
     try {
       await navigator.clipboard.writeText(runtimeBaseUrl);
       setCopiedBaseUrl(true);
-      toast.success("Copied API base URL");
+      toast.success("已复制 API 基础 URL");
       setTimeout(() => setCopiedBaseUrl(false), 1800);
     } catch {
-      toast.error("Failed to copy");
+      toast.error("复制失败");
     }
   };
 
@@ -72,7 +72,7 @@ export default function ApiDocsViewer({
     const timers = new Map<Element, ReturnType<typeof setTimeout>>();
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      const btn = target?.closest('button[aria-label="Copy code"]');
+      const btn = target?.closest('button[aria-label="复制代码"], button[aria-label="Copy code"]');
       if (!btn) return;
       const container = btn.closest(".relative");
       const code = container?.querySelector("pre code");
@@ -80,7 +80,7 @@ export default function ApiDocsViewer({
         navigator.clipboard
           .writeText(code.textContent)
           .then(() => {
-            toast.success("Copied code to clipboard");
+            toast.success("已复制代码到剪贴板");
             const prevTimer = timers.get(btn);
             if (prevTimer) clearTimeout(prevTimer);
             if (!btn.getAttribute("data-orig-html")) {
@@ -98,7 +98,7 @@ export default function ApiDocsViewer({
             timers.set(btn, t);
           })
           .catch(() => {
-            toast.error("Failed to copy code");
+            toast.error("复制代码失败");
           });
       }
     };
@@ -157,20 +157,19 @@ export default function ApiDocsViewer({
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                  Chat2Geo API Key API v1 Reference
+                  Chat2Geo API 密钥与 API v1 参考文档
                 </h1>
                 <div className="inline-flex items-center font-semibold border border-border bg-muted text-foreground rounded-md px-2 py-0.5 font-mono text-[11px]">
                   v1
                 </div>
               </div>
               <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
-                API v1 reference for server-side integrations using Chat2Geo
-                API keys.
+                使用 Chat2Geo API 密钥进行服务端集成的 API v1 参考文档。
               </p>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <CalendarGridIcon size={13} strokeWidth={1.5} />
                 <span suppressHydrationWarning>
-                  Last updated {formatDocDate(lastUpdatedIso)}
+                  最近更新：{formatDocDate(lastUpdatedIso)}
                 </span>
               </div>
             </div>
@@ -183,7 +182,7 @@ export default function ApiDocsViewer({
               className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors border border-input bg-transparent hover:bg-hover hover:text-accent-foreground px-3 h-9 self-start xl:hidden"
             >
               <HamburgerLinesIcon size={14} strokeWidth={1.5} className="mr-2" />
-              On this page
+              本页目录
             </button>
           </header>
 
@@ -223,7 +222,7 @@ export default function ApiDocsViewer({
                 strokeWidth={1.5}
                 className="text-muted-foreground"
               />
-              API base URL
+              API 基础 URL
             </span>
             <code className="rounded-md border border-border bg-background px-2.5 py-1 font-mono text-xs text-foreground">
               {runtimeBaseUrl}
@@ -231,7 +230,7 @@ export default function ApiDocsViewer({
             <button
               type="button"
               onClick={handleCopyBaseUrl}
-              aria-label="Copy API base URL"
+              aria-label="复制 API 基础 URL"
               className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-sm font-medium transition-colors hover:bg-hover hover:text-accent-foreground h-7 shrink-0 gap-1.5 px-2 text-xs"
             >
               {copiedBaseUrl ? (
@@ -243,7 +242,7 @@ export default function ApiDocsViewer({
                   className="text-muted-foreground"
                 />
               )}
-              {copiedBaseUrl ? "Copied" : "Copy"}
+              {copiedBaseUrl ? "已复制" : "复制"}
             </button>
           </div>
 
@@ -259,10 +258,10 @@ export default function ApiDocsViewer({
               <div className="sticky top-6">
                 <div className="mb-3 inline-flex items-center gap-1.5 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   <ApiDocBookIcon size={13} strokeWidth={1.5} />
-                  On this page
+                  本页目录
                 </div>
                 <nav
-                  aria-label="On this page"
+                  aria-label="本页目录"
                   className="relative max-h-[calc(100vh-6rem)] overflow-y-auto pl-3"
                 >
                   <span

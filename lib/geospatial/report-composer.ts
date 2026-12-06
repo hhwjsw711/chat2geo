@@ -183,7 +183,7 @@ export function renderReportToStandaloneHtml(report: GeoRetinaReport): string {
   const chartHtml = renderChartSvg(report.chart);
 
   const tableHtml = report.table
-    ? `<section><h2>Summary Data Table</h2><table><thead><tr>${report.table.headers
+    ? `<section><h2>汇总数据表</h2><table><thead><tr>${report.table.headers
         .map((h) => `<th>${escapeHtml(h)}</th>`)
         .join("")}</tr></thead><tbody>${report.table.rows
         .map(
@@ -194,7 +194,7 @@ export function renderReportToStandaloneHtml(report: GeoRetinaReport): string {
     : "";
 
   return `<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -243,7 +243,7 @@ export function renderReportToStandaloneHtml(report: GeoRetinaReport): string {
   ${chartHtml}
   ${sectionsHtml}
   ${tableHtml}
-  <footer>Sources: ${report.attributions.map(escapeHtml).join(" · ")} · Generated ${escapeHtml(
+  <footer>数据来源：${report.attributions.map(escapeHtml).join(" · ")} · 生成时间：${escapeHtml(
     report.createdAt
   )}</footer>
 </body>

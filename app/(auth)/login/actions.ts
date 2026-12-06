@@ -7,9 +7,23 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 
 const loginSchema = z.object({
-  email: z.string().email("Invalid email format."),
-  password: z.string().min(1, "Password is required."),
+  email: z.string().email("邮箱格式不正确。"),
+  password: z.string().min(1, "请输入密码。"),
 });
+
+function localizeLoginError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "邮箱或密码错误，请检查后重试。";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "您的邮箱尚未验证，请先前往邮箱完成验证。";
+  }
+  if (lower.includes("too many requests") || lower.includes("rate limit")) {
+    return "请求过于频繁，请稍后再试。";
+  }
+  return message;
+}
 
 export async function login(formData: FormData) {
   const supabase = await createClient();
@@ -22,7 +36,7 @@ export async function login(formData: FormData) {
   const validation = loginSchema.safeParse(formDataObject);
   if (!validation.success) {
     return {
-      error: validation.error.errors.map((err) => err.message).join(", "),
+      error: validation.error.errors.map((err) => err.message).join("；"),
     };
   }
 
@@ -32,7 +46,7 @@ export async function login(formData: FormData) {
     await supabase.auth.signInWithPassword({ email, password });
 
   if (authError) {
-    return { error: authError.message };
+    return { error: localizeLoginError(authError.message) };
   }
 
   const { data: userRoles, error: roleError } = await supabase
@@ -44,7 +58,7 @@ export async function login(formData: FormData) {
   if (roleError) {
     await supabase.auth.signOut();
     return {
-      error: "Unable to verify account license status. Please try again.",
+      error: "无法验证账号许可状态，请稍后重试。",
     };
   }
 
@@ -66,8 +80,7 @@ export async function login(formData: FormData) {
     if (currentDate < licenseStartDate || currentDate > licenseEndDate) {
       await supabase.auth.signOut();
       return {
-        error:
-          "Your license has expired or not yet started. Please contact support.",
+        error: "您的使用许可尚未生效或已过期，请联系技术支持。",
       };
     }
 
@@ -146,13 +159,13 @@ export async function login(formData: FormData) {
 export async function verifyLoginMfa(factorId: string, code: string) {
   const cleanCode = code.trim();
   if (!/^\d{6}$/.test(cleanCode)) {
-    return { error: "Please enter a valid 6-digit authenticator code." };
+    return { error: "请输入有效的 6 位身份验证器验证码。" };
   }
   const supabase = await createClient();
   const { data: challenge, error: challengeErr } =
     await supabase.auth.mfa.challenge({ factorId });
   if (challengeErr || !challenge?.id) {
-    return { error: challengeErr?.message || "Failed to initiate MFA challenge." };
+    return { error: challengeErr?.message || "发起 MFA 验证失败，请重试。" };
   }
   const { error: verifyErr } = await supabase.auth.mfa.verify({
     factorId,
@@ -160,7 +173,7 @@ export async function verifyLoginMfa(factorId: string, code: string) {
     code: cleanCode,
   });
   if (verifyErr) {
-    return { error: verifyErr.message || "Invalid verification code." };
+    return { error: verifyErr.message || "验证码无效或已过期，请重新输入。" };
   }
   return { success: true };
 }
@@ -181,7 +194,7 @@ export async function signInWithGoogle() {
   });
 
   if (error || !data.url) {
-    redirect(`/login?error=${encodeURIComponent(error?.message || "Google sign-in failed")}`);
+    redirect(`/login?error=${encodeURIComponent(error?.message || "Google 登录失败")}`);
   }
 
   redirect(data.url);

@@ -8,9 +8,9 @@ import {
 } from "@/lib/georetina-api-docs-data";
 
 export const metadata = {
-  title: "Chat2Geo API Key API v1 Reference",
+  title: "Chat2Geo API 密钥与 API v1 参考文档",
   description:
-    "API v1 reference for server-side integrations using Chat2Geo API keys.",
+    "使用 Chat2Geo API 密钥进行服务端集成的 API v1 参考文档。",
 };
 
 export default function ApiKeysDocsPage() {

@@ -66,30 +66,30 @@ export function AuthBrandingPanel() {
 
           {/* Incoming Geospatial Prompt Flows */}
           <div className="absolute left-[8%] top-[42%] text-xs text-blue-400/80 font-mono animate-text-flow-1">
-            map land cover
+            绘制地表覆盖分布
           </div>
           <div className="absolute left-[6%] top-[45%] text-xs text-blue-400/80 font-mono animate-text-flow-2">
-            map forest loss
+            监测森林植被流失
           </div>
           <div className="absolute left-[10%] top-[48%] text-xs text-blue-400/80 font-mono animate-text-flow-3">
-            analyze risk
+            评估区域气候风险
           </div>
           <div className="absolute left-[7%] top-[54%] text-xs text-blue-400/80 font-mono animate-text-flow-4">
-            analyze air pollution
+            分析大气污染状况
           </div>
 
           {/* Outgoing Insight Flows */}
           <div className="absolute right-[28%] top-[42%] text-xs text-teal-400/80 font-mono animate-text-flow-out-1">
-            43.2% forest cover
+            森林覆盖率 43.2%
           </div>
           <div className="absolute right-[26%] top-[45%] text-xs text-teal-400/80 font-mono animate-text-flow-out-2">
-            pollution levels: low
+            污染等级：低
           </div>
           <div className="absolute right-[24%] top-[57%] text-xs text-teal-400/80 font-mono animate-text-flow-out-3">
-            risk of flooding: high
+            洪水风险：高
           </div>
           <div className="absolute right-[32%] top-[54%] text-xs text-teal-400/80 font-mono animate-text-flow-out-4">
-            deforestation: 10%
+            森林减少：10%
           </div>
         </div>
 
@@ -210,7 +210,7 @@ export function AuthBrandingPanel() {
       {/* Top-Left Brand Logo */}
       <div className="relative z-20 flex items-center gap-3 text-lg font-medium">
         <Image
-          alt="Chat2Geo logo"
+          alt="Chat2Geo 徽标"
           width={64}
           height={51}
           src="/images/logo_chat2geo.svg"
@@ -225,7 +225,7 @@ export function AuthBrandingPanel() {
       <div className="relative z-20 mt-auto">
         <div className="max-w-md">
           <blockquote className="text-lg font-light leading-relaxed">
-            <p>Risk and conservation insights, just a prompt away</p>
+            <p>风险评估与生态保护洞察，一句提问即可触达</p>
           </blockquote>
         </div>
       </div>

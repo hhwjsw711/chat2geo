@@ -35,7 +35,7 @@ export default function SignupPage() {
     if (result?.error) {
       setError(result.error);
     } else if (result?.success) {
-      setSuccessMessage(result.message ?? "Account created successfully.");
+      setSuccessMessage(result.message ?? "账号创建成功。");
     }
 
     setLoading(false);
@@ -54,7 +54,7 @@ export default function SignupPage() {
             <div className="mx-auto flex w-full max-w-[350px] flex-col justify-center gap-6">
               <div className="flex justify-center lg:hidden">
                 <Image
-                  alt="Chat2Geo logo"
+                  alt="Chat2Geo 徽标"
                   width={72}
                   height={58}
                   className="dark:hidden"
@@ -62,7 +62,7 @@ export default function SignupPage() {
                   priority
                 />
                 <Image
-                  alt="Chat2Geo logo"
+                  alt="Chat2Geo 徽标"
                   width={72}
                   height={58}
                   className="hidden dark:block"
@@ -92,69 +92,69 @@ export default function SignupPage() {
                     strokeWidth="1.5"
                   />
                 </svg>
-                Back to sign in
+                返回登录
               </Link>
 
               <div className="flex flex-col space-y-2 text-center">
                 <h1 className="text-2xl font-semibold tracking-tight">
-                  Create an account
+                  创建账号
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                  Enter your information below to create your account
+                  请填写以下信息以创建您的 Chat2Geo 账号
                 </p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4" method="post">
                 <div className="flex flex-col space-y-1">
-                  <Label htmlFor="firstName">First Name</Label>
+                  <Label htmlFor="firstName">名字</Label>
                   <Input
                     id="firstName"
                     name="firstName"
                     type="text"
-                    placeholder="John"
+                    placeholder="如：明"
                     required
                   />
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <Label htmlFor="lastName">Last Name</Label>
+                  <Label htmlFor="lastName">姓氏</Label>
                   <Input
                     id="lastName"
                     name="lastName"
                     type="text"
-                    placeholder="Doe"
+                    placeholder="如：张"
                     required
                   />
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <Label htmlFor="organization">Organization</Label>
+                  <Label htmlFor="organization">所属组织 / 企业</Label>
                   <Input
                     id="organization"
                     name="organization"
                     type="text"
-                    placeholder="Acme Corp"
+                    placeholder="如：逐梦科技"
                     autoComplete="organization"
                   />
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">邮箱</Label>
                   <Input
                     id="email"
                     name="email"
                     type="email"
-                    placeholder="name@example.com"
+                    placeholder="name@company.com"
                     autoComplete="email"
                     required
                   />
                   <p className="text-xs text-muted-foreground">
-                    Use your organization email.
+                    请使用您的组织或企业邮箱。
                   </p>
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="password">密码</Label>
                   <div className="relative">
                     <Input
                       id="password"
@@ -168,19 +168,17 @@ export default function SignupPage() {
                     <PasswordVisibilityButton
                       visible={showPassword}
                       onToggle={() => setShowPassword((prev) => !prev)}
-                      showLabel="Show password"
-                      hideLabel="Hide password"
+                      showLabel="显示密码"
+                      hideLabel="隐藏密码"
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Password must be at least 8 characters and include a
-                    combination of uppercase, lowercase, numbers, and special
-                    characters.
+                    密码长度需至少 8 位，并同时包含大写字母、小写字母、数字和特殊字符。
                   </p>
                 </div>
 
                 <div className="flex flex-col space-y-1">
-                  <Label htmlFor="passwordConfirm">Confirm Password</Label>
+                  <Label htmlFor="passwordConfirm">确认密码</Label>
                   <div className="relative">
                     <Input
                       id="passwordConfirm"
@@ -194,15 +192,15 @@ export default function SignupPage() {
                     <PasswordVisibilityButton
                       visible={showPasswordConfirm}
                       onToggle={() => setShowPasswordConfirm((prev) => !prev)}
-                      showLabel="Show password confirmation"
-                      hideLabel="Hide password confirmation"
+                      showLabel="显示确认密码"
+                      hideLabel="隐藏确认密码"
                     />
                   </div>
                 </div>
 
                 {error && (
                   <p className="text-destructive text-sm">
-                    <strong>Error:</strong> {error}
+                    <strong>错误：</strong> {error}
                   </p>
                 )}
 
@@ -216,28 +214,28 @@ export default function SignupPage() {
                   className="w-full rounded-full"
                 >
                   {loading && <Loader2 className="animate-spin" />}
-                  Sign up
+                  注册
                 </Button>
               </form>
 
               <p className="px-8 text-center text-sm text-muted-foreground">
-                By signing up, you agree to our{" "}
+                注册即表示您同意我们的{" "}
                 <button
                   type="button"
                   className="rounded-md underline underline-offset-4 hover:text-primary"
                   onClick={() => setOpenTerms(true)}
                 >
-                  Terms of Service
+                  服务条款
                 </button>{" "}
-                and{" "}
+                与{" "}
                 <button
                   type="button"
                   className="rounded-md underline underline-offset-4 hover:text-primary"
                   onClick={() => setOpenPrivacy(true)}
                 >
-                  Privacy Policy
+                  隐私政策
                 </button>
-                .
+                。
               </p>
             </div>
           </div>

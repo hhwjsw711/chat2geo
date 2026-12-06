@@ -358,7 +358,7 @@ const ChatResponseBox = ({
       if (!targetReport) {
         useToastMessageStore
           .getState()
-          .setToastMessage("No report has been generated for this chat yet.", "error");
+          .setToastMessage("当前对话尚未生成报告。", "error");
         return;
       }
       setActiveReportId(targetReport);
@@ -399,8 +399,8 @@ const ChatResponseBox = ({
           .getState()
           .setToastMessage(
             !status?.connected
-              ? `${target} is not connected. Configure OAuth in Integrations or choose Download.`
-              : `Direct server-to-${target} upload is not configured in this deployment. Use Download to save locally.`,
+              ? `尚未连接 ${target}。请在“集成”中配置 OAuth，或选择本地下载。`
+              : `当前部署尚未配置服务端直传至 ${target}，请使用本地下载保存。`,
             "error"
           );
         return;
@@ -426,7 +426,7 @@ const ChatResponseBox = ({
         if (!report) {
           useToastMessageStore
             .getState()
-            .setToastMessage("Report data is not available yet.", "error");
+            .setToastMessage("报告数据暂不可用。", "error");
           return;
         }
         const chartHtml = report.chart
@@ -449,7 +449,7 @@ const ChatResponseBox = ({
               .join("")}</div>`
           : "";
         const html = `<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
@@ -504,7 +504,7 @@ const ChatResponseBox = ({
           .join("")}</tbody></table>`
       : ""
   }
-  <h3>Attributions</h3>
+  <h3>数据来源与归属</h3>
   <ul>${report.attributions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul>
 </body>
 </html>`;
@@ -517,7 +517,7 @@ const ChatResponseBox = ({
         URL.revokeObjectURL(url);
         useToastMessageStore
           .getState()
-          .setToastMessage(`Downloaded "${report.title}" as HTML.`);
+          .setToastMessage(`已将“${report.title}”下载为 HTML。`);
         return;
       }
 
@@ -553,7 +553,7 @@ const ChatResponseBox = ({
       URL.revokeObjectURL(url);
       useToastMessageStore
         .getState()
-        .setToastMessage(`Downloaded "${artifact.title}" as GeoJSON.`);
+        .setToastMessage(`已将“${artifact.title}”下载为 GeoJSON。`);
     },
     [integrations, richSession]
   );
@@ -585,12 +585,12 @@ const ChatResponseBox = ({
               status: "completed",
               isThinking: false,
               elapsedSeconds: secs,
-              workedLabel: `Stopped after ${secs}s`,
+              workedLabel: `已于 ${secs} 秒后停止`,
             }
           : undefined,
         introParagraph:
           msg.introParagraph ||
-          "Generation was stopped before completion. You can refine your prompt or rerun the analysis at any time.",
+          "生成已在完成前停止。您可以随时调整提问或重新运行分析。",
       }));
       activeStreamMsgRef.current = null;
     }
@@ -695,7 +695,7 @@ const ChatResponseBox = ({
       const session = ensureSession(
         chatId,
         activeProject?.id,
-        activeProject?.name ?? "Personal Workspace"
+        activeProject?.name ?? "个人工作区"
       );
 
       if (session.messages.length === 0) {
@@ -741,38 +741,38 @@ const ChatResponseBox = ({
         text: "",
         narrative: {
           status: "streaming",
-          workedLabel: "Working… 0s",
+          workedLabel: "分析中… 0 秒",
           elapsedSeconds: 0,
           plan: [
             {
               id: "init-1",
               label: isReportRequest
-                ? "Collect session metrics, spatial tables, and verified attributions"
-                : "Resolve study region & prepare live geospatial pipeline",
+                ? "汇集会话指标、空间数据表与数据来源归属"
+                : "解析研究区（ROI）并准备实时地理空间分析流程",
               status: "active",
             },
             {
               id: "init-2",
               label: isReportRequest
-                ? "Compose executive KPIs, narrative synthesis, and visual blocks"
-                : "Run multi-source geospatial analysis and compute spatial metrics",
+                ? "编排核心指标（KPI）、文字洞察与可视化模块"
+                : "执行多源地理空间分析并计算关键空间指标",
               status: "pending",
             },
             {
               id: "init-3",
               label: isReportRequest
-                ? "Publish interactive Chat2Geo report in Insights Viewer"
-                : "Render map overlay, inline chart, table, and report artifact",
+                ? "在洞察视图中发布可交互的 Chat2Geo 报告"
+                : "渲染地图叠加图层、内嵌图表、统计表与报告成果",
               status: "pending",
             },
           ],
-          commentary: "Connecting to Chat2Geo geospatial analysis engine...",
+          commentary: "正在连接 Chat2Geo 地理空间分析引擎…",
           tools: [
             {
               id: "init-tool",
               label: isReportRequest
-                ? "Reading session outputs"
-                : "Preparing spatial query",
+                ? "读取会话分析结果"
+                : "准备空间查询任务",
               icon: isReportRequest ? "document" : "pin",
             },
           ],
@@ -786,7 +786,7 @@ const ChatResponseBox = ({
         updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
           ...m,
           narrative: m.narrative
-            ? { ...m.narrative, elapsedSeconds: secs, workedLabel: `Working… ${secs}s` }
+            ? { ...m.narrative, elapsedSeconds: secs, workedLabel: `分析中… ${secs} 秒` }
             : undefined,
         }));
       }, 1000);
@@ -803,7 +803,7 @@ const ChatResponseBox = ({
             body: JSON.stringify({
               chatId,
               projectId: activeProject?.id,
-              projectName: activeProject?.name ?? "Personal Workspace",
+              projectName: activeProject?.name ?? "个人工作区",
               prompt: promptText,
               selectedRoiName: selectedRoiGeometryInChat?.name,
               selectedRoiGeometry: selectedRoiGeometryInChat?.geometry,
@@ -820,7 +820,7 @@ const ChatResponseBox = ({
           });
 
           if (!response.ok || !response.body) {
-            let errMessage = `Analysis request failed (HTTP ${response.status})`;
+            let errMessage = `分析请求失败（HTTP ${response.status}）`;
             try {
               const errJson = (await response.json()) as { error?: string };
               if (errJson?.error) errMessage = errJson.error;
@@ -937,9 +937,9 @@ const ChatResponseBox = ({
                 Notification.permission === "granted"
               ) {
                 try {
-                  new Notification("Chat2Geo — Analysis complete", {
+                  new Notification("Chat2Geo — 分析已完成", {
                     body:
-                      (serverMsg.introParagraph || serverMsg.text || "Your geospatial analysis is ready.")
+                      (serverMsg.introParagraph || serverMsg.text || "您的地理空间分析结果已就绪。")
                         .replace(/\*\*/g, "")
                         .slice(0, 140),
                   });
@@ -948,7 +948,7 @@ const ChatResponseBox = ({
                 }
               }
             } else if (eventName === "error") {
-              throw new Error(data.error || "Analysis failed");
+              throw new Error(data.error || "分析失败");
             }
           };
 
@@ -992,7 +992,7 @@ const ChatResponseBox = ({
           const errMessage =
             err instanceof Error
               ? err.message
-              : "Analysis encountered an unexpected error.";
+              : "分析过程中发生未知错误。";
           const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
           updateRichMessage(chatId, currentAssistantMsgId, (m) => ({
             ...m,
@@ -1002,10 +1002,10 @@ const ChatResponseBox = ({
                   status: "completed",
                   isThinking: false,
                   elapsedSeconds: secs,
-                  workedLabel: `Failed after ${secs}s`,
+                  workedLabel: `分析失败（耗时 ${secs} 秒）`,
                 }
               : undefined,
-            introParagraph: `Analysis encountered an error: ${errMessage}`,
+            introParagraph: `分析出错：${errMessage}`,
           }));
           useToastMessageStore.getState().setToastMessage(errMessage, "error");
         } finally {
@@ -1143,31 +1143,31 @@ const ChatResponseBox = ({
   const effectiveIsStreaming = isLocalStreaming;
 
   const firstName =
-    (userName || "Explorer").trim().split(/\s+/)[0] || "Explorer";
+    (userName || "探索者").trim().split(/\s+/)[0] || "探索者";
   const isWelcomeState =
     !isHydratingSession && !isChatStarted && !hasRichSessionMessages;
 
   const examplePrompts = [
     {
-      label: "Land cover changes",
+      label: "土地覆盖变化",
       dotClass: "bg-emerald-500",
       delay: "0ms",
       template:
-        "Analyze land cover changes in [@your-region] between 2018 and 2023",
+        "分析 [@研究区] 在 2018 至 2023 年间的土地覆盖变化趋势",
     },
     {
-      label: "Forest cover %",
+      label: "森林覆盖率",
       dotClass: "bg-sky-500",
       delay: "80ms",
       template:
-        "What's the forest cover percentage for the summer of 2020 in [@your-region]?",
+        "统计 [@研究区] 2020 年夏季的森林覆盖率与植被 NDVI 分布",
     },
     {
-      label: "Urban heat island",
+      label: "城市热岛效应",
       dotClass: "bg-violet-500",
       delay: "160ms",
       template:
-        "Show the urban heat island effect for the summer of 2023 in [@your-region]",
+        "分析 [@研究区] 2023 年夏季的城市热岛效应空间分布",
     },
   ];
 
@@ -1182,8 +1182,8 @@ const ChatResponseBox = ({
     >
       {/* Floating Top-Left Chat Overview Card (visible on full-width active chats) */}
       <ChatOverviewCard
-        title={richSession?.title || "New Analysis"}
-        projectName={richSession?.projectName || "Personal Workspace"}
+        title={richSession?.title || "新分析"}
+        projectName={richSession?.projectName || "个人工作区"}
         messageCount={richMessages.length}
         layers={richSession?.layers ?? []}
         visible={!isWelcomeState && !isArtifactsSidebarOpen}
@@ -1346,7 +1346,7 @@ const ChatResponseBox = ({
                 {isHydratingSession ? (
                   <div className="flex flex-1 flex-col items-center justify-center gap-3 py-32 text-muted-foreground">
                     <div className="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
-                    <span className="text-xs">Loading conversation…</span>
+                    <span className="text-xs">正在加载对话…</span>
                   </div>
                 ) : isWelcomeState ? (
                   <div
@@ -1358,10 +1358,10 @@ const ChatResponseBox = ({
                         <div className="flex flex-col items-center justify-center w-full mt-6">
                           <div className="text-center w-full">
                             <h1 className="text-5xl font-medium leading-[1.15] pb-1 mb-3 bg-gradient-to-b from-gray-600 to-gray-700 dark:from-gray-100 dark:via-gray-200 dark:to-gray-400 tracking-tight text-transparent bg-clip-text">
-                              <span>Hi,</span> {firstName}
+                              <span>你好，</span>{firstName}
                             </h1>
                             <p className="text-base text-muted-foreground text-center mx-auto mb-4">
-                              Explore risks, analyze conservation, and gain insights.
+                              探索空间风险、评估生态保护，洞察地理数据价值。
                             </p>
                             <div className="cq-container flex flex-wrap items-center justify-center mb-3 gap-2">
                               <div className="relative">
@@ -1375,7 +1375,7 @@ const ChatResponseBox = ({
                                     strokeWidth={1.5}
                                     className="text-current"
                                   />
-                                  <span className="cq-420-inline">Take Tour</span>
+                                  <span className="cq-420-inline">快速引导</span>
                                 </button>
                               </div>
                               <div className="relative">
@@ -1396,7 +1396,7 @@ const ChatResponseBox = ({
                                     className="text-current"
                                   />
                                   <span className="cq-420-inline">
-                                    Documentation
+                                    使用文档
                                   </span>
                                 </button>
                               </div>
@@ -1419,11 +1419,11 @@ const ChatResponseBox = ({
                         <div className="mt-6 w-full">
                           <div className="w-full mt-6">
                             <p className="text-center text-[11px] text-muted-foreground/70 mb-4">
-                              Try one — use{" "}
+                              试试以下示例 — 输入{" "}
                               <span className="font-medium text-foreground/80">
                                 @
                               </span>{" "}
-                              to mention your region
+                              提及您的研究区（ROI）
                             </p>
                             <div className="flex flex-wrap justify-center gap-x-5 gap-y-2">
                               {examplePrompts.map((prompt) => (
@@ -1485,7 +1485,7 @@ const ChatResponseBox = ({
                     <button
                       type="button"
                       onClick={handleScrollToBottom}
-                      aria-label="Scroll to bottom"
+                      aria-label="滚动到底部"
                       className="pointer-events-auto mb-2.5 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border bg-background/95 text-foreground/80 shadow-md backdrop-blur-sm transition-all hover:bg-background hover:text-foreground"
                     >
                       <svg
@@ -1527,7 +1527,7 @@ const ChatResponseBox = ({
                     <button
                       type="button"
                       id="tour-open-insights-viewer"
-                      aria-label="Open Insights Viewer"
+                      aria-label="打开洞察视图"
                       onClick={handleOpenArtifactsSidebarWithRawMap}
                       className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus:outline-none focus-visible:outline-none disabled:pointer-events-none disabled:opacity-30 fixed right-1 sm:right-10 hover:bg-transparent text-foreground/75 hover:text-foreground p-1 rounded-lg z-30 h-10"
                       style={{
@@ -1545,7 +1545,7 @@ const ChatResponseBox = ({
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="left">
-                    Open Insights Viewer
+                    打开洞察视图
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -1558,7 +1558,7 @@ const ChatResponseBox = ({
               role="separator"
               tabIndex={0}
               aria-orientation="vertical"
-              aria-label="Resize insights panel"
+              aria-label="调整洞察面板宽度"
               onPointerDown={handleSplitPointerDown}
               className="relative flex items-center justify-center bg-transparent after:absolute after:inset-0 after:transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 z-[2001] w-px before:absolute before:inset-y-0 before:-left-2 before:-right-2 before:content-[''] after:bg-[hsl(var(--sidebar-border))] hover:after:bg-blue-500 cursor-col-resize"
               style={{ touchAction: "none", userSelect: "none" }}

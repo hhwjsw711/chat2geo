@@ -17,24 +17,24 @@ const CREDIT_PACKS = [
     id: "pack-50",
     credits: 50,
     price: "$25",
-    perCredit: "$0.50 / credit",
-    description: "Quick top-up for ad-hoc satellite and risk screenings.",
+    perCredit: "$0.50 / 积分",
+    description: "适合临时卫星影像与气候风险筛查的快速补充。",
     featured: false,
   },
   {
     id: "pack-200",
     credits: 200,
     price: "$89",
-    perCredit: "$0.45 / credit",
-    description: "Best value for multi-region environmental monitoring projects.",
+    perCredit: "$0.45 / 积分",
+    description: "多区域环境监测项目的高性价比之选。",
     featured: true,
   },
   {
     id: "pack-500",
     credits: 500,
     price: "$199",
-    perCredit: "$0.40 / credit",
-    description: "High-volume credit pack for automated API and schedule pipelines.",
+    perCredit: "$0.40 / 积分",
+    description: "面向自动化 API 调用与定时任务流水线的大容量积分包。",
     featured: false,
   },
 ];
@@ -69,12 +69,12 @@ export default function AnalysisCreditsPage() {
   const limit = usage?.analysisCreditsLimit ?? 0;
   const remaining = Math.max(0, limit - used);
   const billingFooterLabel = billingMeta?.stripeConfigured
-    ? "Secure checkout via Stripe"
+    ? "由 Stripe 提供安全结账"
     : billingMeta?.paddleConfigured
-    ? "Secure checkout via Paddle"
+    ? "由 Paddle 提供安全结账"
     : billingMeta?.canSelfManage
-    ? "Secure checkout via Paddle (self-hosted admin fallback active)"
-    : "Secure checkout via Paddle";
+    ? "由 Paddle 提供安全结账（已启用自托管管理员回退模式）"
+    : "由 Paddle 提供安全结账";
 
   const handlePurchase = async (credits: number, price: string) => {
     setPurchasingPack(credits);
@@ -107,17 +107,17 @@ export default function AnalysisCreditsPage() {
           successUrl: paddleData.successUrl,
         });
         if (opened) {
-          toast.success(`Opened Paddle checkout for ${credits} credits (${price}).`);
+          toast.success(`已打开 ${credits} 积分（${price}）的 Paddle 结账窗口。`);
           return;
         }
-        toast.error("Paddle checkout overlay could not be initialized. Check NEXT_PUBLIC_PADDLE_CLIENT_TOKEN.");
+        toast.error("Paddle 结账弹窗未能初始化，请检查 NEXT_PUBLIC_PADDLE_CLIENT_TOKEN 配置。");
         return;
       }
 
       if (paddleData.code !== "PADDLE_NOT_CONFIGURED") {
         toast.error(
           paddleData.error ||
-            `Unable to start Paddle checkout for ${credits} credits (HTTP ${paddleRes.status}).`
+            `无法发起 ${credits} 积分的 Paddle 结账（HTTP ${paddleRes.status}）。`
         );
         return;
       }
@@ -134,15 +134,15 @@ export default function AnalysisCreditsPage() {
       if (res.ok && data.usage) {
         setUsage(data.usage);
         void useUserStore.getState().fetchAndSetUsage();
-        toast.success(`Added +${credits} analysis credits to your workspace.`);
+        toast.success(`已为您的工作区增加 +${credits} 分析积分。`);
       } else {
         toast.error(
           data.error?.message ||
-            `Could not add ${credits} credits (${price}). Configure PADDLE_API_KEY & PADDLE_PRICE_CREDITS_${credits} for live checkout.`
+            `无法添加 ${credits} 积分（${price}）。请配置 PADDLE_API_KEY 与 PADDLE_PRICE_CREDITS_${credits} 以启用线上支付。`
         );
       }
     } catch {
-      toast.error("Network error while adding analysis credits.");
+      toast.error("增购分析积分时发生网络错误。");
     } finally {
       setPurchasingPack(null);
     }
@@ -162,28 +162,26 @@ export default function AnalysisCreditsPage() {
                 strokeWidth={1.5}
                 className="-scale-x-100"
               />
-              Back to Usage &amp; Plan
+              返回用量与套餐
             </Link>
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                Add Analysis Credits
+                增购分析积分
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                Top up one-time analysis credits for Earth Engine, ERA5 climate
-                risk, and atmospheric screening runs. Credits apply immediately
-                to your workspace.
+                一次性补充用于 Earth Engine、ERA5 气候风险与大气环境筛查的分析积分。购买后即时生效并计入当前工作区。
               </p>
             </div>
           </div>
 
           <aside className="shrink-0 rounded-xl border border-zinc-200/80 bg-white/80 px-4 py-3 text-sm dark:border-white/[0.08] dark:bg-white/[0.03]">
             <div className="text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Current balance
+              当前余额
             </div>
             <div className="mt-1 text-2xl font-bold tabular-nums">
               {loading ? "—" : remaining}{" "}
               <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-                {loading ? "loading..." : `/ ${limit} credits remaining`}
+                {loading ? "加载中..." : `/ 共 ${limit} 积分可用`}
               </span>
             </div>
           </aside>
@@ -201,11 +199,11 @@ export default function AnalysisCreditsPage() {
             >
               {pack.featured && (
                 <span className="absolute right-5 top-5 rounded-full bg-emerald-600/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                  Best Value
+                  高性价比
                 </span>
               )}
               <h2 className="text-base font-semibold">
-                {pack.credits} Analysis Credits
+                {pack.credits} 分析积分
               </h2>
               <div className="mt-4 flex items-baseline gap-2">
                 <span className="text-4xl font-bold tracking-tight">
@@ -222,11 +220,11 @@ export default function AnalysisCreditsPage() {
               <ul className="my-5 space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
                 <li className="flex items-center gap-2">
                   <CheckThickIcon size={12} strokeWidth={3} className="text-emerald-600 dark:text-emerald-400" />
-                  Valid for all 14 geospatial analysis engines
+                  适用于全部 14 项地理空间分析引擎
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckThickIcon size={12} strokeWidth={3} className="text-emerald-600 dark:text-emerald-400" />
-                  Usable in Chat, Tasks, API v1, and MCP
+                  可用于对话分析、定时任务、API v1 与 MCP
                 </li>
               </ul>
 
@@ -241,8 +239,8 @@ export default function AnalysisCreditsPage() {
                 }`}
               >
                 {purchasingPack === pack.credits
-                  ? "Applying credits..."
-                  : `Add ${pack.credits} credits`}
+                  ? "正在发放积分..."
+                  : `购买 ${pack.credits} 积分`}
                 <ChevronRightIcon size={15} strokeWidth={1.6} />
               </button>
             </div>
@@ -251,12 +249,12 @@ export default function AnalysisCreditsPage() {
 
         <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-zinc-500">
           <Link href="/billing/renew" className="underline hover:text-zinc-900 dark:hover:text-zinc-100">
-            Compare monthly plans
+            对比月度套餐
           </Link>
           <span>·</span>
           <span>{billingFooterLabel}</span>
           <span>·</span>
-          <span>Prices in USD</span>
+          <span>价格单位为美元（USD）</span>
         </div>
       </div>
     </main>
