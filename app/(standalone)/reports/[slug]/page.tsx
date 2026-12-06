@@ -50,7 +50,23 @@ export default async function SharedReportPage({
           href="/"
           className="inline-flex items-center gap-2 text-sm font-semibold text-foreground transition-opacity hover:opacity-80"
         >
-          <span>GeoRetina AI</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo_chat2geo_light.svg"
+            alt="Chat2Geo"
+            width={24}
+            height={19}
+            className="h-5 w-auto dark:hidden"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo_chat2geo.svg"
+            alt="Chat2Geo"
+            width={24}
+            height={19}
+            className="hidden h-5 w-auto dark:block"
+          />
+          <span>Chat2Geo</span>
           <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
             Report
           </span>

@@ -80,7 +80,7 @@ const SLASH_ACTIONS: SlashActionItem[] = [
   {
     command: "/compose_insights",
     label: "compose_insights",
-    description: "Compile session results into an executive GeoRetina report",
+    description: "Compile session results into an executive Chat2Geo report",
   },
 ];
 

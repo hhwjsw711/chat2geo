@@ -48,7 +48,7 @@ const PROVIDERS: IntegrationProvider[] = [
     id: "arcgis_online",
     name: "ArcGIS Online",
     description:
-      "Import ArcGIS layers and export GeoRetina AI layers to ArcGIS Online.",
+      "Import ArcGIS layers and export Chat2Geo layers to ArcGIS Online.",
     logo: "/vendors-logos/arcgis-online.svg",
     authorizePath: "/api/auth/esri/authorize",
     envHint: "ARCGIS_CLIENT_ID & ARCGIS_CLIENT_SECRET",
@@ -205,7 +205,7 @@ export default function IntegrationsPage() {
           features: [
             {
               type: "Feature",
-              properties: { name: "GeoRetina OAuth Test ROI", exportedAt: new Date().toISOString() },
+              properties: { name: "Chat2Geo OAuth Test ROI", exportedAt: new Date().toISOString() },
               geometry: {
                 type: "Polygon",
                 coordinates: [
@@ -228,7 +228,7 @@ export default function IntegrationsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: `georetina-test-roi-${Date.now()}.geojson`,
+          name: `chat2geo-test-roi-${Date.now()}.geojson`,
           mimeType: "application/geo+json",
           content: sampleGeoJson,
         }),

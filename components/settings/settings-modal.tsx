@@ -77,7 +77,7 @@ const SETTINGS_NAV: Array<{
   {
     id: "memory",
     label: "Memory",
-    description: "Manage what GeoRetina AI remembers",
+    description: "Manage what Chat2Geo remembers",
     icon: BrainMemoryIcon,
   },
   {
@@ -305,7 +305,7 @@ export default function SettingsModal() {
       }
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
-        friendlyName: "GeoRetina Authenticator",
+        friendlyName: "Chat2Geo Authenticator",
       });
       if (error || !data) {
         setMfaMessage(error?.message || "Unable to start TOTP enrollment.");
@@ -421,8 +421,8 @@ export default function SettingsModal() {
           ok: true,
           text:
             data.delivery === "email"
-              ? "Feedback emailed to the GeoRetina team. Thank you!"
-              : "Feedback recorded successfully. Thank you for helping improve GeoRetina AI!",
+              ? "Feedback emailed to the Chat2Geo team. Thank you!"
+              : "Feedback recorded successfully. Thank you for helping improve Chat2Geo!",
         });
         setFeedbackMessage("");
       }
@@ -928,7 +928,7 @@ export default function SettingsModal() {
                                   return;
                                 }
                                 try {
-                                  new Notification("GeoRetina AI", {
+                                  new Notification("Chat2Geo", {
                                     body: "Desktop notifications are active. You will be alerted when background analyses finish.",
                                   });
                                   setNotifStatus("Test notification sent.");
@@ -1177,7 +1177,7 @@ export default function SettingsModal() {
                               Connected apps &amp; API clients
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                              Assistants and integrations authorized to access your GeoRetina AI workspace
+                              Assistants and integrations authorized to access your Chat2Geo workspace
                             </p>
                           </div>
                         </div>
@@ -1296,10 +1296,10 @@ export default function SettingsModal() {
                         {
                           icon: BookOpenIcon,
                           title: "Welcome Guide",
-                          desc: "Learn how to use GeoRetina AI effectively",
+                          desc: "Learn how to use Chat2Geo effectively",
                           action: () =>
                             window.open(
-                              "https://georetina.com/docs",
+                              "https://chat2geo.com/docs",
                               "_blank",
                               "noopener,noreferrer"
                             ),
@@ -1326,7 +1326,7 @@ export default function SettingsModal() {
                         {
                           icon: FeedbackBubbleIcon,
                           title: "Send Feedback",
-                          desc: "Help us improve GeoRetina AI",
+                          desc: "Help us improve Chat2Geo",
                           action: () => {
                             setFeedbackResult(null);
                             setFeedbackOpen((v) => !v);
@@ -1433,12 +1433,27 @@ export default function SettingsModal() {
                   <div className="space-y-4">
                     <div className="rounded-xl border border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-6">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-                          <InfoCircleIcon size={18} className="text-foreground/70" />
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[hsl(var(--sidebar-border))] bg-background/60 p-1.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src="/images/logo_chat2geo_light.svg"
+                            alt="Chat2Geo"
+                            width={28}
+                            height={22}
+                            className="h-5 w-auto dark:hidden"
+                          />
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src="/images/logo_chat2geo.svg"
+                            alt="Chat2Geo"
+                            width={28}
+                            height={22}
+                            className="hidden h-5 w-auto dark:block"
+                          />
                         </div>
                         <div>
                           <h3 className="text-sm font-semibold leading-tight">
-                            GeoRetina AI
+                            Chat2Geo
                           </h3>
                           <p className="text-xs text-muted-foreground">
                             AI-Powered Geospatial Risk &amp; Conservation Analysis
@@ -1446,7 +1461,15 @@ export default function SettingsModal() {
                         </div>
                       </div>
                       <p className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4 text-xs leading-relaxed text-muted-foreground">
-                        Explore risks, analyze conservation, and gain insights.
+                        Explore risks, analyze conservation, and gain insights.{" "}
+                        <a
+                          href="https://chat2geo.com"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline underline-offset-4 hover:text-foreground"
+                        >
+                          chat2geo.com
+                        </a>
                       </p>
                     </div>
                   </div>

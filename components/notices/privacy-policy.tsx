@@ -32,7 +32,7 @@ export default function PrivacyPolicy({
           <p>
             Your privacy is important to us. This Privacy Policy explains how we
             collect, use, share, and protect your personal information when you
-            use the GeoRetina platform (“the Service”).
+            use the Chat2Geo platform (“the Service”).
           </p>
 
           <h2 className="font-semibold">1. Information We Collect</h2>

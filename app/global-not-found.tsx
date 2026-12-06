@@ -16,7 +16,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Page Not Found - GeoRetina AI",
+  title: "Page Not Found - Chat2Geo",
   description: "The page you're looking for could not be found.",
   robots: { index: false, follow: true },
 };
@@ -30,8 +30,16 @@ export default function GlobalNotFound() {
             <div className="grid w-full max-w-7xl grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-24">
               <div className="flex flex-col justify-center space-y-16">
                 <div className="relative pb-4">
-                  <span className="text-lg font-semibold tracking-tight text-neutral-300">
-                    GeoRetina AI
+                  <span className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-neutral-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/images/logo_chat2geo.svg"
+                      alt="Chat2Geo"
+                      width={32}
+                      height={26}
+                      className="h-6 w-auto"
+                    />
+                    Chat2Geo
                   </span>
                   <div className="absolute bottom-0 left-0 right-[70%] h-px bg-linear-to-r from-blue-500/40 via-emerald-500/30 to-transparent" />
                 </div>
@@ -113,7 +121,7 @@ export default function GlobalNotFound() {
             <div className="absolute left-[15%] right-[15%] top-0 h-px bg-linear-to-r from-transparent via-emerald-500/20 to-transparent blur-[0.5px]" />
             <div className="mx-auto max-w-7xl">
               <p className="text-center text-sm text-neutral-600">
-                © {new Date().getFullYear()} GeoRetina Inc. All rights reserved.
+                © {new Date().getFullYear()} Chat2Geo. All rights reserved.
               </p>
             </div>
           </div>

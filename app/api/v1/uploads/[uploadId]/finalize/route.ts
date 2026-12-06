@@ -47,7 +47,7 @@ export async function POST(
     name: grant.fileName,
     type: ext,
     mimeType: grant.contentType,
-    ownerName: ctx.email || "GeoRetina User",
+    ownerName: ctx.email || "Chat2Geo User",
     sizeBytes: grant.sizeBytes,
     contentText,
     pages: 1,

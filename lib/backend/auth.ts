@@ -159,7 +159,7 @@ export async function resolveRequestContext(
 
   return {
     userId: LOCAL_DEV_USER_ID,
-    email: "dev@georetina.local",
+    email: "dev@chat2geo.local",
     name: "Local Developer",
     role: "ADMIN",
     tier: "Pro",

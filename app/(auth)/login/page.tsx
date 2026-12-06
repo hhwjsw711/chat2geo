@@ -16,13 +16,13 @@ import { Label } from "@/components/ui/label";
 import { Loader2, ShieldCheck } from "lucide-react";
 
 const FOOTER_LINKS = [
-  { label: "Product", href: "https://georetina.com/" },
-  { label: "Pricing", href: "https://georetina.com/pricing" },
-  { label: "Terms", href: "https://georetina.com/terms-and-conditions" },
-  { label: "Privacy", href: "https://georetina.com/privacy-policy" },
-  { label: "Refunds", href: "https://georetina.com/refund-policy" },
-  { label: "Support", href: "https://georetina.com/contact" },
-  { label: "Status", href: "https://status.georetina.ai" },
+  { label: "Product", href: "https://chat2geo.com/" },
+  { label: "Pricing", href: "https://chat2geo.com/pricing" },
+  { label: "Docs", href: "https://chat2geo.com/docs" },
+  { label: "Terms", href: "https://chat2geo.com/terms-and-conditions" },
+  { label: "Privacy", href: "https://chat2geo.com/privacy-policy" },
+  { label: "Refunds", href: "https://chat2geo.com/refund-policy" },
+  { label: "Support", href: "https://chat2geo.com/contact" },
 ];
 
 interface PendingMfaState {
@@ -161,26 +161,26 @@ export default function Login() {
         <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center gap-6">
           <div className="flex justify-center lg:hidden">
             <Image
-              alt="GeoRetina AI logo"
-              width={80}
-              height={80}
+              alt="Chat2Geo logo"
+              width={72}
+              height={58}
               className="dark:hidden"
-              src="/georetina-logo-light.webp"
+              src="/images/logo_chat2geo_light.svg"
               priority
             />
             <Image
-              alt="GeoRetina AI logo"
-              width={80}
-              height={80}
+              alt="Chat2Geo logo"
+              width={72}
+              height={58}
               className="hidden dark:block"
-              src="/georetina-logo.png"
+              src="/images/logo_chat2geo.svg"
               priority
             />
           </div>
 
           <div className="flex flex-col space-y-2 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {mfaState ? "Two-Factor Verification" : "Sign in to GeoRetina AI"}
+              {mfaState ? "Two-Factor Verification" : "Sign in to Chat2Geo"}
             </h1>
             <p className="text-sm text-muted-foreground">
               {mfaState
@@ -394,7 +394,7 @@ export default function Login() {
           <p className="px-8 text-center text-sm text-muted-foreground">
             By signing in, you agree to our{" "}
             <a
-              href="https://georetina.com/terms-and-conditions"
+              href="https://chat2geo.com/terms-and-conditions"
               className="rounded-md underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               target="_blank"
               rel="noopener noreferrer"
@@ -403,7 +403,7 @@ export default function Login() {
             </a>{" "}
             and{" "}
             <a
-              href="https://georetina.com/privacy-policy"
+              href="https://chat2geo.com/privacy-policy"
               className="rounded-md underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               target="_blank"
               rel="noopener noreferrer"

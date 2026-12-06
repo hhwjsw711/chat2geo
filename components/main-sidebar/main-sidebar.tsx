@@ -338,12 +338,40 @@ export default function MainSidebar() {
             : "var(--sidebar-expanded-width)",
         }}
       >
-        {/* Top collapse/expand header */}
+        {/* Top brand + collapse/expand header */}
         <div
-          className={`flex justify-end pt-1 pb-0 ${
-            isSidebarCollapsed ? "px-4" : "px-3"
+          className={`flex items-center pt-1.5 pb-1 ${
+            isSidebarCollapsed ? "justify-end px-4" : "justify-between px-3"
           }`}
         >
+          {!isSidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => handleNavClick(Pages.NewChat, "/")}
+              className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-foreground transition-opacity hover:opacity-80"
+              aria-label="Chat2Geo Home"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo_chat2geo_light.svg"
+                alt="Chat2Geo"
+                width={26}
+                height={21}
+                className="h-5 w-auto dark:hidden"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo_chat2geo.svg"
+                alt="Chat2Geo"
+                width={26}
+                height={21}
+                className="hidden h-5 w-auto dark:block"
+              />
+              <span className="text-sm font-semibold tracking-tight">
+                Chat2Geo
+              </span>
+            </button>
+          )}
           <Tooltip delayDuration={300}>
             <TooltipTrigger asChild>
               <button

@@ -276,7 +276,7 @@ export default function ReportViewer({
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
-<title>${escapeHtml(report.title)} — GeoRetina Insights Report</title>
+<title>${escapeHtml(report.title)} — Chat2Geo Insights Report</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 32px; background: #0f1712; color: #f4f4f5; }
   .wrap { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
@@ -423,7 +423,7 @@ export default function ReportViewer({
         ) : (
           <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
             <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-            <span className="truncate">Shared GeoRetina Report</span>
+            <span className="truncate">Shared Chat2Geo Report</span>
           </div>
         )}
 
@@ -689,7 +689,7 @@ export default function ReportViewer({
                 </button>
               </div>
               <p className="text-xs text-muted-foreground mb-3">
-                Share a read-only link or download this GeoRetina report for offline review.
+                Share a read-only link or download this Chat2Geo report for offline review.
               </p>
               {!standalone && (
                 <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5">

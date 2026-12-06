@@ -55,8 +55,8 @@ test("CSS animations (82/82 keyframes), auth layout title, radius override, and 
 
   const authLayout = fs.readFileSync(path.join(ROOT, "app/(auth)/layout.tsx"), "utf8");
   assert.ok(
-    authLayout.includes("Login to GeoRetina AI Platform"),
-    "Auth layout must use exact GeoRetina auth title"
+    authLayout.includes("Login to Chat2Geo"),
+    "Auth layout must use Chat2Geo auth title"
   );
   assert.ok(
     authLayout.includes('defaultTheme="system"'),
@@ -66,8 +66,8 @@ test("CSS animations (82/82 keyframes), auth layout title, radius override, and 
 
   const notFoundPage = fs.readFileSync(path.join(ROOT, "app/global-not-found.tsx"), "utf8");
   assert.ok(
-    notFoundPage.includes("Lost in the map.") && notFoundPage.includes("Page Not Found - GeoRetina AI"),
-    "Global 404 page must match GeoRetina AI's 'Lost in the map.' screen"
+    notFoundPage.includes("Lost in the map.") && notFoundPage.includes("Page Not Found - Chat2Geo"),
+    "Global 404 page must show Chat2Geo 'Lost in the map.' screen"
   );
 
   assert.ok(fs.existsSync(path.join(ROOT, "app/fonts/GeistVF.woff")), "Shared GeistVF.woff missing");
@@ -572,7 +572,7 @@ test("/api/sendfeedback dispatches via Resend when RESEND_API_KEY + RECIPIENT_EM
     assert.deepEqual(okJson, { submitted: true, delivery: "email", provider: "resend" });
     assert.equal(capturedUrl, "https://api.resend.com/emails");
     assert.equal(capturedHeaders?.Authorization, "Bearer re_test_key_123");
-    assert.equal(capturedBody?.from, "GeoRetina AI <onboarding@resend.dev>");
+    assert.equal(capturedBody?.from, "Chat2Geo <onboarding@resend.dev>");
     assert.deepEqual(capturedBody?.to, ["owner@example.com"]);
     assert.match(capturedBody?.subject, /Bug/);
 

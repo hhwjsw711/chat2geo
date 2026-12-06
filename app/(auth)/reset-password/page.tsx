@@ -96,7 +96,7 @@ export default function ResetPasswordPage() {
         </h1>
         <p className="text-sm text-muted-foreground">
           {isRecoveryMode
-            ? "Choose a strong new password for your GeoRetina AI account"
+            ? "Choose a strong new password for your Chat2Geo account"
             : "Enter your email address and we'll send you a link to reset your password"}
         </p>
       </div>

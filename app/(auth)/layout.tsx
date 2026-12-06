@@ -18,8 +18,21 @@ const geistMono = localFont({
 
 // Define metadata for the root layout
 export const metadata = {
-  title: "Login to GeoRetina AI Platform",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.chat2geo.com"
+  ),
+  title: "Login to Chat2Geo",
   description: "Risk and conservation insights, just a prompt away",
+  manifest: "/manifest.json",
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  openGraph: {
+    title: "Login to Chat2Geo",
+    description: "Risk and conservation insights, just a prompt away",
+    images: ["/opengraph-image.png"],
+  },
 };
 
 export default function RootLayout({

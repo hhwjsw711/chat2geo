@@ -157,14 +157,14 @@ export default function ApiDocsViewer({
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                  GeoRetina AI API Key API v1 Reference
+                  Chat2Geo API Key API v1 Reference
                 </h1>
                 <div className="inline-flex items-center font-semibold border border-border bg-muted text-foreground rounded-md px-2 py-0.5 font-mono text-[11px]">
                   v1
                 </div>
               </div>
               <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
-                API v1 reference for server-side integrations using GeoRetina AI
+                API v1 reference for server-side integrations using Chat2Geo
                 API keys.
               </p>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

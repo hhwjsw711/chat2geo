@@ -722,7 +722,7 @@ async function fetchOsmLandCover(
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "chat2geo-georetina-clone/2.0",
+        "User-Agent": "chat2geo/2.0 (https://chat2geo.com)",
       },
       body: `data=${encodeURIComponent(overpassQuery)}`,
       signal: AbortSignal.timeout(7500),
@@ -1420,7 +1420,7 @@ export async function executeGeospatialAnalysis(
     };
 
     const summaryParagraph = isGeeMeteorologicalProxy
-      ? `Satellite imagery from Google Earth Engine was unavailable for ${regionName} (${periodLabel}), so GeoRetina fell back to live Open-Meteo ERA5 meteorological proxy screening (${daysAnalyzed} days): ${totalPrecip.toFixed(1)} mm precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`
+      ? `Satellite imagery from Google Earth Engine was unavailable for ${regionName} (${periodLabel}), so Chat2Geo fell back to live Open-Meteo ERA5 meteorological proxy screening (${daysAnalyzed} days): ${totalPrecip.toFixed(1)} mm precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`
       : `Live Open-Meteo ERA5 screening (${catalogMeta.name}) for ${regionName} (${periodLabel}, ${daysAnalyzed} days) recorded ${totalPrecip.toFixed(1)} mm of precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat stress days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and a climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`;
     const contextBullets = [
       { bold: "Hydro-Climatic Exposure:", text: `${heavyRainDays} days exceeded 20 mm rainfall (peak ${maxDailyRain.toFixed(1)} mm/day) alongside ${dryDays} dry days (<1 mm), characterizing runoff and drought dynamics.` },
@@ -1587,7 +1587,7 @@ export async function executeGeospatialAnalysis(
   };
 
   const osmFallbackPrefix = isSatelliteFallbackToOsm
-    ? `Google Earth Engine satellite imagery was unavailable for ${catalogMeta.name} over ${regionName} (${periodLabel}), so GeoRetina fell back to a live OpenStreetMap Overpass vector inventory: `
+    ? `Google Earth Engine satellite imagery was unavailable for ${catalogMeta.name} over ${regionName} (${periodLabel}), so Chat2Geo fell back to a live OpenStreetMap Overpass vector inventory: `
     : "";
 
   const summaryParagraph = osm

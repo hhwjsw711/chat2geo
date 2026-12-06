@@ -1,4 +1,4 @@
-// GeoRetina AI API v1 & MCP Connector Reference — 100% aligned with implemented server routes
+// Chat2Geo API v1 & MCP Connector Reference — 100% aligned with implemented server routes
 
 export interface ApiDocTocItem {
   id: string;
@@ -64,7 +64,7 @@ function methodBadge(method: "GET" | "POST" | "PATCH" | "DELETE"): string {
 
 export const API_DOCS_ARTICLE_HTML = `
   <p class="my-4 text-[0.95rem] leading-7 text-foreground/85 first:mt-0">
-    Use this reference to connect a server-side integration to GeoRetina AI API v1 with a personal API key. API keys authenticate requests as the GeoRetina AI user who created the key, and are intended for backend jobs, automations, notebooks that stay private, and other trusted server-side workflows.
+    Use this reference to connect a server-side integration to Chat2Geo API v1 with a personal API key. API keys authenticate requests as the Chat2Geo user who created the key, and are intended for backend jobs, automations, notebooks that stay private, and other trusted server-side workflows.
   </p>
   <p class="my-4 text-[0.95rem] leading-7 text-foreground/85">
     Production requests should target <code class="rounded border border-border/60 bg-muted/70 px-1.5 py-0.5 font-mono text-[0.825em] text-foreground">{{BASE_URL}}</code>.
@@ -75,24 +75,24 @@ export const API_DOCS_ARTICLE_HTML = `
 
   <h2 id="quick-start" class="group/heading scroll-mt-24 border-b border-border/60 pb-3 pt-12 text-[1.4rem] font-semibold tracking-tight text-foreground first:pt-0">Quick Start</h2>
   <ol class="my-4 list-decimal space-y-1.5 pl-6 text-[0.95rem] text-foreground/85 marker:text-muted-foreground">
-    <li class="leading-7">Open <strong>API Keys</strong> in GeoRetina AI.</li>
+    <li class="leading-7">Open <strong>API Keys</strong> in Chat2Geo.</li>
     <li class="leading-7">Select <strong>Create API Key</strong>.</li>
     <li class="leading-7">Give the key a recognizable name, optionally add an expiration date, and create it.</li>
-    <li class="leading-7">Copy the key immediately. GeoRetina AI shows the raw key only once.</li>
+    <li class="leading-7">Copy the key immediately. Chat2Geo shows the raw key only once.</li>
     <li class="leading-7">Send the key as a Bearer token in the <code class="rounded border border-border/60 bg-muted/70 px-1.5 py-0.5 font-mono text-[0.825em] text-foreground">Authorization</code> header.</li>
   </ol>
   <p class="my-4 text-[0.95rem] leading-7 text-foreground/85">Bearer token format:</p>
   ${codeBlock(`curl "{{BASE_URL}}/auth/whoami" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Accept: application/json"
 
 # List all 14 geospatial analysis pipelines
 curl "{{BASE_URL}}/analyses/catalog" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY"
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY"
 
 # Run an Urban Heat Island analysis for Tokyo
 curl -X POST "{{BASE_URL}}/analyses" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"analysis_type":"urban_heat_island","location":"Tokyo","unit_system":"metric"}'`, "bash")}
 
@@ -199,14 +199,14 @@ curl -X POST "{{BASE_URL}}/analyses" \\
     <h3 id="health-capabilities" class="scroll-mt-20 text-base font-semibold">Health, WhoAmI &amp; Capabilities</h3>
     ${codeBlock(`curl -s "{{BASE_URL}}/health"
 curl -s "{{BASE_URL}}/capabilities"
-curl -s "{{BASE_URL}}/auth/whoami" -H "Authorization: Bearer $GEORETINA_API_KEY"`)}
+curl -s "{{BASE_URL}}/auth/whoami" -H "Authorization: Bearer $CHAT2GEO_API_KEY"`)}
 
     <h3 id="usage-billing" class="scroll-mt-20 text-base font-semibold">Usage &amp; Billing</h3>
     <p class="text-muted-foreground">
       Returns real-time usage counters, storage backend mode, active subscription tier, and per-plan quotas (<code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">maxAreaSqKm</code>, <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">analysisCreditsLimit</code>, <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">messagesLimit</code>).
     </p>
-    ${codeBlock(`curl -s "{{BASE_URL}}/usage" -H "Authorization: Bearer $GEORETINA_API_KEY"
-curl -s "{{BASE_URL}}/billing" -H "Authorization: Bearer $GEORETINA_API_KEY"`)}
+    ${codeBlock(`curl -s "{{BASE_URL}}/usage" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
+curl -s "{{BASE_URL}}/billing" -H "Authorization: Bearer $CHAT2GEO_API_KEY"`)}
   </section>
 
   <section class="space-y-4">
@@ -231,7 +231,7 @@ curl -s "{{BASE_URL}}/billing" -H "Authorization: Bearer $GEORETINA_API_KEY"`)}
       <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">roi_spatial_profile</code>.
     </p>
     ${codeBlock(`curl -s -X POST "{{BASE_URL}}/analyses" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "analysis_type": "remote_sensing_flood",
@@ -243,11 +243,11 @@ curl -s "{{BASE_URL}}/billing" -H "Authorization: Bearer $GEORETINA_API_KEY"`)}
 
     <h3 id="jobs-assets" class="scroll-mt-20 text-base font-semibold">Jobs, Progress &amp; Assets</h3>
     ${codeBlock(`# Poll analysis progress or fetch full job record
-curl -s "{{BASE_URL}}/analyses/$JOB_ID/progress" -H "Authorization: Bearer $GEORETINA_API_KEY"
-curl -s "{{BASE_URL}}/jobs/$JOB_ID" -H "Authorization: Bearer $GEORETINA_API_KEY"
+curl -s "{{BASE_URL}}/analyses/$JOB_ID/progress" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
+curl -s "{{BASE_URL}}/jobs/$JOB_ID" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
 
 # Download artifacts (kind = geojson | csv | metadata)
-curl -s "{{BASE_URL}}/analysis-assets/$JOB_ID/geojson" -H "Authorization: Bearer $GEORETINA_API_KEY"`)}
+curl -s "{{BASE_URL}}/analysis-assets/$JOB_ID/geojson" -H "Authorization: Bearer $CHAT2GEO_API_KEY"`)}
   </section>
 
   <section class="space-y-4">
@@ -263,7 +263,7 @@ curl -s "{{BASE_URL}}/analysis-assets/$JOB_ID/geojson" -H "Authorization: Bearer
     </p>
     ${codeBlock(`# Start a new chat and run an analysis
 curl -s -X POST "{{BASE_URL}}/chats/start" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "title": "Kyoto Heat Screening",
@@ -274,43 +274,43 @@ curl -s -X POST "{{BASE_URL}}/chats/start" \\
 
 # Post a follow-up message
 curl -s -X POST "{{BASE_URL}}/chats/$CHAT_ID/messages" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"message": "Check vegetation NDVI in Kyoto", "analysis_type": "vegetation_monitoring", "location": "Kyoto"}'
 
 # Submit feedback on a persisted assistant message
 curl -s -X POST "{{BASE_URL}}/chats/$CHAT_ID/messages/feedback" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"messageId": "$MESSAGE_ID", "feedback": "up"}'`)}
 
     <h3 id="reports-api" class="scroll-mt-20 text-base font-semibold">Reports &amp; HTML Content</h3>
     ${codeBlock(`# Fetch report metadata & toggle public sharing
-curl -s "{{BASE_URL}}/reports/$REPORT_ID" -H "Authorization: Bearer $GEORETINA_API_KEY"
+curl -s "{{BASE_URL}}/reports/$REPORT_ID" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
 curl -s -X PATCH "{{BASE_URL}}/reports/$REPORT_ID" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"isPublic": true}'
 
 # Export standalone HTML report
 curl -s "{{BASE_URL}}/reports/$REPORT_ID/content?format=html" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" > report.html`)}
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" > report.html`)}
   </section>
 
   <section class="space-y-4">
     <h2 id="projects-rois-uploads" class="scroll-mt-20 border-b border-border pb-2 text-xl font-bold tracking-tight">Projects, ROIs, Uploads &amp; Memories</h2>
 
     <h3 id="projects-api" class="scroll-mt-20 text-base font-semibold">Projects</h3>
-    ${codeBlock(`curl -s "{{BASE_URL}}/projects" -H "Authorization: Bearer $GEORETINA_API_KEY"
+    ${codeBlock(`curl -s "{{BASE_URL}}/projects" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
 curl -s -X POST "{{BASE_URL}}/projects" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"name": "Yangtze Basin Watch", "description": "Seasonal flood & vegetation monitoring"}'`)}
 
     <h3 id="rois-uploads-api" class="scroll-mt-20 text-base font-semibold">ROI Geometries &amp; Uploads</h3>
     ${codeBlock(`# Save a reusable GeoJSON Polygon ROI (enforces plan maxAreaSqKm)
 curl -s -X POST "{{BASE_URL}}/roi-geometries" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "name": "Sample Study Site",
@@ -323,13 +323,13 @@ curl -s -X POST "{{BASE_URL}}/roi-geometries" \\
 
 # Upload a GeoJSON or CSV dataset
 curl -s -X POST "{{BASE_URL}}/uploads" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -F "file=@study_area.geojson"`)}
 
     <h3 id="memories-api" class="scroll-mt-20 text-base font-semibold">Saved Memories</h3>
-    ${codeBlock(`curl -s "{{BASE_URL}}/memories" -H "Authorization: Bearer $GEORETINA_API_KEY"
+    ${codeBlock(`curl -s "{{BASE_URL}}/memories" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
 curl -s -X POST "{{BASE_URL}}/memories" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"content": "Prefer metric units and Sentinel-2 summer composites."}'`)}
   </section>
@@ -344,26 +344,26 @@ curl -s -X POST "{{BASE_URL}}/memories" \\
     </p>
     ${codeBlock(`# Upload a PDF, DOCX, TXT, MD, CSV, or GeoJSON file
 curl -s -X POST "{{ORIGIN}}/api/knowledge-base/documents" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -F "file=@environmental_report.pdf"
 
 # Run RAG retrieval with citations
 curl -s -X POST "{{ORIGIN}}/api/knowledge-base/search" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"query": "floodplain zoning threshold", "limit": 5}'
 
 # Read full document text or rename/move group
-curl -s "{{ORIGIN}}/api/knowledge-base/documents/$DOC_ID" -H "Authorization: Bearer $GEORETINA_API_KEY"
+curl -s "{{ORIGIN}}/api/knowledge-base/documents/$DOC_ID" -H "Authorization: Bearer $CHAT2GEO_API_KEY"
 curl -s -X PATCH "{{ORIGIN}}/api/knowledge-base/documents/$DOC_ID" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"name": "2026 Floodplain Baseline.pdf", "groupId": null}'`)}
 
     <h3 id="tasks-api" class="scroll-mt-20 text-base font-semibold">Tasks &amp; Manual Run Trigger</h3>
     ${codeBlock(`# Create a weekly recurring analysis schedule (Essentials / Pro / Enterprise)
 curl -s -X POST "{{ORIGIN}}/api/tasks" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "title": "Weekly Kyoto UHI Monitor",
@@ -376,35 +376,35 @@ curl -s -X POST "{{ORIGIN}}/api/tasks" \\
 
 # Execute a task immediately
 curl -s -X POST "{{ORIGIN}}/api/tasks/$TASK_ID/run" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY"`)}
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY"`)}
   </section>
 
   <section class="space-y-4">
     <h2 id="mcp-connector" class="scroll-mt-20 border-b border-border pb-2 text-xl font-bold tracking-tight">MCP Connector (JSON-RPC 2.0)</h2>
     <p class="text-muted-foreground">
-      Connect Claude Desktop, Cursor, or custom AI agents directly to GeoRetina AI via the Model Context Protocol endpoint at
+      Connect Claude Desktop, Cursor, or custom AI agents directly to Chat2Geo via the Model Context Protocol endpoint at
       <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{{ORIGIN}}/api/mcp</code>
       using an API key with the <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">mcp</code> scope.
-      Exposed tools: <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">georetina_list_analyses</code>,
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">georetina_geocode</code>,
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">georetina_run_analysis</code>,
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">georetina_search_knowledge_base</code>,
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">georetina_list_projects</code>, and
-      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">georetina_get_report</code>.
+      Exposed tools: <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">chat2geo_list_analyses</code>,
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">chat2geo_geocode</code>,
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">chat2geo_run_analysis</code>,
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">chat2geo_search_knowledge_base</code>,
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">chat2geo_list_projects</code>, and
+      <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">chat2geo_get_report</code>.
     </p>
     ${codeBlock(`# Discover MCP manifest
 curl -s "{{ORIGIN}}/api/mcp"
 
-# Invoke georetina_run_analysis via JSON-RPC 2.0
+# Invoke chat2geo_run_analysis via JSON-RPC 2.0
 curl -s -X POST "{{ORIGIN}}/api/mcp" \\
-  -H "Authorization: Bearer $GEORETINA_API_KEY" \\
+  -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
     "method": "tools/call",
     "params": {
-      "name": "georetina_run_analysis",
+      "name": "chat2geo_run_analysis",
       "arguments": {
         "analysis_type": "vegetation_monitoring",
         "location": "Yellowstone"

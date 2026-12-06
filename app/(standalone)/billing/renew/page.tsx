@@ -246,7 +246,7 @@ export default function BillingRenewPage() {
 
             <div className="space-y-3">
               <h1 className="text-balance text-2xl font-bold leading-tight tracking-tight sm:text-3xl sm:leading-tight">
-                Renew your GeoRetina AI plan
+                Renew your Chat2Geo plan
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Welcome back. Renew your{" "}
@@ -273,10 +273,10 @@ export default function BillingRenewPage() {
             <div className="mt-3 border-t border-zinc-200/70 pt-3 text-xs text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400 md:text-right">
               <p>Questions or checkout issues?</p>
               <a
-                href="mailto:support@georetina.com"
+                href="mailto:contact@chat2geo.com"
                 className="mt-1 inline-flex font-medium text-zinc-900 underline-offset-4 transition-colors hover:text-zinc-700 hover:underline dark:text-zinc-50 dark:hover:text-zinc-200"
               >
-                support@georetina.com
+                contact@chat2geo.com
               </a>
             </div>
           </aside>
@@ -312,7 +312,7 @@ export default function BillingRenewPage() {
                   Includes a 14-day free trial
                 </div>
                 <p className="mt-4 min-h-11.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Essential GeoRetina AI access for individual geospatial
+                  Essential Chat2Geo access for individual geospatial
                   workflows.
                 </p>
 
@@ -472,7 +472,7 @@ export default function BillingRenewPage() {
                 <a
                   target="_blank"
                   rel="noreferrer"
-                  href="https://georetina.com/contact"
+                  href="https://chat2geo.com/contact"
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full border border-zinc-200/80 bg-transparent font-medium text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5"
                 >
                   Contact sales

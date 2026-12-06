@@ -279,7 +279,7 @@ export const CENTRAL_PARK_REPORT: GeoRetinaReport = {
   attributions: [
     "Dataset: Google Dynamic World V1",
     "Data source: Sentinel-2 L1C / Dynamic World",
-    "Provider: GeoRetina",
+    "Provider: Chat2Geo",
     "License: CC-BY-4.0",
   ],
   createdAt: "2026-12-03T11:16:00Z",
@@ -414,7 +414,7 @@ export function createCentralParkHarvestedSession(): ChatAnalysisSession {
         attributions: [
           "Dataset: Google Dynamic World V1",
           "Data source: Sentinel-2 L1C / Dynamic World",
-          "Provider: GeoRetina",
+          "Provider: Chat2Geo",
           "License: CC-BY-4.0",
         ],
         artifacts: [

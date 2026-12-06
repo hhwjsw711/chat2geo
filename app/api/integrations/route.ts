@@ -100,7 +100,7 @@ export async function GET(request: Request) {
       name: "ArcGIS Online",
       shortName: "ArcGIS",
       description:
-        "Import ArcGIS layers and export GeoRetina AI layers to ArcGIS Online.",
+        "Import ArcGIS layers and export Chat2Geo layers to ArcGIS Online.",
       category: "gis",
       icon: "/vendors-logos/arcgis-online.svg",
       capabilities: ["vector:import", "vector:export", "raster:export"],

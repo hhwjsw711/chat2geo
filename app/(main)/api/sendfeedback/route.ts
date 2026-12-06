@@ -66,7 +66,7 @@ export async function POST(req: Request) {
   const recipientEmail = process.env.RECIPIENT_EMAIL?.trim() || "";
   const senderEmail = process.env.SENDER_EMAIL?.trim() || "";
 
-  const subject = `New Feedback (${body.category || "General"}) for GeoRetina AI`;
+  const subject = `New Feedback (${body.category || "General"}) for Chat2Geo`;
   const textBody = `From: ${ctx.email} (${ctx.name})\n\n${message}`;
 
   // Prefer Resend when configured (free tier, no credit card; defaults sender to onboarding@resend.dev)
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
       const resendSender = senderEmail || "onboarding@resend.dev";
       const fromHeader = resendSender.includes("<")
         ? resendSender
-        : `GeoRetina AI <${resendSender}>`;
+        : `Chat2Geo <${resendSender}>`;
       const payload: Record<string, unknown> = {
         from: fromHeader,
         to: recipients,
@@ -132,7 +132,7 @@ export async function POST(req: Request) {
       const client = mailgun.client({ username: "api", key: apiKey });
       const fromHeader = senderEmail.includes("<")
         ? senderEmail
-        : `GeoRetina AI <${senderEmail}>`;
+        : `Chat2Geo <${senderEmail}>`;
       await client.messages.create(domain, {
         from: fromHeader,
         to: recipientEmail,

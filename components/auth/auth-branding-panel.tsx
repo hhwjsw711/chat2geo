@@ -208,14 +208,17 @@ export function AuthBrandingPanel() {
       </div>
 
       {/* Top-Left Brand Logo */}
-      <div className="relative z-20 flex items-center text-lg font-medium">
+      <div className="relative z-20 flex items-center gap-3 text-lg font-medium">
         <Image
-          alt="georetina-logo"
-          width={100}
-          height={100}
-          src="/georetina-logo.png"
+          alt="Chat2Geo logo"
+          width={64}
+          height={51}
+          src="/images/logo_chat2geo.svg"
           priority
         />
+        <span className="text-xl font-semibold tracking-tight text-white">
+          Chat2Geo
+        </span>
       </div>
 
       {/* Bottom-Left Tagline */}

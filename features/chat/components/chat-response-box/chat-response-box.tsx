@@ -761,12 +761,12 @@ const ChatResponseBox = ({
             {
               id: "init-3",
               label: isReportRequest
-                ? "Publish interactive GeoRetina report in Insights Viewer"
+                ? "Publish interactive Chat2Geo report in Insights Viewer"
                 : "Render map overlay, inline chart, table, and report artifact",
               status: "pending",
             },
           ],
-          commentary: "Connecting to GeoRetina geospatial analysis engine...",
+          commentary: "Connecting to Chat2Geo geospatial analysis engine...",
           tools: [
             {
               id: "init-tool",
@@ -937,7 +937,7 @@ const ChatResponseBox = ({
                 Notification.permission === "granted"
               ) {
                 try {
-                  new Notification("GeoRetina AI — Analysis complete", {
+                  new Notification("Chat2Geo — Analysis complete", {
                     body:
                       (serverMsg.introParagraph || serverMsg.text || "Your geospatial analysis is ready.")
                         .replace(/\*\*/g, "")
@@ -1383,7 +1383,7 @@ const ChatResponseBox = ({
                                   type="button"
                                   onClick={() =>
                                     window.open(
-                                      "https://georetina.com/docs",
+                                      "https://chat2geo.com/docs",
                                       "_blank",
                                       "noopener,noreferrer"
                                     )

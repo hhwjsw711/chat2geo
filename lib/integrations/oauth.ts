@@ -251,7 +251,7 @@ export async function uploadFileToGoogleDrive(
   accessToken: string,
   params: { name: string; mimeType: string; content: string }
 ): Promise<ExternalDriveFile> {
-  const boundary = `georetina_${crypto.randomBytes(8).toString("hex")}`;
+  const boundary = `chat2geo_${crypto.randomBytes(8).toString("hex")}`;
   const metadata = JSON.stringify({ name: params.name, mimeType: params.mimeType });
   const multipartBody = [
     `--${boundary}`,
@@ -329,7 +329,7 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
       }
     ),
     fetch(
-      "https://graph.microsoft.com/v1.0/me/drive/root:/GeoRetina:/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
+      "https://graph.microsoft.com/v1.0/me/drive/root:/Chat2Geo:/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
       {
         headers: { Authorization: `Bearer ${accessToken}` },
         cache: "no-store",
@@ -345,7 +345,7 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
 
   if (folderRes?.ok) {
     const folderJson = (await folderRes.json().catch(() => ({}))) as { value?: GraphDriveItem[] };
-    for (const item of mapItems(folderJson.value ?? [], "GeoRetina")) {
+    for (const item of mapItems(folderJson.value ?? [], "Chat2Geo")) {
       combined.set(item.id, item);
     }
   }
@@ -364,7 +364,7 @@ export async function uploadFileToOneDrive(
 ): Promise<ExternalDriveFile> {
   const safeName = params.name.replace(/[/\\:*?"<>|]/g, "_");
   const res = await fetch(
-    `https://graph.microsoft.com/v1.0/me/drive/root:/GeoRetina/${encodeURIComponent(safeName)}:/content`,
+    `https://graph.microsoft.com/v1.0/me/drive/root:/Chat2Geo/${encodeURIComponent(safeName)}:/content`,
     {
       method: "PUT",
       headers: {

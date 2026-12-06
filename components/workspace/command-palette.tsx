@@ -70,7 +70,7 @@ export default function CommandPalette() {
                 onSelect={() => runAction(() => router.push("/studio"))}
                 className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-2 text-foreground aria-selected:bg-hover"
               >
-                <span>GeoRetina Studio</span>
+                <span>Chat2Geo Studio</span>
                 <span className="text-xs text-muted-foreground">/studio</span>
               </Command.Item>
               <Command.Item

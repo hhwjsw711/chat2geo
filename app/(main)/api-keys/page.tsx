@@ -226,7 +226,7 @@ export default function ApiKeysPage() {
                 API Keys
               </h1>
               <p className="text-sm text-muted-foreground">
-                Manage your API keys and monitor usage for GeoRetina AI API v1
+                Manage your API keys and monitor usage for Chat2Geo API v1
               </p>
             </div>
             <Link
@@ -328,7 +328,7 @@ export default function ApiKeysPage() {
                           </span>
                         </h2>
                         <p className="mt-0.5 text-sm text-muted-foreground">
-                          Manage your GeoRetina AI API keys for external integrations
+                          Manage your Chat2Geo API keys for external integrations
                         </p>
                       </div>
                       {apiKeys.length > 0 && (
@@ -658,7 +658,7 @@ export default function ApiKeysPage() {
               API keys are not available on your plan
             </h2>
             <p className="mb-6 text-sm text-muted-foreground">
-              Automate GeoRetina AI with API access, personal API keys, and
+              Automate Chat2Geo with API access, personal API keys, and
               metered request limits on a paid Pro plan.
             </p>
             <Link

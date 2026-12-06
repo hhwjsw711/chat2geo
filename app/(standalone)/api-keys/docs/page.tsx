@@ -8,9 +8,9 @@ import {
 } from "@/lib/georetina-api-docs-data";
 
 export const metadata = {
-  title: "GeoRetina AI API Key API v1 Reference",
+  title: "Chat2Geo API Key API v1 Reference",
   description:
-    "API v1 reference for server-side integrations using GeoRetina AI API keys.",
+    "API v1 reference for server-side integrations using Chat2Geo API keys.",
 };
 
 export default function ApiKeysDocsPage() {

@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   if (!ctx) {
     return apiV1Json({
       status: "ok",
-      service: "georetina-api-v1",
+      service: "chat2geo-api-v1",
       version: "2.0.0",
       timestamp: new Date().toISOString(),
     });
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   return apiV1Json(
     {
       status: "ok",
-      service: "georetina-api-v1",
+      service: "chat2geo-api-v1",
       version: "2.0.0",
       timestamp: new Date().toISOString(),
       engines: {

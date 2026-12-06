@@ -624,7 +624,7 @@ export async function geocodeLocation(
     )}`;
     const res = await fetch(nominatimUrl, {
       headers: {
-        "User-Agent": "chat2geo-georetina-clone/2.0 (https://github.com/hhwjsw711/chat2geo)",
+        "User-Agent": "chat2geo/2.0 (https://chat2geo.com)",
         Accept: "application/json",
         ...(hasCjk ? { "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5" } : {}),
       },

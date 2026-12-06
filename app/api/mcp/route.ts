@@ -22,12 +22,12 @@ export const maxDuration = 60;
 
 const MCP_TOOLS = [
   {
-    name: "georetina_list_analyses",
-    description: "List all available geospatial analysis pipelines in GeoRetina AI.",
+    name: "chat2geo_list_analyses",
+    description: "List all available geospatial analysis pipelines in Chat2Geo.",
     inputSchema: { type: "object", properties: {} },
   },
   {
-    name: "georetina_geocode",
+    name: "chat2geo_geocode",
     description: "Geocode a location name to coordinates, bounding box, and ROI GeoJSON polygon.",
     inputSchema: {
       type: "object",
@@ -38,9 +38,9 @@ const MCP_TOOLS = [
     },
   },
   {
-    name: "georetina_run_analysis",
+    name: "chat2geo_run_analysis",
     description:
-      "Execute a live geospatial analysis across any supported pipeline in the GeoRetina catalog and return structured KPIs, data tables, and a report ID.",
+      "Execute a live geospatial analysis across any supported pipeline in the Chat2Geo catalog and return structured KPIs, data tables, and a report ID.",
     inputSchema: {
       type: "object",
       properties: {
@@ -57,7 +57,7 @@ const MCP_TOOLS = [
     },
   },
   {
-    name: "georetina_search_knowledge_base",
+    name: "chat2geo_search_knowledge_base",
     description: "Search the user's indexed Knowledge Base documents with citations.",
     inputSchema: {
       type: "object",
@@ -69,13 +69,13 @@ const MCP_TOOLS = [
     },
   },
   {
-    name: "georetina_list_projects",
+    name: "chat2geo_list_projects",
     description: "List workspace projects belonging to the authenticated user.",
     inputSchema: { type: "object", properties: {} },
   },
   {
-    name: "georetina_get_report",
-    description: "Retrieve a generated GeoRetina report by report_id.",
+    name: "chat2geo_get_report",
+    description: "Retrieve a generated Chat2Geo report by report_id.",
     inputSchema: {
       type: "object",
       properties: {
@@ -90,7 +90,7 @@ export async function GET() {
   return NextResponse.json({
     protocol: "model-context-protocol",
     transport: "http-jsonrpc-2.0",
-    server: { name: "georetina-mcp", version: "2.0.0" },
+    server: { name: "chat2geo-mcp", version: "2.0.0" },
     tools: MCP_TOOLS,
   });
 }
@@ -133,7 +133,7 @@ export async function POST(request: Request) {
       id,
       result: {
         protocolVersion: "2024-11-05",
-        serverInfo: { name: "georetina-mcp", version: "2.0.0" },
+        serverInfo: { name: "chat2geo-mcp", version: "2.0.0" },
         capabilities: { tools: {} },
       },
     });
@@ -151,9 +151,11 @@ export async function POST(request: Request) {
     const toolName = String(rpc.params?.name ?? "");
     const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>;
 
-    const limit = toolName === "georetina_run_analysis" ? 30 : 120;
+    const isAnalysisTool =
+      toolName === "chat2geo_run_analysis" || toolName === "georetina_run_analysis";
+    const limit = isAnalysisTool ? 30 : 120;
     const rateLimited = enforceRateLimit(
-      toolName === "georetina_run_analysis" ? `${ctx.userId}:analyses` : ctx.userId,
+      isAnalysisTool ? `${ctx.userId}:analyses` : ctx.userId,
       limit
     );
     if (rateLimited) {
@@ -170,9 +172,11 @@ export async function POST(request: Request) {
     try {
       let data: unknown;
       switch (toolName) {
+        case "chat2geo_list_analyses":
         case "georetina_list_analyses":
           data = ANALYSIS_CATALOG;
           break;
+        case "chat2geo_geocode":
         case "georetina_geocode": {
           const query = String(args.query ?? "").trim();
           if (!query) {
@@ -185,6 +189,7 @@ export async function POST(request: Request) {
           data = await geocodeLocation(query, { limit: 3 });
           break;
         }
+        case "chat2geo_run_analysis":
         case "georetina_run_analysis": {
           const location = String(args.location ?? "").trim();
           const rawGeom =
@@ -256,6 +261,7 @@ export async function POST(request: Request) {
           };
           break;
         }
+        case "chat2geo_search_knowledge_base":
         case "georetina_search_knowledge_base":
           data = await searchKnowledgeBaseHybrid(
             ctx.userId,
@@ -263,9 +269,11 @@ export async function POST(request: Request) {
             typeof args.limit === "number" ? args.limit : 5
           );
           break;
+        case "chat2geo_list_projects":
         case "georetina_list_projects":
           data = listProjects(ctx.userId);
           break;
+        case "chat2geo_get_report":
         case "georetina_get_report":
           data = getReportById(ctx.userId, String(args.report_id ?? ""))?.report ?? null;
           break;

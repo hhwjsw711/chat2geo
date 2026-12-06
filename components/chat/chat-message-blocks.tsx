@@ -61,7 +61,7 @@ export function StreamdownDataTable({ table }: { table: DataTableBlock }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "georetina-analysis-table.csv";
+    a.download = "chat2geo-analysis-table.csv";
     a.click();
     URL.revokeObjectURL(url);
   };

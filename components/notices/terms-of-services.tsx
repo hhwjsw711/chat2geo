@@ -30,7 +30,7 @@ export default function TermsOfService({
             <strong>Effective Date:</strong> January 06, 2025
           </p>
           <p>
-            Welcome to the GeoRetina platform (“the Service”). By accessing or
+            Welcome to the Chat2Geo platform (“the Service”). By accessing or
             using the Service, you agree to be bound by these Terms of Service
             (“Terms”). If you do not agree with any part of these Terms, you
             must not use the Service.

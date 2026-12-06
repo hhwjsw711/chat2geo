@@ -22,8 +22,21 @@ const geistMono = localFont({
 });
 
 export const metadata = {
-  title: "GeoRetina AI",
-  description: "AI-powered geospatial analytics",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://app.chat2geo.com"
+  ),
+  title: "Chat2Geo",
+  description: "AI-powered geospatial intelligence & analytics",
+  manifest: "/manifest.json",
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  openGraph: {
+    title: "Chat2Geo",
+    description: "AI-powered geospatial intelligence & analytics",
+    images: ["/opengraph-image.png"],
+  },
 };
 
 async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null> {
@@ -88,7 +101,7 @@ async function resolveStandaloneUserProfile(): Promise<ClientUserProfile | null>
     const today = new Date();
     const end = new Date(today.getTime() + 14 * 86_400_000);
     return {
-      email: "dev@georetina.local",
+      email: "dev@chat2geo.local",
       name: "Local Developer",
       role: "ADMIN",
       organization: "Self-Hosted Workspace",

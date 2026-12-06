@@ -54,19 +54,19 @@ export default function SignupPage() {
             <div className="mx-auto flex w-full max-w-[350px] flex-col justify-center gap-6">
               <div className="flex justify-center lg:hidden">
                 <Image
-                  alt="GeoRetina AI logo"
-                  width={80}
-                  height={80}
+                  alt="Chat2Geo logo"
+                  width={72}
+                  height={58}
                   className="dark:hidden"
-                  src="/georetina-logo-light.webp"
+                  src="/images/logo_chat2geo_light.svg"
                   priority
                 />
                 <Image
-                  alt="GeoRetina AI logo"
-                  width={80}
-                  height={80}
+                  alt="Chat2Geo logo"
+                  width={72}
+                  height={58}
                   className="hidden dark:block"
-                  src="/georetina-logo.png"
+                  src="/images/logo_chat2geo.svg"
                   priority
                 />
               </div>
