@@ -320,7 +320,7 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
         webUrl: f.webUrl,
       }));
 
-  const [rootRes, folderRes] = await Promise.all([
+  const [rootRes, folderRes, legacyFolderRes] = await Promise.all([
     fetch(
       "https://graph.microsoft.com/v1.0/me/drive/root/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
       {
@@ -330,6 +330,13 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
     ),
     fetch(
       "https://graph.microsoft.com/v1.0/me/drive/root:/Chat2Geo:/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      }
+    ).catch(() => null),
+    fetch(
+      "https://graph.microsoft.com/v1.0/me/drive/root:/GeoRetina:/children?$top=30&$select=id,name,size,lastModifiedDateTime,webUrl,file",
       {
         headers: { Authorization: `Bearer ${accessToken}` },
         cache: "no-store",
@@ -347,6 +354,14 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
     const folderJson = (await folderRes.json().catch(() => ({}))) as { value?: GraphDriveItem[] };
     for (const item of mapItems(folderJson.value ?? [], "Chat2Geo")) {
       combined.set(item.id, item);
+    }
+  }
+  if (legacyFolderRes?.ok) {
+    const legacyJson = (await legacyFolderRes.json().catch(() => ({}))) as {
+      value?: GraphDriveItem[];
+    };
+    for (const item of mapItems(legacyJson.value ?? [], "GeoRetina")) {
+      if (!combined.has(item.id)) combined.set(item.id, item);
     }
   }
   for (const item of mapItems(rootJson.value ?? [])) {

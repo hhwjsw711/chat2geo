@@ -608,3 +608,79 @@ test("/api/sendfeedback dispatches via Resend when RESEND_API_KEY + RECIPIENT_EM
   }
 });
 
+test("listOneDriveFiles preserves legacy /GeoRetina exports alongside /Chat2Geo and middleware excludes manifest.json", async () => {
+  const { listOneDriveFiles } = await import("../lib/integrations/oauth.ts");
+  const origFetch = globalThis.fetch;
+
+  try {
+    const requestedUrls = [];
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      requestedUrls.push(target);
+      if (target.includes("/root:/Chat2Geo:/children")) {
+        return new Response(
+          JSON.stringify({
+            value: [
+              {
+                id: "new-1",
+                name: "new-roi.geojson",
+                size: 120,
+                lastModifiedDateTime: "2026-12-06T10:00:00Z",
+                file: { mimeType: "application/geo+json" },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (target.includes("/root:/GeoRetina:/children")) {
+        return new Response(
+          JSON.stringify({
+            value: [
+              {
+                id: "legacy-1",
+                name: "old-export.geojson",
+                size: 240,
+                lastModifiedDateTime: "2026-12-05T10:00:00Z",
+                file: { mimeType: "application/geo+json" },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          value: [
+            {
+              id: "root-1",
+              name: "root.csv",
+              size: 50,
+              lastModifiedDateTime: "2026-12-04T10:00:00Z",
+              file: { mimeType: "text/csv" },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    };
+
+    const files = await listOneDriveFiles("test-token");
+    assert.deepEqual(
+      files.map((f) => f.name),
+      ["Chat2Geo/new-roi.geojson", "GeoRetina/old-export.geojson", "root.csv"]
+    );
+    assert.ok(requestedUrls.some((u) => u.includes("/root:/Chat2Geo:/children")));
+    assert.ok(requestedUrls.some((u) => u.includes("/root:/GeoRetina:/children")));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  const middlewareSrc = fs.readFileSync(path.join(ROOT, "middleware.ts"), "utf8");
+  assert.ok(
+    middlewareSrc.includes("manifest.json"),
+    "middleware.ts matcher must exclude public/manifest.json from auth session handling"
+  );
+});
+
+
