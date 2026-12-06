@@ -252,14 +252,20 @@ function isInvalidCompoundSubPart(subPart: string): boolean {
   if (!subPart || subPart.length < 2) return true;
   if (/地区$/.test(subPart)) return true;
   if (
-    /^(?:全|各|本|该|每|整|多|双|两|三|周边|附近|沿线|沿岸|近郊|远郊|主城|中心|核心|老城|城|市|辖|片|景|社|街|园|港|跨|环)(?:市|区|县|旗)$/.test(
+    /^(?:全|各|本|该|每|整|多|双|两|三|周边|附近|沿海|沿江|沿线|沿岸|近郊|远郊|主城|中心|核心|老城|城|市|辖|片|景|社|街|园|港|跨|环)(?:省|市|区|县|州|盟|旗)$/.test(
       subPart
     )
   ) {
     return true;
   }
-  if (/^(?:与|及|跟|或|至|到|往|向|从|比|对)/.test(subPart)) return true;
-  if (/^和[\u4e00-\u9fff]{2,4}(?:市|区|县)$/.test(subPart)) return true;
+  if (/^(?:与|及|跟|或|至|到|往|比|对)/.test(subPart)) return true;
+  if (
+    /^(?:和|向|从)(?!(?:林格尔|布克赛尔))[\u4e00-\u9fff]{2,8}(?:特别行政区|自治区|自治州|自治县|省|市|区|县|州|盟|旗)$/.test(
+      subPart
+    )
+  ) {
+    return true;
+  }
   return isChineseLocationStopWord(subPart);
 }
 
@@ -362,11 +368,14 @@ export function extractLocationFromPrompt(prompt: string): string | undefined {
       " "
     )
     .replace(
-      /(省|市|区|县|州)(?:周边地区|周边区域|附近地区|附近区域|全市|全区|全县|全省|各区|各县|各市|主城区|中心城区|建成区|近郊区|远郊区|郊区|城区|市区|辖区)/g,
+      /(省|市|区|县|州|盟|旗)(?:(?:周边|附近|沿海|沿江|沿线|沿岸|近郊|远郊)(?:地区|区域|市|区|县|州|旗|盟)?|(?:沿河|沿湖|境内|东部|西部|南部|北部|中部|东南部|西南部|东北部|西北部)(?:地区|区域)|全州(?!县)|(?:全|各|本|该|每|整)(?:省|市|区|县|盟|旗)|各州|主城区|中心城区|核心城区|老城区|建成区|近郊区|远郊区|郊区|城区|市区|辖区|片区|景区|社区|街区|园区|港区)/g,
       "$1 "
     )
-    .replace(/(省|市|区|县|州)(?:与|及|跟|或)/g, "$1 ")
-    .replace(/(省|市|区|县|州)和(?=[\u4e00-\u9fff]{2,5}(?:省|市|区|县|州))/g, "$1 ");
+    .replace(/(省|市|区|县|州|盟|旗)(?:与|及|跟|或|至|到|往)/g, "$1 ")
+    .replace(
+      /(省|市|区|县|州|盟|旗)(?:和|向|从)(?!(?:林格尔|布克赛尔))(?=[\u4e00-\u9fff]{2,8}(?:特别行政区|自治区|自治州|自治县|省|市|区|县|州|盟|旗))/g,
+      "$1 "
+    );
 
   // 2a. Specific Chinese compound administrative divisions (e.g. "北京市朝阳区", "丽水市莲都区", "上海市浦东新区")
   // Checked before known city patterns so district-level precision is not truncated to the parent city
