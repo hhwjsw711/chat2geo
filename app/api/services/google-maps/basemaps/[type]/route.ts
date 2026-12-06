@@ -59,7 +59,8 @@ export async function GET(
     return new NextResponse(null, { status: 404 });
   }
 
-  const tile = await fetchBasemapTile(type, z, x, y);
+  const lang = sp.get("lang");
+  const tile = await fetchBasemapTile(type, z, x, y, { language: lang });
 
   if (tile.status !== 200 || tile.body.byteLength === 0) {
     return new NextResponse(null, {

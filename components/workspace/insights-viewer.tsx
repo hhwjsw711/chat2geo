@@ -2067,7 +2067,7 @@ export default function InsightsViewer({
         const res = await fetch("/api/services/google-maps/places", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ input: q, limit: 6 }),
+          body: JSON.stringify({ input: q, limit: 6, language: "zh-CN" }),
           signal: controller.signal,
         });
         if (!res.ok) {
@@ -2315,6 +2315,7 @@ export default function InsightsViewer({
             placeId: payload.placeId,
             address: payload.address,
             limit: 1,
+            language: "zh-CN",
           }),
           signal: controller.signal,
         });

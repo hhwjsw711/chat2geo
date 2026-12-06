@@ -17,11 +17,11 @@ export interface ViewportAttributionResponse {
 }
 
 export function getBasemapTileUrlTemplate(type: BasemapType): string {
-  return `/api/services/google-maps/basemaps/${type}?z={z}&x={x}&y={y}`;
+  return `/api/services/google-maps/basemaps/${type}?z={z}&x={x}&y={y}&lang=zh-CN`;
 }
 
 export function getBasemapPreviewUrl(type: BasemapType): string {
-  return `/api/services/google-maps/basemaps/${type}?z=6&x=18&y=24`;
+  return `/api/services/google-maps/basemaps/${type}?z=6&x=18&y=24&lang=zh-CN`;
 }
 
 export async function fetchViewportAttribution(
@@ -38,6 +38,7 @@ export async function fetchViewportAttribution(
       south: bounds.getSouth().toFixed(3),
       east: bounds.getEast().toFixed(3),
       west: bounds.getWest().toFixed(3),
+      lang: "zh-CN",
     });
     const res = await fetch(
       `/api/services/google-maps/basemaps/${type}/viewport?${qs.toString()}`,
@@ -54,7 +55,7 @@ export function formatAttributionHtml(
   resp: ViewportAttributionResponse | null
 ): string {
   if (resp?.provider === "google") {
-    const safeCopy = (resp.copyright || "Map data ©2026 Google")
+    const safeCopy = (resp.copyright || "地图数据 ©2026 Google")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");

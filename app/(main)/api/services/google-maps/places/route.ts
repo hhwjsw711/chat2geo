@@ -22,7 +22,7 @@ export async function POST(request: Request) {
 
   let input = "";
   let limit = 6;
-  let language: string | undefined;
+  let language = "zh-CN";
   try {
     const body = (await request.json()) as {
       input?: string;

@@ -415,7 +415,8 @@ export async function geocodePlaceById(
   const trimmedId = placeId.trim();
   if (!trimmedId) return null;
 
-  const cacheKey = `place_id::${trimmedId}`;
+  const languageCode = options?.language?.trim() || "zh-CN";
+  const cacheKey = `place_id::${trimmedId}::${languageCode.toLowerCase()}`;
   const cached = geocodeCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now() && cached.data[0]) {
     return cached.data[0];
@@ -428,10 +429,8 @@ export async function geocodePlaceById(
     const params = new URLSearchParams({
       place_id: trimmedId,
       key: googleKey,
+      language: languageCode,
     });
-    if (options?.language) {
-      params.set("language", options.language);
-    }
     const res = await fetch(
       `https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`,
       {
@@ -481,9 +480,8 @@ export async function autocompletePlaces(
     ];
   }
 
-  const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
-  const languageCode = options?.language || (hasCjk ? "zh-CN" : "en");
-  const cacheKey = `${trimmed.toLowerCase()}::${languageCode}::${limit}`;
+  const languageCode = options?.language?.trim() || "zh-CN";
+  const cacheKey = `${trimmed.toLowerCase()}::${languageCode.toLowerCase()}::${limit}`;
   const cached = placesCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
@@ -603,8 +601,7 @@ export async function geocodeLocation(
     return [directCoord];
   }
 
-  const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
-  const languageCode = options?.language?.trim() || (hasCjk ? "zh-CN" : "en");
+  const languageCode = options?.language?.trim() || "zh-CN";
   const cacheKey = `${trimmed.toLowerCase()}::${languageCode.toLowerCase()}::${limit}`;
   const cached = geocodeCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {

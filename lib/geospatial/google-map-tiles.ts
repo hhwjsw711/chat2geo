@@ -31,15 +31,26 @@ export interface BasemapTileResult {
   status: number;
 }
 
+export type BasemapLocale = "zh-CN" | "en-US";
+export const DEFAULT_BASEMAP_LOCALE: BasemapLocale = "zh-CN";
+
 const SESSION_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 const FALLBACK_COOLDOWN_MS = 60 * 1000;
 
-const sessionCache = new Map<GoogleBasemapType, CachedSession>();
-const inflightSessions = new Map<GoogleBasemapType, Promise<CachedSession | null>>();
+const sessionCache = new Map<string, CachedSession>();
+const inflightSessions = new Map<string, Promise<CachedSession | null>>();
 let googleTemporarilyDisabledUntil = 0;
 
 export function isValidBasemapType(value: string): value is GoogleBasemapType {
   return value === "satellite" || value === "roadmap" || value === "hybrid";
+}
+
+export function resolveBasemapLocale(value?: string | null): BasemapLocale {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized && normalized.startsWith("en")) {
+    return "en-US";
+  }
+  return DEFAULT_BASEMAP_LOCALE;
 }
 
 export function getGoogleMapsServerKey(): string | null {
@@ -55,20 +66,24 @@ export function isPhotorealistic3dEnabled(): boolean {
   return (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim().length > 0;
 }
 
-function buildSessionPayload(type: GoogleBasemapType): Record<string, unknown> {
+export function buildBasemapSessionPayload(
+  type: GoogleBasemapType,
+  locale: BasemapLocale = DEFAULT_BASEMAP_LOCALE
+): Record<string, unknown> {
+  const region = locale === "en-US" ? "US" : "CN";
   if (type === "roadmap") {
     return {
       mapType: "roadmap",
-      language: "en-US",
-      region: "US",
+      language: locale,
+      region,
       scale: "scaleFactor1x",
     };
   }
   if (type === "hybrid") {
     return {
       mapType: "satellite",
-      language: "en-US",
-      region: "US",
+      language: locale,
+      region,
       layerTypes: ["layerRoadmap"],
       overlay: false,
       scale: "scaleFactor1x",
@@ -76,8 +91,8 @@ function buildSessionPayload(type: GoogleBasemapType): Record<string, unknown> {
   }
   return {
     mapType: "satellite",
-    language: "en-US",
-    region: "US",
+    language: locale,
+    region,
     scale: "scaleFactor1x",
   };
 }
@@ -85,23 +100,25 @@ function buildSessionPayload(type: GoogleBasemapType): Record<string, unknown> {
 async function getOrCreateGoogleSession(
   type: GoogleBasemapType,
   apiKey: string,
+  locale: BasemapLocale = DEFAULT_BASEMAP_LOCALE,
   forceRefresh = false
 ): Promise<CachedSession | null> {
   if (Date.now() < googleTemporarilyDisabledUntil) {
     return null;
   }
 
+  const cacheKey = `${type}:${locale}`;
   const now = Date.now();
   if (!forceRefresh) {
-    const cached = sessionCache.get(type);
+    const cached = sessionCache.get(cacheKey);
     if (cached && cached.expiryMs - SESSION_REFRESH_BUFFER_MS > now) {
       return cached;
     }
   } else {
-    sessionCache.delete(type);
+    sessionCache.delete(cacheKey);
   }
 
-  const existing = inflightSessions.get(type);
+  const existing = inflightSessions.get(cacheKey);
   if (existing) {
     return existing;
   }
@@ -113,7 +130,7 @@ async function getOrCreateGoogleSession(
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildSessionPayload(type)),
+          body: JSON.stringify(buildBasemapSessionPayload(type, locale)),
           cache: "no-store",
         }
       );
@@ -149,16 +166,16 @@ async function getOrCreateGoogleSession(
         tileHeight: data.tileHeight ?? 256,
         imageFormat: data.imageFormat ?? "jpeg",
       };
-      sessionCache.set(type, created);
+      sessionCache.set(cacheKey, created);
       return created;
     } catch {
       return null;
     } finally {
-      inflightSessions.delete(type);
+      inflightSessions.delete(cacheKey);
     }
   })();
 
-  inflightSessions.set(type, task);
+  inflightSessions.set(cacheKey, task);
   return task;
 }
 
@@ -226,11 +243,13 @@ export async function fetchBasemapTile(
   type: GoogleBasemapType,
   z: number,
   x: number,
-  y: number
+  y: number,
+  options?: { language?: string | null }
 ): Promise<BasemapTileResult> {
+  const locale = resolveBasemapLocale(options?.language);
   const apiKey = getGoogleMapsServerKey();
   if (apiKey) {
-    let sess = await getOrCreateGoogleSession(type, apiKey);
+    let sess = await getOrCreateGoogleSession(type, apiKey, locale);
     if (sess) {
       const fetchWithSession = async (s: CachedSession) =>
         fetch(
@@ -244,7 +263,7 @@ export async function fetchBasemapTile(
         let res = await fetchWithSession(sess);
         // If session expired early on Google's side, refresh once
         if (res.status === 400 || res.status === 403) {
-          sess = await getOrCreateGoogleSession(type, apiKey, true);
+          sess = await getOrCreateGoogleSession(type, apiKey, locale, true);
           if (sess) {
             res = await fetchWithSession(sess);
           }
@@ -287,13 +306,15 @@ export async function fetchBasemapViewport(
     south: number;
     east: number;
     west: number;
+    language?: string | null;
   }
 ): Promise<BasemapViewportResult> {
+  const locale = resolveBasemapLocale(params.language);
   const apiKey = getGoogleMapsServerKey();
   const photorealistic3dEnabled = isPhotorealistic3dEnabled();
 
   if (apiKey) {
-    let sess = await getOrCreateGoogleSession(type, apiKey);
+    let sess = await getOrCreateGoogleSession(type, apiKey, locale);
     if (sess) {
       const clampedZoom = Math.max(0, Math.min(22, Math.round(params.zoom)));
       const north = Math.max(-85, Math.min(85, params.north));
@@ -311,7 +332,7 @@ export async function fetchBasemapViewport(
       try {
         let res = await fetch(buildUrl(sess), { cache: "no-store" });
         if (res.status === 400 || res.status === 403) {
-          sess = await getOrCreateGoogleSession(type, apiKey, true);
+          sess = await getOrCreateGoogleSession(type, apiKey, locale, true);
           if (sess) {
             res = await fetch(buildUrl(sess), { cache: "no-store" });
           }
@@ -322,7 +343,9 @@ export async function fetchBasemapViewport(
             maxZoomRects?: ViewportMaxZoomRect[];
           };
           return {
-            copyright: data.copyright || "Map data ©2026 Google",
+            copyright:
+              data.copyright ||
+              (locale === "en-US" ? "Map data ©2026 Google" : "地图数据 ©2026 Google"),
             maxZoomRects: Array.isArray(data.maxZoomRects) ? data.maxZoomRects : [],
             provider: "google",
             googleEnabled: true,

@@ -23,16 +23,21 @@ export async function POST(request: Request) {
   let address = "";
   let placeId = "";
   let limit = 5;
+  let language = "zh-CN";
   try {
     const body = (await request.json()) as {
       address?: string;
       placeId?: string;
       limit?: number;
+      language?: string;
     };
     address = body.address?.trim() ?? "";
     placeId = body.placeId?.trim() ?? "";
     if (typeof body.limit === "number") {
       limit = Math.min(10, Math.max(1, Math.floor(body.limit)));
+    }
+    if (typeof body.language === "string" && body.language.trim()) {
+      language = body.language.trim().slice(0, 16);
     }
   } catch {
     return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
@@ -48,13 +53,13 @@ export async function POST(request: Request) {
   try {
     let places: GeocodedPlace[] = [];
     if (placeId) {
-      const byId = await geocodePlaceById(placeId);
+      const byId = await geocodePlaceById(placeId, { language });
       if (byId) {
         places = [byId];
       }
     }
     if (places.length === 0 && address) {
-      places = await geocodeLocation(address, { limit });
+      places = await geocodeLocation(address, { limit, language });
     }
     if (places.length === 0) {
       return NextResponse.json(

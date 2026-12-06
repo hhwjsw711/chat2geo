@@ -1208,5 +1208,116 @@ test("Chinese upload filenames download safely via RFC 5987 Content-Disposition 
   }
 });
 
+test("25. Basemap tiles, geocoder/places defaults, and Paddle checkout default to Simplified Chinese", async () => {
+  // 1. Google Map Tiles session payload & bounded locale resolution
+  const {
+    buildBasemapSessionPayload,
+    resolveBasemapLocale,
+    DEFAULT_BASEMAP_LOCALE,
+  } = await import("../lib/geospatial/google-map-tiles.ts");
+  assert.equal(DEFAULT_BASEMAP_LOCALE, "zh-CN");
+  assert.equal(resolveBasemapLocale(undefined), "zh-CN");
+  assert.equal(resolveBasemapLocale("fr-FR"), "zh-CN");
+  assert.equal(resolveBasemapLocale("en-US"), "en-US");
+
+  for (const basemapType of ["roadmap", "hybrid", "satellite"]) {
+    const zhPayload = buildBasemapSessionPayload(basemapType);
+    assert.equal(zhPayload.language, "zh-CN");
+    assert.equal(zhPayload.region, "CN");
+    const enPayload = buildBasemapSessionPayload(basemapType, "en-US");
+    assert.equal(enPayload.language, "en-US");
+    assert.equal(enPayload.region, "US");
+  }
+
+  const { getBasemapTileUrlTemplate, getBasemapPreviewUrl } = await import(
+    "../lib/geospatial/basemap-attribution.ts"
+  );
+  assert.ok(getBasemapTileUrlTemplate("roadmap").includes("lang=zh-CN"));
+  assert.ok(getBasemapTileUrlTemplate("hybrid").includes("lang=zh-CN"));
+  assert.ok(getBasemapPreviewUrl("satellite").includes("lang=zh-CN"));
+
+  // 2. Geocoder & Places default to zh-CN even when query is Latin/English and options.language is omitted
+  const prevFetch = globalThis.fetch;
+  const prevGoogleKey = process.env.GOOGLE_MAPS_API_KEY;
+  const prevGooglePubKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  delete process.env.GOOGLE_MAPS_API_KEY;
+  delete process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  globalThis.fetch = async () => {
+    throw new Error("offline test");
+  };
+  try {
+    const { geocodeLocation, autocompletePlaces, geocodePlaceById } =
+      await import("../lib/geospatial/geocoder.ts");
+    const defaultBj = await geocodeLocation("Beijing");
+    assert.equal(defaultBj[0]?.name, "北京市");
+    assert.equal(defaultBj[0]?.displayName, "中国北京市");
+
+    const explicitEnBj = await geocodeLocation("Beijing", { language: "en" });
+    assert.equal(explicitEnBj[0]?.name, "Beijing, China");
+
+    const defaultTokyoAuto = await autocompletePlaces("Tokyo");
+    assert.equal(defaultTokyoAuto[0]?.title, "日本东京");
+
+    // Verify geocodePlaceById forwards default zh-CN and isolates cache per language
+    process.env.GOOGLE_MAPS_API_KEY = "test-google-key";
+    const capturedUrls = [];
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      capturedUrls.push(urlStr);
+      const isEn = urlStr.includes("language=en");
+      return new Response(
+        JSON.stringify({
+          status: "OK",
+          results: [
+            {
+              place_id: "ChIJTestPlaceId",
+              formatted_address: isEn ? "Tokyo, Japan" : "日本东京都",
+              address_components: [
+                { long_name: isEn ? "Tokyo" : "东京都" },
+              ],
+              geometry: {
+                location: { lat: 35.6762, lng: 139.6503 },
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const placeZh = await geocodePlaceById("ChIJTestPlaceId");
+    assert.equal(placeZh?.name, "东京都");
+    assert.equal(placeZh?.displayName, "日本东京都");
+    assert.ok(capturedUrls[0]?.includes("language=zh-CN"));
+
+    const placeEn = await geocodePlaceById("ChIJTestPlaceId", { language: "en" });
+    assert.equal(placeEn?.name, "Tokyo");
+    assert.equal(placeEn?.displayName, "Tokyo, Japan");
+    assert.equal(capturedUrls.length, 2);
+    assert.ok(capturedUrls[1]?.includes("language=en"));
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevGoogleKey !== undefined) process.env.GOOGLE_MAPS_API_KEY = prevGoogleKey;
+    else delete process.env.GOOGLE_MAPS_API_KEY;
+    if (prevGooglePubKey !== undefined) process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY = prevGooglePubKey;
+    else delete process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  }
+
+  // 3. Paddle Billing Simplified Chinese locale (zh-Hans)
+  const { PADDLE_CHECKOUT_LOCALE, appendPaddleCheckoutLocale } = await import(
+    "../lib/billing/paddle-client.ts"
+  );
+  assert.equal(PADDLE_CHECKOUT_LOCALE, "zh-Hans");
+  assert.equal(
+    appendPaddleCheckoutLocale("https://checkout.paddle.com/pay?_ptxn=txn_123"),
+    "https://checkout.paddle.com/pay?_ptxn=txn_123&locale=zh-Hans"
+  );
+  assert.equal(
+    appendPaddleCheckoutLocale("https://checkout.paddle.com/pay?_ptxn=txn_123&locale=en"),
+    "https://checkout.paddle.com/pay?_ptxn=txn_123&locale=en"
+  );
+});
+
+
 
 

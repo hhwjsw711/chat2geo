@@ -24,6 +24,7 @@ export async function GET(
   const south = Number.parseFloat(sp.get("south") ?? "-85");
   const east = Number.parseFloat(sp.get("east") ?? "180");
   const west = Number.parseFloat(sp.get("west") ?? "-180");
+  const lang = sp.get("lang");
 
   const result = await fetchBasemapViewport(type, {
     zoom: Number.isFinite(zoom) ? zoom : 2,
@@ -31,6 +32,7 @@ export async function GET(
     south: Number.isFinite(south) ? south : -85,
     east: Number.isFinite(east) ? east : 180,
     west: Number.isFinite(west) ? west : -180,
+    language: lang,
   });
 
   return NextResponse.json(result, {
