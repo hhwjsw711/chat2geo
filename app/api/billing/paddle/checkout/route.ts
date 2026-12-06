@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
   if (!normalizedPlan && !normalizedCreditPack) {
     return NextResponse.json(
-      { error: "请提供有效的套餐（入门版 'Essentials' | 专业版 'Pro'）或点数包（50 | 200 | 500）。" },
+      { error: "请提供有效的套餐（入门版 'Essentials' | 专业版 'Pro'）或积分包（50 | 200 | 500）。" },
       { status: 400 }
     );
   }
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
   if (!priceId) {
     return NextResponse.json(
       {
-        error: `缺少 ${normalizedPlan === "Essentials" ? "入门版" : normalizedPlan === "Pro" ? "专业版" : `${normalizedCreditPack} 点数包`} 对应的 Paddle 价格 ID 环境变量配置。`,
+        error: `缺少 ${normalizedPlan === "Essentials" ? "入门版" : normalizedPlan === "Pro" ? "专业版" : `${normalizedCreditPack} 积分包`} 对应的 Paddle 价格 ID 环境变量配置。`,
         code: "PADDLE_PRICE_NOT_CONFIGURED",
       },
       { status: 501 }

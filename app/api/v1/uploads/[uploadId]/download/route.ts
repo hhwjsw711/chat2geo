@@ -3,6 +3,20 @@ import { apiV1Error, buildApiHeaders, enforceRateLimit, newRequestId } from "@/l
 import { getDocument } from "@/lib/backend/store";
 import { getUploadGrant } from "@/lib/backend/protocol-store";
 
+function buildAttachmentDisposition(rawName: string, fallbackBase: string): string {
+  const cleaned = rawName.replace(/[\r\n"]/g, "_").trim() || fallbackBase;
+  const asciiFallback =
+    cleaned
+      .replace(/[^\x20-\x7e]/g, "_")
+      .replace(/["\\]/g, "_")
+      .replace(/^_+|_+$/g, "") || fallbackBase;
+  const encodedUtf8 = encodeURIComponent(cleaned).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+}
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ uploadId: string }> }
@@ -24,20 +38,18 @@ export async function GET(
 
   const doc = getDocument(ctx.userId, uploadId);
   if (doc) {
-    const safeName = doc.name.replace(/["\r\n]/g, "_");
     return new Response(doc.contentText, {
       status: 200,
       headers: {
         ...headers,
         "Content-Type": doc.mimeType || "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${safeName}"`,
+        "Content-Disposition": buildAttachmentDisposition(doc.name, `upload-${uploadId}`),
       },
     });
   }
 
   const grant = getUploadGrant(ctx.userId, uploadId);
   if (grant) {
-    const safeName = grant.fileName.replace(/["\r\n]/g, "_");
     const body = grant.dataBase64
       ? Buffer.from(grant.dataBase64, "base64")
       : Buffer.from(grant.contentText ?? "", "utf8");
@@ -46,7 +58,7 @@ export async function GET(
       headers: {
         ...headers,
         "Content-Type": grant.contentType || "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${safeName}"`,
+        "Content-Disposition": buildAttachmentDisposition(grant.fileName, `upload-${uploadId}`),
       },
     });
   }

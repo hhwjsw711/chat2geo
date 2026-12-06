@@ -41,7 +41,7 @@ export async function POST(
   ) {
     return NextResponse.json(
       {
-        error: `分析额度已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
+        error: `分析积分已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
       },
       { status: 402 }
     );

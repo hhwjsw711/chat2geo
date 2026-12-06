@@ -676,7 +676,7 @@ export async function verifyApiKeyHashInSupabase(
         return {
           id: String(row.id),
           userId: String(row.user_id),
-          name: String(row.name ?? "API Key"),
+          name: String(row.name ?? "API 密钥"),
           keyPrefix: String(row.key_prefix ?? "grai_"),
           keyHash,
           scopes: Array.isArray(row.scopes) ? row.scopes.map(String) : [],
@@ -716,7 +716,7 @@ export async function verifyApiKeyHashInSupabase(
     return {
       id: String(data.id),
       userId: String(data.user_id),
-      name: String(data.name ?? "API Key"),
+      name: String(data.name ?? "API 密钥"),
       keyPrefix: String(data.key_prefix ?? "grai_"),
       keyHash,
       scopes: Array.isArray(data.scopes) ? data.scopes.map(String) : [],
@@ -884,7 +884,7 @@ export async function searchEmbeddingsInSupabase(
       const numId = Number(f.id);
       if (!Number.isFinite(numId)) continue;
       const docId = f.external_id ? String(f.external_id) : `doc-pg-${numId}`;
-      const liveName = String(f.name ?? "Document");
+      const liveName = String(f.name ?? "未命名文档");
       fileMap.set(numId, { documentId: docId, documentName: liveName });
       resolvedNames.set(docId, liveName);
       resolvedNames.set(String(numId), liveName);
@@ -945,7 +945,7 @@ export async function searchEmbeddingsInSupabase(
           liveName ??
           (typeof meta.documentName === "string"
             ? meta.documentName
-            : "Document"),
+            : "未命名文档"),
         page: Number(meta.page) || 1,
         chunkIndex: Number(meta.chunkIndex) || 0,
         snippet: String(row.content ?? "").slice(0, 420),
@@ -1005,7 +1005,7 @@ export async function searchEmbeddingsInSupabase(
           docNameById?.get(documentId) ??
           (typeof meta.documentName === "string"
             ? meta.documentName
-            : "Document"),
+            : "未命名文档"),
         page: Number(meta.page) || 1,
         chunkIndex: Number(meta.chunkIndex) || 0,
         snippet: String(row.content ?? "").slice(0, 420),
@@ -1471,7 +1471,7 @@ export async function fetchUserDataFromSupabase(
   const projects: BackendProject[] = (projectsRes.data ?? []).map((r) => ({
     id: String(r.id),
     userId: String(r.user_id),
-    name: String(r.name ?? "Project"),
+    name: String(r.name ?? "未命名项目"),
     description: String(r.description ?? ""),
     icon: r.icon ? String(r.icon) : "folder",
     visibility: r.visibility === "shared" ? "shared" : "private",

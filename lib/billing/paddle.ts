@@ -89,7 +89,7 @@ export async function createPaddleTransaction(params: {
     throw new Error(
       payload.error?.detail ||
         payload.error?.code ||
-        `Paddle transaction creation failed (${res.status})`
+        `Paddle 结账交易创建失败（状态码 ${res.status}）`
     );
   }
 
@@ -149,7 +149,7 @@ export async function createPaddlePortalSession(
   const portalUrl = payload.data?.urls?.general?.overview;
   if (!res.ok || !portalUrl) {
     throw new Error(
-      payload.error?.detail || `Paddle portal session creation failed (${res.status})`
+      payload.error?.detail || `Paddle 账单门户会话创建失败（状态码 ${res.status}）`
     );
   }
   return { portalUrl };

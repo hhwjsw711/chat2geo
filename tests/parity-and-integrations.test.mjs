@@ -1057,5 +1057,86 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
   }
 });
 
+test("Chinese upload filenames download safely via RFC 5987 Content-Disposition and quota terms stay consistent", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "chat2geo-upload-zh-"));
+  const prevDir = process.env.CHAT2GEO_DATA_DIR;
+  process.env.CHAT2GEO_DATA_DIR = tmpDir;
+  try {
+    const { resolveRequestContext } = await import("../lib/backend/auth.ts");
+    const { createDocument } = await import("../lib/backend/store.ts");
+    const { createUploadGrant, storeUploadGrantPayload } = await import(
+      "../lib/backend/protocol-store.ts"
+    );
+    const { GET: downloadUpload } = await import(
+      "../app/api/v1/uploads/[uploadId]/download/route.ts"
+    );
+    const probeReq = new Request("http://localhost:3000/api/v1/uploads/probe/download");
+    const ctx = await resolveRequestContext(probeReq);
+    assert.ok(ctx, "dev test request context must resolve");
+
+    const doc = createDocument(ctx.userId, {
+      name: "北京市边界.geojson",
+      type: "GEOJSON",
+      mimeType: "application/geo+json",
+      sizeBytes: 32,
+      pages: 1,
+      contentText: '{"type":"FeatureCollection","features":[]}',
+      ownerName: "用户",
+    });
+
+    const res = await downloadUpload(
+      new Request(`http://localhost:3000/api/v1/uploads/${doc.id}/download`),
+      { params: Promise.resolve({ uploadId: doc.id }) }
+    );
+    assert.equal(res.status, 200);
+    const disp = res.headers.get("content-disposition") || "";
+    assert.ok(
+      /^[\x20-\x7e]+$/.test(disp),
+      `Content-Disposition must be pure ASCII ByteString, got: ${disp}`
+    );
+    assert.ok(
+      disp.includes("filename*=UTF-8''" + encodeURIComponent("北京市边界.geojson")),
+      `Content-Disposition must include RFC 5987 UTF-8 filename, got: ${disp}`
+    );
+
+    const grant = createUploadGrant({
+      userId: ctx.userId,
+      fileName: "分析结果_上海.csv",
+      contentType: "text/csv",
+      sizeBytes: 18,
+    });
+    storeUploadGrantPayload(ctx.userId, grant.id, {
+      contentText: "指标,数值\n温度,35.2\n",
+      sizeBytes: 18,
+    });
+    const grantRes = await downloadUpload(
+      new Request(`http://localhost:3000/api/v1/uploads/${grant.id}/download`),
+      { params: Promise.resolve({ uploadId: grant.id }) }
+    );
+    assert.equal(grantRes.status, 200);
+    const grantDisp = grantRes.headers.get("content-disposition") || "";
+    assert.ok(/^[\x20-\x7e]+$/.test(grantDisp));
+    assert.ok(
+      grantDisp.includes("filename*=UTF-8''" + encodeURIComponent("分析结果_上海.csv"))
+    );
+  } finally {
+    if (prevDir === undefined) delete process.env.CHAT2GEO_DATA_DIR;
+    else process.env.CHAT2GEO_DATA_DIR = prevDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  for (const rel of [
+    "app/api/billing/paddle/checkout/route.ts",
+    "app/api/tasks/[id]/run/route.ts",
+    "app/api/v1/analyses/route.ts",
+    "app/api/v1/chats/start/route.ts",
+    "app/api/v1/chats/[chatId]/messages/route.ts",
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(!src.includes("点数包"), `${rel} must use 积分包 instead of 点数包`);
+    assert.ok(!src.includes("分析额度已用尽"), `${rel} must use 分析积分已用尽 instead of 分析额度已用尽`);
+  }
+});
+
 
 

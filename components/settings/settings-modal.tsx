@@ -313,12 +313,34 @@ export default function SettingsModal() {
         );
         return;
       }
+      const localizeMfaError = (raw: string | undefined, fallback: string): string => {
+        if (!raw) return fallback;
+        if (/[\u4e00-\u9fff]/.test(raw)) return raw;
+        const lower = raw.toLowerCase();
+        if (lower.includes("invalid totp") || lower.includes("invalid code") || lower.includes("verification failed")) {
+          return "动态验证码无效或已过期，请重新输入。";
+        }
+        if (lower.includes("already exists") || lower.includes("friendly name")) {
+          return "已存在同名验证器，请先移除旧验证器后重试。";
+        }
+        if (lower.includes("factor not found")) {
+          return "未找到对应的两步验证器。";
+        }
+        if (lower.includes("aal2")) {
+          return "请先完成两步验证后再执行此操作。";
+        }
+        if (lower.includes("rate limit") || lower.includes("too many")) {
+          return "验证请求过于频繁，请稍后再试。";
+        }
+        return fallback;
+      };
+
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
         friendlyName: "Chat2Geo Authenticator",
       });
       if (error || !data) {
-        setMfaMessage(error?.message || "无法启动 TOTP 绑定流程。");
+        setMfaMessage(localizeMfaError(error?.message, "无法启动 TOTP 绑定流程。"));
         return;
       }
       setMfaFactorId(data.id);
@@ -327,7 +349,9 @@ export default function SettingsModal() {
       setMfaMessage("请使用 Google Authenticator 或 1Password 扫描下方二维码，并输入 6 位动态验证码。");
     } catch (err) {
       setMfaMessage(
-        err instanceof Error ? err.message : "初始化身份验证器失败。"
+        err instanceof Error && /[\u4e00-\u9fff]/.test(err.message)
+          ? err.message
+          : "初始化身份验证器失败。"
       );
     } finally {
       setMfaLoading(false);
@@ -344,7 +368,11 @@ export default function SettingsModal() {
       const { data: challenge, error: challengeErr } =
         await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
       if (challengeErr || !challenge) {
-        setMfaMessage(challengeErr?.message || "创建 MFA 验证请求失败。");
+        setMfaMessage(
+          challengeErr?.message && /[\u4e00-\u9fff]/.test(challengeErr.message)
+            ? challengeErr.message
+            : "创建两步验证请求失败，请重试。"
+        );
         return;
       }
       const { error: verifyErr } = await supabase.auth.mfa.verify({
@@ -353,7 +381,11 @@ export default function SettingsModal() {
         code: mfaCode.trim(),
       });
       if (verifyErr) {
-        setMfaMessage(verifyErr.message || "验证码无效，请重试。");
+        setMfaMessage(
+          verifyErr.message && /[\u4e00-\u9fff]/.test(verifyErr.message)
+            ? verifyErr.message
+            : "验证码无效或已过期，请重试。"
+        );
         return;
       }
       setMfaEnrolled(true);
@@ -373,7 +405,11 @@ export default function SettingsModal() {
       const supabase = createClient();
       const { error } = await supabase.auth.mfa.unenroll({ factorId: mfaFactorId });
       if (error) {
-        setMfaMessage(error.message);
+        setMfaMessage(
+          error.message && /[\u4e00-\u9fff]/.test(error.message)
+            ? error.message
+            : "关闭两步验证失败，请稍后重试。"
+        );
         return;
       }
       setMfaEnrolled(false);

@@ -1669,7 +1669,7 @@ export function createApiKey(
     userId,
     ownerRole: input.ownerRole ?? "USER",
     ownerTier: input.ownerTier ?? "Essentials",
-    name: input.name.trim() || "API Key",
+    name: input.name.trim() || "API 密钥",
     keyPrefix,
     keyHash: hashApiKey(plaintextKey),
     scopes: sanitizeApiKeyScopes(input.scopes),

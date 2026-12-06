@@ -69,8 +69,7 @@ export async function updateSession(request: NextRequest) {
               {
                 error: {
                   code: "MFA_REQUIRED",
-                  message:
-                    "Two-factor authentication verification (AAL2) is required before accessing this endpoint.",
+                  message: "访问此接口前需要先完成两步验证（AAL2）。",
                   timestamp: new Date().toISOString(),
                 },
               },

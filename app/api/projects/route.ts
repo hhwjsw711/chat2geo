@@ -26,7 +26,7 @@ function toRefProject(p: ReturnType<typeof listProjects>[number]) {
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
-  if (!ctx) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!ctx) return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
 
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     icon?: string;
   } | null;
   if (!body?.name || typeof body.name !== "string") {
-    return NextResponse.json({ error: "name is required" }, { status: 400 });
+    return NextResponse.json({ error: "请填写项目名称。" }, { status: 400 });
   }
   const created = createProject(ctx.userId, {
     name: body.name.trim(),

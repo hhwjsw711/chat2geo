@@ -142,7 +142,7 @@ export async function exchangeAuthorizationCode(
     throw new Error(
       payload.error_description ||
         payload.error ||
-        `OAuth token exchange failed (${res.status})`
+        `OAuth 令牌换取失败（状态码 ${res.status}）`
     );
   }
   return payload as OAuthTokenResponse;
@@ -175,7 +175,7 @@ export async function refreshOAuthAccessToken(
     throw new Error(
       payload.error_description ||
         payload.error ||
-        `OAuth token refresh failed (${res.status})`
+        `OAuth 令牌刷新失败（状态码 ${res.status}）`
     );
   }
   return payload as OAuthTokenResponse;
@@ -225,7 +225,7 @@ export async function listGoogleDriveFiles(accessToken: string): Promise<Externa
     }
   );
   if (!res.ok) {
-    throw new OAuthUpstreamError(`Google Drive list failed (${res.status})`, res.status);
+    throw new OAuthUpstreamError(`获取 Google Drive 文件列表失败（状态码 ${res.status}）`, res.status);
   }
   const json = (await res.json()) as {
     files?: Array<{
@@ -278,7 +278,7 @@ export async function uploadFileToGoogleDrive(
     }
   );
   if (!res.ok) {
-    throw new OAuthUpstreamError(`Google Drive upload failed (${res.status})`, res.status);
+    throw new OAuthUpstreamError(`上传文件至 Google Drive 失败（状态码 ${res.status}）`, res.status);
   }
   const f = (await res.json()) as {
     id: string;
@@ -345,7 +345,7 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
   ]);
 
   if (!rootRes.ok) {
-    throw new OAuthUpstreamError(`OneDrive list failed (${rootRes.status})`, rootRes.status);
+    throw new OAuthUpstreamError(`获取 Microsoft OneDrive 文件列表失败（状态码 ${rootRes.status}）`, rootRes.status);
   }
   const rootJson = (await rootRes.json()) as { value?: GraphDriveItem[] };
   const combined = new Map<string, ExternalDriveFile>();
@@ -391,7 +391,7 @@ export async function uploadFileToOneDrive(
     }
   );
   if (!res.ok) {
-    throw new OAuthUpstreamError(`OneDrive upload failed (${res.status})`, res.status);
+    throw new OAuthUpstreamError(`上传文件至 Microsoft OneDrive 失败（状态码 ${res.status}）`, res.status);
   }
   const f = (await res.json()) as {
     id: string;

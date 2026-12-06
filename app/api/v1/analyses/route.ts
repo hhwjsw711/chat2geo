@@ -90,7 +90,7 @@ export async function POST(request: Request) {
   ) {
     return apiV1Error(
       "QUOTA_EXCEEDED",
-      `分析额度已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
+      `分析积分已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
       402,
       { rateKey: ctx.userId }
     );

@@ -92,6 +92,38 @@ export default function IntegrationsPage() {
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [exportingSample, setExportingSample] = useState(false);
 
+const formatIntegrationOAuthErrorZh = (raw: string): string => {
+  const code = raw.trim().toLowerCase();
+  if (code === "google_drive_invalid_state") {
+    return "Google Drive 授权状态校验失败，请重新发起连接。";
+  }
+  if (code === "google_drive_not_configured") {
+    return "当前服务端尚未配置 Google Drive OAuth。";
+  }
+  if (code === "google_drive_access_denied") {
+    return "您已取消 Google Drive 授权。";
+  }
+  if (code === "onedrive_invalid_state") {
+    return "Microsoft OneDrive 授权状态校验失败，请重新发起连接。";
+  }
+  if (code === "onedrive_not_configured") {
+    return "当前服务端尚未配置 Microsoft OneDrive OAuth。";
+  }
+  if (code === "onedrive_access_denied") {
+    return "您已取消 Microsoft OneDrive 授权。";
+  }
+  if (code === "oauth_exchange_failed") {
+    return "OAuth 令牌换取失败，请稍后重试。";
+  }
+  if (code.startsWith("google_drive_")) {
+    return `Google Drive 授权失败（${raw.slice("google_drive_".length)}）。`;
+  }
+  if (code.startsWith("onedrive_")) {
+    return `Microsoft OneDrive 授权失败（${raw.slice("onedrive_".length)}）。`;
+  }
+  return raw;
+};
+
   useEffect(() => {
     void hydrateIntegrationsFromServer();
     if (typeof window !== "undefined") {
@@ -110,7 +142,7 @@ export default function IntegrationsPage() {
         }`;
         window.history.replaceState({}, "", nextUrl);
       } else if (errorMsg) {
-        toast.error(errorMsg);
+        toast.error(formatIntegrationOAuthErrorZh(errorMsg));
         params.delete("error");
         const nextUrl = `${window.location.pathname}${
           params.toString() ? `?${params.toString()}` : ""

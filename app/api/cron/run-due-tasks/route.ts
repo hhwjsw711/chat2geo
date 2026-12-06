@@ -165,7 +165,7 @@ export async function GET(request: Request) {
       incrementUsage(task.userId, { analysisCredits: 1 });
       results.push({ taskId: task.id, status: "succeeded", jobId });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Scheduled execution failed";
+      const msg = err instanceof Error ? err.message : "定时任务执行失败";
       const failedAt = new Date().toISOString();
       const durationSeconds = Math.max(
         1,
@@ -187,7 +187,7 @@ export async function GET(request: Request) {
         durationSeconds,
         lastRunAt: failedAt,
         nextRunAt: computeNextRunFromCron(task.cronExpression, failedNow),
-        lastResultSummary: `Run failed: ${msg}`,
+        lastResultSummary: `执行失败：${msg}`,
         lastJobId: jobId,
       });
       createTask(task.userId, {
@@ -200,7 +200,7 @@ export async function GET(request: Request) {
         durationSeconds,
         status: "completed",
         outcome: "failed",
-        lastResultSummary: `Run failed: ${msg}`,
+        lastResultSummary: `执行失败：${msg}`,
         lastJobId: jobId,
       });
       results.push({ taskId: task.id, status: "failed", jobId });

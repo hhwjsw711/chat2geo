@@ -137,14 +137,18 @@ const CURATED_PLACES: Array<{
   aliases: string[];
   name: string;
   displayName: string;
+  nameZh: string;
+  displayNameZh: string;
   lat: number;
   lng: number;
   bounds?: [[number, number], [number, number]];
 }> = [
   {
-    aliases: ["central park", "new york", "manhattan", "nyc"],
+    aliases: ["central park", "new york", "manhattan", "nyc", "纽约", "中央公园", "曼哈顿"],
     name: "Central Park, New York",
     displayName: "Central Park, Manhattan, New York, NY, USA",
+    nameZh: "纽约中央公园",
+    displayNameZh: "美国纽约市曼哈顿中央公园",
     lat: 40.7825,
     lng: -73.966,
     bounds: [
@@ -156,13 +160,17 @@ const CURATED_PLACES: Array<{
     aliases: ["querencia", "querência", "mato grosso", "brazil"],
     name: "Querência, Mato Grosso, Brazil",
     displayName: "Querência, Mato Grosso, Brazil",
+    nameZh: "巴西马托格罗索州克伦西亚",
+    displayNameZh: "巴西马托格罗索州克伦西亚",
     lat: -12.61,
     lng: -52.19,
   },
   {
-    aliases: ["ottawa", "canada"],
+    aliases: ["ottawa", "canada", "渥太华"],
     name: "Ottawa, Ontario, Canada",
     displayName: "Ottawa, Ontario, Canada",
+    nameZh: "加拿大渥太华",
+    displayNameZh: "加拿大安大略省渥太华",
     lat: 45.4215,
     lng: -75.6972,
   },
@@ -170,6 +178,8 @@ const CURATED_PLACES: Array<{
     aliases: ["tokyo", "东京"],
     name: "Tokyo, Japan",
     displayName: "Tokyo, Japan",
+    nameZh: "日本东京",
+    displayNameZh: "日本东京都",
     lat: 35.6762,
     lng: 139.6503,
   },
@@ -177,6 +187,8 @@ const CURATED_PLACES: Array<{
     aliases: ["beijing", "北京"],
     name: "Beijing, China",
     displayName: "Beijing, China",
+    nameZh: "北京市",
+    displayNameZh: "中国北京市",
     lat: 39.9042,
     lng: 116.4074,
   },
@@ -184,6 +196,8 @@ const CURATED_PLACES: Array<{
     aliases: ["shanghai", "上海"],
     name: "Shanghai, China",
     displayName: "Shanghai, China",
+    nameZh: "上海市",
+    displayNameZh: "中国上海市",
     lat: 31.2304,
     lng: 121.4737,
   },
@@ -191,6 +205,8 @@ const CURATED_PLACES: Array<{
     aliases: ["shenzhen", "深圳"],
     name: "Shenzhen, China",
     displayName: "Shenzhen, Guangdong, China",
+    nameZh: "深圳市",
+    displayNameZh: "中国广东省深圳市",
     lat: 22.5431,
     lng: 114.0579,
   },
@@ -198,6 +214,8 @@ const CURATED_PLACES: Array<{
     aliases: ["london", "伦敦"],
     name: "London, United Kingdom",
     displayName: "Greater London, United Kingdom",
+    nameZh: "英国伦敦",
+    displayNameZh: "英国大伦敦",
     lat: 51.5074,
     lng: -0.1278,
   },
@@ -205,6 +223,8 @@ const CURATED_PLACES: Array<{
     aliases: ["paris", "巴黎"],
     name: "Paris, France",
     displayName: "Paris, Île-de-France, France",
+    nameZh: "法国巴黎",
+    displayNameZh: "法国法兰西岛巴黎",
     lat: 48.8566,
     lng: 2.3522,
   },
@@ -212,6 +232,8 @@ const CURATED_PLACES: Array<{
     aliases: ["san francisco", "旧金山"],
     name: "San Francisco, CA, USA",
     displayName: "San Francisco, California, USA",
+    nameZh: "美国旧金山",
+    displayNameZh: "美国加利福尼亚州旧金山",
     lat: 37.7749,
     lng: -122.4194,
   },
@@ -219,6 +241,8 @@ const CURATED_PLACES: Array<{
     aliases: ["singapore", "新加坡"],
     name: "Singapore",
     displayName: "Singapore",
+    nameZh: "新加坡",
+    displayNameZh: "新加坡",
     lat: 1.3521,
     lng: 103.8198,
   },
@@ -226,6 +250,8 @@ const CURATED_PLACES: Array<{
     aliases: ["sydney", "悉尼"],
     name: "Sydney, Australia",
     displayName: "Sydney, New South Wales, Australia",
+    nameZh: "澳大利亚悉尼",
+    displayNameZh: "澳大利亚新南威尔士州悉尼",
     lat: -33.8688,
     lng: 151.2093,
   },
@@ -695,13 +721,14 @@ export async function geocodeLocation(
     );
   });
   if (matched.length > 0) {
+    const preferZh = isCjk || Boolean(options?.language?.toLowerCase().startsWith("zh"));
     const result = matched.slice(0, limit).map((p) => {
       const box = p.bounds
         ? clampBoundingBox(p.bounds[0][0], p.bounds[0][1], p.bounds[1][0], p.bounds[1][1])
         : squarePolygonFromCenter(p.lng, p.lat);
       return {
-        name: p.name,
-        displayName: p.displayName,
+        name: preferZh ? p.nameZh : p.name,
+        displayName: preferZh ? p.displayNameZh : p.displayName,
         lat: p.lat,
         lng: p.lng,
         bounds: box.bounds,

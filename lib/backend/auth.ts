@@ -119,7 +119,7 @@ export async function resolveRequestContext(
             roleRow?.name ??
             (user.user_metadata?.full_name as string | undefined) ??
             user.email?.split("@")[0] ??
-            "User",
+            "用户",
           role,
           tier:
             (roleRow?.subscription_tier as RequestAuthContext["tier"] | undefined) ??
