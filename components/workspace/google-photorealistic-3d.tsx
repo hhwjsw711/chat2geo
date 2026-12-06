@@ -174,7 +174,7 @@ function loadGoogleMapsJs(apiKey: string): Promise<void> {
     script.defer = true;
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
       apiKey
-    )}&v=beta&libraries=maps3d&loading=async&callback=__chat2geoGmaps3dInit`;
+    )}&v=beta&libraries=maps3d&language=zh-CN&region=CN&loading=async&callback=__chat2geoGmaps3dInit`;
     script.onload = () => waitForImportLibrary();
     script.onerror = () => finishErr("无法加载 Google 3D 地图脚本。");
     document.head.appendChild(script);
@@ -496,6 +496,8 @@ export default function GooglePhotorealistic3D({
           range: zoomToRangeMeters(cam.zoom, cam.lat),
           tilt: Math.max(0, Math.min(67.5, cam.tilt)),
           heading: normalizedHeading,
+          language: "zh-CN",
+          region: "CN",
           mode:
             activeMode === "satellite"
               ? (maps3d.MapMode?.SATELLITE ?? "SATELLITE")

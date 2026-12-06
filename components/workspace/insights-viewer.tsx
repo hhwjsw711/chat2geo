@@ -52,6 +52,7 @@ import { convertAnalysisLayerToStudioLayer } from "@/lib/studio-geoprocessing";
 import {
   fetchViewportAttribution,
   formatAttributionHtml,
+  getBasemapPreviewUrl,
   getBasemapTileUrlTemplate,
   updateMapAttributionElement,
 } from "@/lib/geospatial/basemap-attribution";
@@ -171,19 +172,19 @@ const BASEMAP_CARDS: Array<{
     id: "satellite",
     label: "卫星影像",
     title: "航空与卫星影像",
-    previewUrl: "/api/services/google-maps/basemaps/satellite?z=6&x=18&y=24",
+    previewUrl: getBasemapPreviewUrl("satellite"),
   },
   {
     id: "roadmap",
     label: "街道地图",
     title: "道路与地名标注",
-    previewUrl: "/api/services/google-maps/basemaps/roadmap?z=6&x=18&y=24",
+    previewUrl: getBasemapPreviewUrl("roadmap"),
   },
   {
     id: "hybrid",
     label: "混合视图",
     title: "带标注的卫星影像",
-    previewUrl: "/api/services/google-maps/basemaps/hybrid?z=6&x=18&y=24",
+    previewUrl: getBasemapPreviewUrl("hybrid"),
   },
 ];
 

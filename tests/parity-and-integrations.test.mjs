@@ -1236,6 +1236,38 @@ test("25. Basemap tiles, geocoder/places defaults, and Paddle checkout default t
   assert.ok(getBasemapTileUrlTemplate("hybrid").includes("lang=zh-CN"));
   assert.ok(getBasemapPreviewUrl("satellite").includes("lang=zh-CN"));
 
+  // Workspace & Studio basemap pickers must use getBasemapPreviewUrl (no hardcoded non-lang URLs)
+  for (const rel of [
+    "components/workspace/insights-viewer.tsx",
+    "components/studio/studio-ribbon.tsx",
+  ]) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.ok(
+      src.includes('getBasemapPreviewUrl("satellite")') &&
+        src.includes('getBasemapPreviewUrl("roadmap")') &&
+        src.includes('getBasemapPreviewUrl("hybrid")'),
+      `${rel} must use getBasemapPreviewUrl for all basemap picker previews`
+    );
+    assert.ok(
+      !src.includes("/api/services/google-maps/basemaps/"),
+      `${rel} must not hardcode basemap preview URLs without lang=zh-CN`
+    );
+  }
+
+  // 3D photorealistic basemap must configure Simplified Chinese (zh-CN / CN)
+  const map3dSrc = fs.readFileSync(
+    path.join(ROOT, "components/workspace/google-photorealistic-3d.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    map3dSrc.includes("&language=zh-CN&region=CN"),
+    "google-photorealistic-3d.tsx must pass language=zh-CN&region=CN to Maps JS API script"
+  );
+  assert.ok(
+    map3dSrc.includes('language: "zh-CN"') && map3dSrc.includes('region: "CN"'),
+    "google-photorealistic-3d.tsx must set language and region on Map3DElement"
+  );
+
   // 2. Geocoder & Places default to zh-CN even when query is Latin/English and options.language is omitted
   const prevFetch = globalThis.fetch;
   const prevGoogleKey = process.env.GOOGLE_MAPS_API_KEY;

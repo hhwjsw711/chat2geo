@@ -37,6 +37,7 @@ import {
   exportLayerToFile,
   loadLocalFileToLayer,
 } from "@/lib/studio-geoprocessing";
+import { getBasemapPreviewUrl } from "@/lib/geospatial/basemap-attribution";
 
 export interface StudioMapActions {
   zoomIn: () => void;
@@ -60,19 +61,19 @@ const BASEMAP_ITEMS: Array<{
     id: "satellite",
     label: "卫星影像",
     description: "航拍与卫星影像",
-    previewUrl: "/api/services/google-maps/basemaps/satellite?z=6&x=18&y=24",
+    previewUrl: getBasemapPreviewUrl("satellite"),
   },
   {
     id: "roadmap",
     label: "街道地图",
     description: "道路与地名标注",
-    previewUrl: "/api/services/google-maps/basemaps/roadmap?z=6&x=18&y=24",
+    previewUrl: getBasemapPreviewUrl("roadmap"),
   },
   {
     id: "hybrid",
     label: "混合底图",
     description: "卫星影像叠加标注",
-    previewUrl: "/api/services/google-maps/basemaps/hybrid?z=6&x=18&y=24",
+    previewUrl: getBasemapPreviewUrl("hybrid"),
   },
 ];
 
