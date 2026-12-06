@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { flushSupabaseSyncs, updateSelfHostedBilling } from "@/lib/backend/store";
+import {
+  flushSupabaseSyncs,
+  hydrateUserStoreIfNeeded,
+  updateSelfHostedBilling,
+} from "@/lib/backend/store";
 import {
   claimPaddleEvent,
   releasePaddleEvent,
@@ -62,6 +66,10 @@ export async function POST(request: Request) {
 
   let shouldFlush = false;
   try {
+    if (userId) {
+      await hydrateUserStoreIfNeeded(userId, true);
+    }
+
     if (userId && customerId) {
       setPaddleCustomerId(userId, customerId);
     }

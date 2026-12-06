@@ -103,6 +103,31 @@ export async function createPaddleTransaction(params: {
   };
 }
 
+export async function findPaddleCustomerIdByEmail(
+  config: PaddleRuntimeConfig,
+  email: string
+): Promise<string | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+  const res = await fetch(
+    `${config.baseUrl}/customers?email=${encodeURIComponent(normalized)}`,
+    {
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) return null;
+  const payload = (await res.json().catch(() => ({}))) as {
+    data?: Array<{ id?: string; email?: string; status?: string }>;
+  };
+  const match = (payload.data ?? []).find(
+    (c) => typeof c.id === "string" && c.status !== "archived"
+  );
+  return match?.id ?? null;
+}
+
 export async function createPaddlePortalSession(
   config: PaddleRuntimeConfig,
   customerId: string

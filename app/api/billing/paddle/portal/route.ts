@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
-import { getPaddleCustomerId } from "@/lib/backend/protocol-store";
-import { createPaddlePortalSession, getPaddleConfig } from "@/lib/billing/paddle";
+import { getPaddleCustomerId, setPaddleCustomerId } from "@/lib/backend/protocol-store";
+import {
+  createPaddlePortalSession,
+  findPaddleCustomerIdByEmail,
+  getPaddleConfig,
+} from "@/lib/billing/paddle";
 
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -20,7 +24,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const customerId = getPaddleCustomerId(ctx.userId);
+  let customerId = getPaddleCustomerId(ctx.userId);
+  if (!customerId && ctx.email) {
+    customerId = await findPaddleCustomerIdByEmail(config, ctx.email).catch(() => null);
+    if (customerId) {
+      setPaddleCustomerId(ctx.userId, customerId);
+    }
+  }
   if (!customerId) {
     return NextResponse.json(
       { error: "No active Paddle customer profile found for this account." },
