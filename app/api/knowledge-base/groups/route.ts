@@ -7,6 +7,7 @@ import {
   getUsageSummary,
   listDocumentGroups,
 } from "@/lib/backend/store";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     if (usage.knowledgeBaseDocsLimit <= 0) {
       return NextResponse.json(
         {
-          error: `Knowledge Base is not available on the ${usage.plan} plan. Upgrade to Pro or Enterprise.`,
+          error: `当前${formatPlanLabelZh(usage.plan)}套餐暂不支持知识库功能，请升级至专业版或企业版。`,
         },
         { status: 403 }
       );

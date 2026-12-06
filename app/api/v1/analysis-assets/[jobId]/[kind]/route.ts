@@ -8,6 +8,7 @@ import {
   incrementUsage,
 } from "@/lib/backend/store";
 import { renderReportToStandaloneHtml } from "@/lib/geospatial/report-composer";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 const EXPORT_BILLABLE_KINDS = new Set(["geojson", "csv", "report-html"]);
 
@@ -44,7 +45,7 @@ export async function GET(
     if (usage.exportCreditsLimit <= 0) {
       return apiV1Error(
         "PLAN_UPGRADE_REQUIRED",
-        `Asset export is not available on the ${usage.plan} plan. Upgrade to Essentials or Pro.`,
+        `当前${formatPlanLabelZh(usage.plan)}套餐暂不支持成果导出，请升级至入门版或专业版。`,
         403,
         { rateKey: ctx.userId, requestId }
       );
@@ -52,7 +53,7 @@ export async function GET(
     if (usage.exportCreditsUsed >= usage.exportCreditsLimit) {
       return apiV1Error(
         "QUOTA_EXCEEDED",
-        `Export credits quota exceeded (${usage.exportCreditsUsed}/${usage.exportCreditsLimit}).`,
+        `导出积分已用完（${usage.exportCreditsUsed}/${usage.exportCreditsLimit}）。`,
         402,
         { rateKey: ctx.userId, requestId }
       );

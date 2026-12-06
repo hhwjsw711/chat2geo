@@ -3,6 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { area as turfArea } from "@turf/turf";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 import type {
   AnalysisMapLayer,
   GeoRetinaReport,
@@ -2520,13 +2521,7 @@ export function assertRoiWithinAreaLimit(
     return { ok: true, areaSqKm };
   }
   if (areaSqKm > usage.maxAreaSqKm) {
-    const planLabelMap: Record<string, string> = {
-      Trial: "免费试用",
-      Essentials: "入门版",
-      Pro: "专业版",
-      Enterprise: "企业版",
-    };
-    const planLabel = planLabelMap[usage.plan] ?? usage.plan;
+    const planLabel = formatPlanLabelZh(usage.plan);
     return {
       ok: false,
       areaSqKm,

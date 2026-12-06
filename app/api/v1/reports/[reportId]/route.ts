@@ -6,6 +6,7 @@ import {
   getUsageSummary,
   updateReportVisibility,
 } from "@/lib/backend/store";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 export async function GET(
   request: Request,
@@ -91,7 +92,7 @@ export async function PATCH(
     if (usage.chatSharesLimit <= 0) {
       return apiV1Error(
         "PLAN_UPGRADE_REQUIRED",
-        `Public report sharing is not available on the ${usage.plan} plan. Upgrade to Essentials or Pro to share reports.`,
+        `当前${formatPlanLabelZh(usage.plan)}套餐暂不支持公开分享报告，请升级至入门版或专业版。`,
         403,
         { rateKey: ctx.userId }
       );
@@ -99,7 +100,7 @@ export async function PATCH(
     if (usage.chatSharesCount >= usage.chatSharesLimit) {
       return apiV1Error(
         "QUOTA_EXCEEDED",
-        `Shared reports limit reached (${usage.chatSharesCount}/${usage.chatSharesLimit}). Unpublish an existing report or upgrade your plan.`,
+        `公开分享报告数量已达上限（${usage.chatSharesCount}/${usage.chatSharesLimit}），请取消已有分享或升级套餐。`,
         402,
         { rateKey: ctx.userId }
       );

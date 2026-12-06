@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Scheduled tasks require an Essentials, Pro, or Enterprise plan. Please upgrade to automate analyses.",
+            "定时任务功能仅向入门版、专业版或企业版套餐开放，请升级套餐后启用自动化分析。",
         },
         { status: 403 }
       );

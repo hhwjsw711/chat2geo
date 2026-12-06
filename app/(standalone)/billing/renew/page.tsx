@@ -11,6 +11,7 @@ import {
 import { useUserStore } from "@/stores/use-user-profile-store";
 import type { BackendUsageSummary } from "@/lib/backend/types";
 import { formatShortDateUtc } from "@/lib/utils/date-format";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 import { openPaddleTransactionCheckout } from "@/lib/billing/paddle-client";
 
 const ESSENTIALS_FEATURES = [
@@ -81,8 +82,11 @@ export default function BillingRenewPage() {
     rawPlan.toLowerCase() === "trial"
       ? billingMeta?.tier || "Essentials"
       : rawPlan;
+  const currentPlanLabel = formatPlanLabelZh(currentPlan);
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
-  const isEssentialsCurrent = currentPlan.toLowerCase() === "essentials";
+  const isEssentialsCurrent =
+    currentPlan.toLowerCase() === "essentials" ||
+    currentPlan.toLowerCase() === "essential";
   const isProCurrent = currentPlan.toLowerCase() === "pro";
   const isEnterpriseCurrent = currentPlan.toLowerCase() === "enterprise";
 
@@ -251,7 +255,7 @@ export default function BillingRenewPage() {
               <p className="max-w-xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
                 欢迎回来。您可以续订当前的{" "}
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                  {currentPlan}
+                  {currentPlanLabel}
                 </span>{" "}
                 套餐，或选择其他版本。
               </p>
@@ -265,7 +269,7 @@ export default function BillingRenewPage() {
               </span>
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                  {currentPlan}
+                  {currentPlanLabel}
                 </span>
                 {licenseEnd ? ` · 到期日 ${formatShortDateUtc(licenseEnd)}` : ""}
               </span>

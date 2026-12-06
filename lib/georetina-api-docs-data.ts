@@ -145,7 +145,7 @@ curl -X POST "{{BASE_URL}}/analyses" \\
           <tr><td class="px-3 py-2">${methodBadge("GET")} / ${methodBadge("POST")}</td><td class="px-3 py-2">/api/knowledge-base/documents</td><td class="px-3 py-2">read / write</td><td class="px-3 py-2 font-sans text-muted-foreground">列出或上传 PDF/DOCX/TXT/MD/CSV/GeoJSON 文档</td></tr>
           <tr><td class="px-3 py-2">${methodBadge("GET")} / ${methodBadge("PATCH")} / ${methodBadge("DELETE")}</td><td class="px-3 py-2">/api/knowledge-base/documents/{id}</td><td class="px-3 py-2">read / write</td><td class="px-3 py-2 font-sans text-muted-foreground">读取文档全文、重命名/移动分组或删除文档</td></tr>
           <tr><td class="px-3 py-2">${methodBadge("POST")}</td><td class="px-3 py-2">/api/knowledge-base/search</td><td class="px-3 py-2">read</td><td class="px-3 py-2 font-sans text-muted-foreground">在已索引的知识库文档中执行 RAG 关键词检索</td></tr>
-          <tr><td class="px-3 py-2">${methodBadge("GET")} / ${methodBadge("POST")}</td><td class="px-3 py-2">/api/tasks</td><td class="px-3 py-2">analyses:read / analyses:write</td><td class="px-3 py-2 font-sans text-muted-foreground">列出定时任务或创建周期性 Cron 计划（Essentials 及以上套餐）</td></tr>
+          <tr><td class="px-3 py-2">${methodBadge("GET")} / ${methodBadge("POST")}</td><td class="px-3 py-2">/api/tasks</td><td class="px-3 py-2">analyses:read / analyses:write</td><td class="px-3 py-2 font-sans text-muted-foreground">列出定时任务或创建周期性 Cron 计划（入门版及以上套餐）</td></tr>
           <tr><td class="px-3 py-2">${methodBadge("POST")}</td><td class="px-3 py-2">/api/tasks/{id}/run</td><td class="px-3 py-2">analyses:write</td><td class="px-3 py-2 font-sans text-muted-foreground">立即手动执行一次定时分析任务</td></tr>
           <tr><td class="px-3 py-2">${methodBadge("GET")} / ${methodBadge("POST")}</td><td class="px-3 py-2">/api/mcp</td><td class="px-3 py-2">mcp</td><td class="px-3 py-2 font-sans text-muted-foreground">Model Context Protocol（JSON-RPC 2.0）工具服务端点</td></tr>
         </tbody>
@@ -361,7 +361,7 @@ curl -s -X PATCH "{{ORIGIN}}/api/knowledge-base/documents/$DOC_ID" \\
   -d '{"name": "2026 Floodplain Baseline.pdf", "groupId": null}'`)}
 
     <h3 id="tasks-api" class="scroll-mt-20 text-base font-semibold">定时任务与手动触发</h3>
-    ${codeBlock(`# 创建每周周期性分析计划（Essentials / Pro / Enterprise）
+    ${codeBlock(`# 创建每周周期性分析计划（入门版 / 专业版 / 企业版）
 curl -s -X POST "{{ORIGIN}}/api/tasks" \\
   -H "Authorization: Bearer $CHAT2GEO_API_KEY" \\
   -H "Content-Type: application/json" \\

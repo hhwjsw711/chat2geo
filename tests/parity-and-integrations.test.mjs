@@ -907,6 +907,25 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
       `insights-viewer.tsx ROI_SOURCE_DISPLAY_LABELS must map ${key}`
     );
   }
+
+  // Canonical plan codes (including singular/lowercase variants) must always localize to Chinese in UI
+  const { formatPlanLabelZh } = await import("../lib/utils/plan-labels.ts");
+  assert.equal(formatPlanLabelZh("Essentials"), "入门版");
+  assert.equal(formatPlanLabelZh("essentials"), "入门版");
+  assert.equal(formatPlanLabelZh("Essential"), "入门版");
+  assert.equal(formatPlanLabelZh("Pro"), "专业版");
+  assert.equal(formatPlanLabelZh("Enterprise"), "企业版");
+  assert.equal(formatPlanLabelZh("Trial"), "免费试用");
+  assert.equal(formatPlanLabelZh(null), "—");
+
+  const billingRenewSrc = fs.readFileSync(
+    path.join(ROOT, "app/(standalone)/billing/renew/page.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    !billingRenewSrc.includes("{currentPlan}"),
+    "billing/renew/page.tsx must render localized currentPlanLabel instead of raw {currentPlan}"
+  );
 });
 
 

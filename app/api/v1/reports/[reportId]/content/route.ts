@@ -13,6 +13,7 @@ import {
   getUsageSummary,
   incrementUsage,
 } from "@/lib/backend/store";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 export async function GET(
   request: Request,
@@ -42,7 +43,7 @@ export async function GET(
       if (usage.exportCreditsLimit <= 0) {
         return apiV1Error(
           "PLAN_UPGRADE_REQUIRED",
-          `Report export is not available on the ${usage.plan} plan.`,
+          `当前${formatPlanLabelZh(usage.plan)}套餐暂不支持报告导出，请升级至入门版或专业版。`,
           403,
           { rateKey: ctx.userId }
         );
@@ -50,7 +51,7 @@ export async function GET(
       if (usage.exportCreditsUsed >= usage.exportCreditsLimit) {
         return apiV1Error(
           "QUOTA_EXCEEDED",
-          `Export credits quota exceeded (${usage.exportCreditsUsed}/${usage.exportCreditsLimit}).`,
+          `导出积分已用完（${usage.exportCreditsUsed}/${usage.exportCreditsLimit}）。`,
           402,
           { rateKey: ctx.userId }
         );

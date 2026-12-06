@@ -77,8 +77,7 @@ export async function POST(request: Request) {
   if (ctx.role !== "ADMIN" && usage.plan === "Trial") {
     return NextResponse.json(
       {
-        error:
-          "API keys are not available on the Trial plan. Upgrade to Essentials or higher.",
+        error: "免费试用套餐暂不支持 API 密钥功能，请升级至入门版或更高套餐。",
         code: "PLAN_UPGRADE_REQUIRED",
       },
       { status: 403 }

@@ -13,6 +13,7 @@ import {
   formatFullDateUtc,
   formatShortMonthDayUtc,
 } from "@/lib/utils/date-format";
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 function calcPct(used: number, limit: number): number {
   if (limit <= 0) return 0;
@@ -73,24 +74,15 @@ export default function UsagePage() {
     }
   }, []);
 
-  const PLAN_LABELS_ZH: Record<string, string> = {
-    trial: "免费试用",
-    essentials: "入门版",
-    starter: "入门版",
-    pro: "专业版",
-    enterprise: "企业版",
-  };
   const plan = usage?.plan ?? (isLoading ? "Loading" : "Essentials");
-  const normalizedPlan = plan.toLowerCase();
+  const normalizedPlan = plan.trim().toLowerCase();
   const isTrialView = normalizedPlan === "trial";
   const displayPlanLabel =
     plan === "Loading"
       ? "加载中..."
       : isTrialView
       ? "入门版套餐"
-      : PLAN_LABELS_ZH[normalizedPlan]
-      ? `${PLAN_LABELS_ZH[normalizedPlan]}套餐`
-      : `${plan} 套餐`;
+      : `${formatPlanLabelZh(plan)}套餐`;
   const licenseStart = usage?.licenseStart || storeLicenseStart || "";
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
 

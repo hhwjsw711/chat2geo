@@ -53,16 +53,7 @@ import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import { useUserStore } from "@/stores/use-user-profile-store";
 import { resetChatStores } from "@/utils/reset-chat-stores";
-
-const PLAN_LABELS_ZH: Record<string, string> = {
-  Trial: "免费试用",
-  Essentials: "入门版",
-  Free: "免费版",
-  Starter: "入门版",
-  Pro: "专业版",
-  Team: "团队版",
-  Enterprise: "企业版",
-};
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 const NAV_ITEMS: Array<{
   label: string;
@@ -225,10 +216,10 @@ export default function MainSidebar() {
       .catch(() => {});
   }, [pathname]);
 
-  const isTrialPlan = !currentPlan || currentPlan === "Trial";
+  const isTrialPlan = !currentPlan || currentPlan.trim().toLowerCase() === "trial";
   const planCardTitle = isTrialPlan
     ? "免费试用"
-    : `${PLAN_LABELS_ZH[currentPlan] ?? currentPlan}套餐`;
+    : `${formatPlanLabelZh(currentPlan)}套餐`;
   const planCardCta = isTrialPlan ? "立即订阅" : "管理套餐";
 
   const licenseStats = mounted

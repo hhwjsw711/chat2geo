@@ -49,16 +49,7 @@ import {
   formatShortDateUtc,
 } from "@/lib/utils/date-format";
 import { Moon, CheckCircle2, KeyRound } from "lucide-react";
-
-const PLAN_LABELS_ZH: Record<string, string> = {
-  Trial: "免费试用",
-  Essentials: "入门版",
-  Free: "免费版",
-  Starter: "入门版",
-  Pro: "专业版",
-  Team: "团队版",
-  Enterprise: "企业版",
-};
+import { formatPlanLabelZh } from "@/lib/utils/plan-labels";
 
 const ROLE_LABELS_ZH: Record<string, string> = {
   ADMIN: "管理员",
@@ -665,9 +656,7 @@ export default function SettingsModal() {
                           </div>
                         </div>
                         <span className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium bg-foreground/5 text-muted-foreground">
-                          {accountPlan
-                            ? (PLAN_LABELS_ZH[accountPlan] ?? accountPlan)
-                            : "—"}
+                          {formatPlanLabelZh(accountPlan)}
                         </span>
                       </div>
 
