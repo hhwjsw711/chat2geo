@@ -795,11 +795,27 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     "凉山彝族自治州"
   );
   assert.equal(
+    extractLocationFromPrompt("分析凉山彝族自治州整州 2024 年野火风险"),
+    "凉山彝族自治州"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析黔东南苗族侗族自治州从江县 2024 年森林覆盖率"),
+    "黔东南苗族侗族自治州从江县"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析西双版纳傣族自治州景洪市 2024 年森林覆盖率"),
+    "西双版纳傣族自治州景洪市"
+  );
+  assert.equal(
     extractLocationFromPrompt("对比盐城市和新疆维吾尔自治区 2024 年土地覆盖"),
     "盐城市"
   );
   assert.equal(
     extractLocationFromPrompt("温州市至宁波市 2024 年热岛效应"),
+    "温州市"
+  );
+  assert.equal(
+    extractLocationFromPrompt("温州市比宁波市 2024 年热岛更严重"),
     "温州市"
   );
   assert.equal(
