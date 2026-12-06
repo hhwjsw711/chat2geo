@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { flushSupabaseSyncs, updateSelfHostedBilling } from "@/lib/backend/store";
-import { setPaddleCustomerId } from "@/lib/backend/protocol-store";
+import {
+  hasProcessedPaddleEvent,
+  markPaddleEventProcessed,
+  setPaddleCustomerId,
+} from "@/lib/backend/protocol-store";
 import { getPaddleConfig, verifyPaddleWebhookSignature } from "@/lib/billing/paddle";
 
 interface PaddleWebhookPayload {
+  event_id?: string;
   event_type?: string;
   data?: {
     id?: string;
@@ -44,7 +49,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
   }
 
+  const eventId = typeof event.event_id === "string" ? event.event_id.trim() : "";
   const eventType = event.event_type ?? "";
+  if (eventId && hasProcessedPaddleEvent(eventId)) {
+    return NextResponse.json({ received: true, duplicate: true, eventId, eventType });
+  }
+
   const custom = event.data?.custom_data;
   const userId = typeof custom?.userId === "string" ? custom.userId : null;
   const customerId =
@@ -89,5 +99,9 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({ received: true, eventType });
+  if (eventId) {
+    markPaddleEventProcessed(eventId);
+  }
+
+  return NextResponse.json({ received: true, eventId: eventId || null, eventType });
 }

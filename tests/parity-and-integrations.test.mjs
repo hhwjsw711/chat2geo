@@ -194,12 +194,81 @@ test("Paddle Billing v2 HMAC-SHA256 webhook verification enforces signature and 
   );
 });
 
-test("OAuth CSRF state generator and constant-time verifier work for Google Drive & OneDrive", async () => {
-  const { generateOAuthState, verifyOAuthState } = await import("../lib/integrations/oauth.ts");
+test("OAuth CSRF state generator, constant-time verifier, and refresh helper work for Google Drive & OneDrive", async () => {
+  const { generateOAuthState, verifyOAuthState, refreshOAuthAccessToken } = await import(
+    "../lib/integrations/oauth.ts"
+  );
   const state = generateOAuthState();
   assert.ok(state.length >= 32, "OAuth state should have strong entropy");
   assert.equal(verifyOAuthState(state, state), true);
   assert.equal(verifyOAuthState(state, state + "x"), false);
   assert.equal(verifyOAuthState(null, state), false);
   assert.equal(verifyOAuthState("", ""), false);
+  assert.equal(typeof refreshOAuthAccessToken, "function");
+});
+
+test("Paddle webhook deduplicates retried event_id without double-crediting", async () => {
+  const os = await import("node:os");
+  const prevDir = process.env.CHAT2GEO_DATA_DIR;
+  const prevSecret = process.env.PADDLE_WEBHOOK_SECRET;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "chat2geo-paddle-idemp-"));
+  process.env.CHAT2GEO_DATA_DIR = tmpDir;
+  process.env.PADDLE_WEBHOOK_SECRET = "pdl_ntfset_idemp_secret_999";
+
+  try {
+    const { POST } = await import("../app/api/billing/paddle/webhook/route.ts");
+    const { getUsageSummary } = await import("../lib/backend/store.ts");
+    const userId = "00000000-0000-4000-8000-000000000099";
+    const before = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
+
+    const payload = JSON.stringify({
+      event_id: "evt_01_duplicate_credit_test",
+      event_type: "transaction.completed",
+      data: {
+        id: "txn_01_dup",
+        customer_id: "ctm_01_dup",
+        status: "completed",
+        custom_data: { userId, creditPack: 50 },
+      },
+    });
+    const ts = Math.floor(Date.now() / 1000);
+    const sig = crypto
+      .createHmac("sha256", process.env.PADDLE_WEBHOOK_SECRET)
+      .update(`${ts}:${payload}`)
+      .digest("hex");
+
+    const makeReq = () =>
+      new Request("http://localhost:3000/api/billing/paddle/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "paddle-signature": `ts=${ts};h1=${sig}`,
+        },
+        body: payload,
+      });
+
+    const first = await POST(makeReq());
+    assert.equal(first.status, 200);
+    const firstJson = await first.json();
+    assert.equal(firstJson.received, true);
+    assert.equal(firstJson.duplicate, undefined);
+
+    const afterFirst = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
+    assert.equal(afterFirst, before + 50, "First delivery must credit +50");
+
+    const second = await POST(makeReq());
+    assert.equal(second.status, 200);
+    const secondJson = await second.json();
+    assert.equal(secondJson.received, true);
+    assert.equal(secondJson.duplicate, true);
+
+    const afterSecond = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
+    assert.equal(afterSecond, afterFirst, "Retried event_id must NOT double-credit");
+  } finally {
+    if (prevDir === undefined) delete process.env.CHAT2GEO_DATA_DIR;
+    else process.env.CHAT2GEO_DATA_DIR = prevDir;
+    if (prevSecret === undefined) delete process.env.PADDLE_WEBHOOK_SECRET;
+    else process.env.PADDLE_WEBHOOK_SECRET = prevSecret;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -127,6 +127,39 @@ export async function exchangeAuthorizationCode(
   return payload as OAuthTokenResponse;
 }
 
+export async function refreshOAuthAccessToken(
+  config: OAuthConfig,
+  refreshToken: string
+): Promise<OAuthTokenResponse> {
+  const body = new URLSearchParams({
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+  if (config.provider === "microsoft-onedrive") {
+    body.set("scope", config.scopes.join(" "));
+  }
+  const res = await fetch(config.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+    cache: "no-store",
+  });
+  const payload = (await res.json().catch(() => ({}))) as Partial<OAuthTokenResponse> & {
+    error?: string;
+    error_description?: string;
+  };
+  if (!res.ok || !payload.access_token) {
+    throw new Error(
+      payload.error_description ||
+        payload.error ||
+        `OAuth token refresh failed (${res.status})`
+    );
+  }
+  return payload as OAuthTokenResponse;
+}
+
 export async function fetchGoogleAccountEmail(accessToken: string): Promise<string | null> {
   const res = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
     headers: { Authorization: `Bearer ${accessToken}` },

@@ -72,6 +72,7 @@ interface ProtocolStoreData {
   projectShares: ProjectShareRecord[];
   chatViewedAt: Record<string, string>;
   paddleCustomers: Record<string, string>;
+  processedPaddleEventIds: string[];
 }
 
 const EMPTY_DATA: ProtocolStoreData = {
@@ -82,6 +83,7 @@ const EMPTY_DATA: ProtocolStoreData = {
   projectShares: [],
   chatViewedAt: {},
   paddleCustomers: {},
+  processedPaddleEventIds: [],
 };
 
 let cachedDir: string | null = null;
@@ -123,6 +125,9 @@ function readStore(): ProtocolStoreData {
         projectShares: Array.isArray(parsed.projectShares) ? parsed.projectShares : [],
         chatViewedAt: parsed.chatViewedAt && typeof parsed.chatViewedAt === "object" ? parsed.chatViewedAt : {},
         paddleCustomers: parsed.paddleCustomers && typeof parsed.paddleCustomers === "object" ? parsed.paddleCustomers : {},
+        processedPaddleEventIds: Array.isArray(parsed.processedPaddleEventIds)
+          ? parsed.processedPaddleEventIds.filter((id): id is string => typeof id === "string")
+          : [],
       };
       return cachedData;
     }
@@ -441,4 +446,20 @@ export function setPaddleCustomerId(userId: string, customerId: string): void {
 
 export function getPaddleCustomerId(userId: string): string | null {
   return readStore().paddleCustomers[userId] ?? null;
+}
+
+export function hasProcessedPaddleEvent(eventId: string): boolean {
+  if (!eventId) return false;
+  return readStore().processedPaddleEventIds.includes(eventId);
+}
+
+export function markPaddleEventProcessed(eventId: string): void {
+  if (!eventId) return;
+  const data = readStore();
+  if (data.processedPaddleEventIds.includes(eventId)) return;
+  data.processedPaddleEventIds.push(eventId);
+  if (data.processedPaddleEventIds.length > 500) {
+    data.processedPaddleEventIds = data.processedPaddleEventIds.slice(-500);
+  }
+  writeStore(data);
 }

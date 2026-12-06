@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { CalendarDateIcon } from "@/components/icons/georetina-icons";
 import { useButtonsStore } from "@/stores/use-buttons-store";
 import { useUserStore } from "@/stores/use-user-profile-store";
@@ -58,6 +59,18 @@ export default function UsagePage() {
   useEffect(() => {
     setMounted(true);
     void loadUsage();
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("checkout") === "success") {
+        toast.success("Payment completed — your plan and credits are syncing.");
+        void useUserStore.getState().fetchAndSetUsage();
+        params.delete("checkout");
+        const nextUrl = `${window.location.pathname}${
+          params.toString() ? `?${params.toString()}` : ""
+        }`;
+        window.history.replaceState({}, "", nextUrl);
+      }
+    }
   }, []);
 
   const plan = usage?.plan ?? (isLoading ? "Loading" : "Essentials");

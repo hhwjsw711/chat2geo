@@ -3,7 +3,6 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type EarthEngine = any;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let cached: EarthEngine | null = null;
 
 // Obtain the module-scoped CJS require through eval: statically invisible
@@ -11,7 +10,6 @@ let cached: EarthEngine | null = null;
 // module's scope where `require` refers to the CJS loader of the compiled
 // output. Falls back to undefined in ESM-native contexts (browser/tests),
 // which is fine — those contexts never reach a GEE call.
-// eslint-disable-next-line no-eval
 const evalRequire: ((id: string) => unknown) | undefined = eval(
   "typeof require === 'function' ? require : undefined"
 );
@@ -36,9 +34,7 @@ function resolveEe(): EarthEngine {
  * A lazily-initialized stand-in for the `ee` default export. Property
  * access triggers the actual package require (cached afterwards).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function lazyEe(): EarthEngine {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new Proxy(
     {},
     {

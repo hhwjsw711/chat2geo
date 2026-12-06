@@ -600,7 +600,6 @@ export default function GooglePhotorealistic3D({
       mapElRef.current = null;
     };
     // Mount once with initial camera; external flyTo updates via cameraRevision effect below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKey]);
 
   // Sync mode changes (hybrid vs satellite)
