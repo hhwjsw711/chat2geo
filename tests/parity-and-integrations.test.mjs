@@ -689,6 +689,7 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     extractLocationFromPrompt,
     hasExplicitAnalysisIntent,
     isConceptualOrGreetingPrompt,
+    isExplicitEnglishPrompt,
   } = await import("../lib/geospatial/chat-prompt-intent.ts");
 
   const chatBoxSrc = fs.readFileSync(
@@ -741,12 +742,53 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     "中山市"
   );
   assert.equal(
+    extractLocationFromPrompt("分析盐城市 2024 年土地覆盖"),
+    "盐城市"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析聊城市 2024 年城市热岛效应"),
+    "聊城市"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析大城市 2024 年热岛效应"),
+    undefined
+  );
+  assert.equal(
     extractLocationFromPrompt("分析北京市朝阳区 2024 年热岛效应"),
     "北京市朝阳区"
   );
   assert.equal(
     extractLocationFromPrompt("分析上海市浦东新区 2020-2024 年土地覆盖变化"),
     "上海市浦东新区"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析天津市和平区 2024 年热岛效应"),
+    "天津市和平区"
+  );
+  // Multi-city comparison & generic scope modifiers must not merge into bogus compound regions
+  assert.equal(
+    extractLocationFromPrompt("对比上海市和北京市 2024 年热岛效应"),
+    "Beijing"
+  );
+  assert.equal(
+    extractLocationFromPrompt("北京市与上海市 2024 年土地覆盖对比"),
+    "Beijing"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析上海市周边地区 2024 年洪水风险"),
+    "Shanghai"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析深圳市全市 2024 年植被覆盖"),
+    "Shenzhen"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析杭州市各区 2024 年热岛效应"),
+    "Hangzhou"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析盐城市周边地区 2024 年洪水风险"),
+    "盐城市"
   );
   assert.equal(
     extractLocationFromPrompt("分析瓯江流域 2024 年洪水风险"),
@@ -780,12 +822,47 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     extractLocationFromPrompt("查看 @朝阳区试验田 2024 年土地覆盖"),
     undefined
   );
+  // Bracketed @[...] mentions with spaces must be stripped completely
+  assert.equal(
+    extractLocationFromPrompt("查看 @[试验田 北京] 2024 年土地覆盖"),
+    undefined
+  );
+  assert.equal(
+    isExplicitEnglishPrompt("/compose_insights @[Central Park, New York]"),
+    false
+  );
+  assert.equal(
+    isExplicitEnglishPrompt("Analyze urban heat island in Tokyo"),
+    true
+  );
 
   // Chinese greeting & conceptual prompts must be recognized without ASCII \b failures
   assert.equal(isConceptualOrGreetingPrompt("你好"), true);
   assert.equal(isConceptualOrGreetingPrompt("你能做什么？"), true);
   assert.equal(isConceptualOrGreetingPrompt("什么是 NDVI？"), true);
   assert.equal(isConceptualOrGreetingPrompt("分析当前区域的 NDVI 变化"), false);
+
+  // Canonical BackendRoiGeometry sources ("geocoded", "uploaded", "api") must have Chinese UI labels
+  const chatInputSrc = fs.readFileSync(
+    path.join(ROOT, "components/workspace/chat-input-v2.tsx"),
+    "utf8"
+  );
+  const insightsViewerSrc = fs.readFileSync(
+    path.join(ROOT, "components/workspace/insights-viewer.tsx"),
+    "utf8"
+  );
+  for (const key of ['"geocoded"', '"uploaded"', '"api"']) {
+    assert.ok(
+      chatInputSrc.includes(`case ${key}:`),
+      `chat-input-v2.tsx formatRoiSourceLabel must map ${key}`
+    );
+  }
+  for (const key of ["geocoded:", "uploaded:", "api:"]) {
+    assert.ok(
+      insightsViewerSrc.includes(key),
+      `insights-viewer.tsx ROI_SOURCE_DISPLAY_LABELS must map ${key}`
+    );
+  }
 });
 
 

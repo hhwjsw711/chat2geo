@@ -93,6 +93,10 @@ function formatRoiSourceLabel(source?: string): string {
       return "已附加";
     case "uploaded":
       return "本地上传";
+    case "geocoded":
+      return "地名解析";
+    case "api":
+      return "API 导入";
     case "arcgis":
       return "ArcGIS";
     case "google_drive":

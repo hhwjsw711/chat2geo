@@ -27,6 +27,7 @@ import {
   extractLocationFromPrompt,
   hasExplicitAnalysisIntent,
   isConceptualOrGreetingPrompt,
+  isExplicitEnglishPrompt,
 } from "@/lib/geospatial/chat-prompt-intent";
 import { composeGeoRetinaReport } from "@/lib/geospatial/report-composer";
 import { formatClockNow } from "@/lib/utils/date-format";
@@ -60,15 +61,6 @@ interface ChatV2RequestBody {
   attachedFiles?: AttachedFileSummary[];
   attachments?: AttachedFileSummary[];
   truncateFromMessageId?: string;
-}
-
-function isExplicitEnglishPrompt(prompt: string): boolean {
-  if (/[\u4e00-\u9fff]/.test(prompt)) return false;
-  const withoutCommands = prompt
-    .replace(/\/[a-z0-9_]+/gi, " ")
-    .replace(/\[@[^\]]+\]/g, " ")
-    .replace(/(^|\s)@[^\s]+/g, "$1 ");
-  return /[a-zA-Z]{2,}/.test(withoutCommands);
 }
 
 function formatWorkedLabelZh(elapsedSeconds: number): string {

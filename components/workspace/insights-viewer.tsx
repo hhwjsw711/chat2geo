@@ -200,10 +200,16 @@ const ATTRIBUTE_FIELD_LABELS: Record<string, string> = {
 };
 
 const ROI_SOURCE_DISPLAY_LABELS: Record<string, string> = {
-  drawn: "手绘",
-  generated: "自动生成",
+  drawn: "手动绘制",
+  generated: "系统生成",
+  geocoded: "地名解析",
+  uploaded: "本地上传",
+  api: "API 导入",
   arcgis: "ArcGIS",
-  attached: "上传附件",
+  attached: "已附加",
+  google_drive: "Google Drive",
+  onedrive: "Microsoft OneDrive",
+  saved: "已保存",
 };
 
 const GEOMETRY_TYPE_DISPLAY_LABELS: Record<string, string> = {
@@ -237,7 +243,7 @@ function formatAttributeDisplayValue(key: string, value: unknown): string {
   const raw = String(value ?? "");
   if (!raw) return "";
   if (key === "source") {
-    return ROI_SOURCE_DISPLAY_LABELS[raw] ?? raw;
+    return ROI_SOURCE_DISPLAY_LABELS[raw.trim().toLowerCase()] ?? raw;
   }
   if (key === "geometry_type") {
     return GEOMETRY_TYPE_DISPLAY_LABELS[raw] ?? raw;

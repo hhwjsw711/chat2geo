@@ -235,13 +235,49 @@ function isChineseLocationStopWord(cand: string): boolean {
   if (/^(?:生态|自然|重点|国家级)?(?:自然|生态)?保护区$/.test(cand)) {
     return true;
   }
-  if (/(?:大|中|小)?城市$/.test(cand)) {
+  if (
+    /^(?:特大|超大|大|中|小|中小|中等|主要|重点|核心|目标|典型|沿海|内陆|周边|其他|热点|示范|试点|样本|对比|海绵|森林|低碳|智慧|绿色|现代|生态)?城市$/.test(
+      cand
+    )
+  ) {
     return true;
   }
   if (hasExplicitAnalysisIntent(cand)) {
     return true;
   }
   return false;
+}
+
+function isInvalidCompoundSubPart(subPart: string): boolean {
+  if (!subPart || subPart.length < 2) return true;
+  if (/地区$/.test(subPart)) return true;
+  if (
+    /^(?:全|各|本|该|每|整|多|双|两|三|周边|附近|沿线|沿岸|近郊|远郊|主城|中心|核心|老城|城|市|辖|片|景|社|街|园|港|跨|环)(?:市|区|县|旗)$/.test(
+      subPart
+    )
+  ) {
+    return true;
+  }
+  if (/^(?:与|及|跟|或|至|到|往|向|从|比|对)/.test(subPart)) return true;
+  if (/^和[\u4e00-\u9fff]{2,4}(?:市|区|县)$/.test(subPart)) return true;
+  return isChineseLocationStopWord(subPart);
+}
+
+export function stripPromptMentions(prompt: string): string {
+  // Strip unreplaced template placeholders (e.g. [@研究区], [@your-region]),
+  // bracketed @mentions with spaces (e.g. @[试验田 北京], @[Central Park, New York]),
+  // and space-free @mentions (e.g. @我的试验田) without touching email addresses
+  return prompt
+    .replace(/\[@[^\]]+\]/g, " ")
+    .replace(/@\[[^\]]+\]/g, " ")
+    .replace(/(^|[\s，,。：:（(])@[^\s，,。？！?!）)\]]+/g, "$1 ");
+}
+
+export function isExplicitEnglishPrompt(prompt: string): boolean {
+  const withoutMentions = stripPromptMentions(prompt);
+  if (/[\u4e00-\u9fff]/.test(withoutMentions)) return false;
+  const withoutCommands = withoutMentions.replace(/\/[a-z0-9_]+/gi, " ");
+  return /[a-zA-Z]{2,}/.test(withoutCommands);
 }
 
 const KNOWN_CHINESE_FALLBACK_PLACES: string[] = [
@@ -288,11 +324,7 @@ const KNOWN_CHINESE_FALLBACK_PLACES: string[] = [
 ];
 
 export function extractLocationFromPrompt(prompt: string): string | undefined {
-  // Strip unreplaced template placeholders (e.g. [@研究区], [@your-region])
-  // and explicit @ROI mentions (e.g. @我的试验田) without touching email addresses
-  const cleanedPrompt = prompt
-    .replace(/\[@[^\]]+\]/g, " ")
-    .replace(/(^|[\s，,。：:（(])@[^\s，,。？！?!）)\]]+/g, "$1 ");
+  const cleanedPrompt = stripPromptMentions(prompt);
 
   // 1. Check explicit coordinate pair first (e.g. "40.7825, -73.966")
   const coordMatch = cleanedPrompt.match(/\b(-?\d{1,2}\.\d{2,})\s*,\s*(-?\d{1,3}\.\d{2,})\b/);
@@ -324,10 +356,17 @@ export function extractLocationFromPrompt(prompt: string): string | undefined {
     )
     .replace(/(?:研究|兴趣)区域?/g, " ");
 
-  const zhForSuffix = zhForLocation.replace(
-    /(?:请|帮我|给我)?(?:分析|统计|查看|评估|监测|检测|预测|查询|计算|绘制)(?:一下)?/g,
-    " "
-  );
+  const zhForSuffix = zhForLocation
+    .replace(
+      /(?:请|帮我|给我)?(?:分析|统计|查看|评估|监测|检测|预测|查询|计算|绘制|对比|比较|排查|筛查|识别|提取)(?:一下)?/g,
+      " "
+    )
+    .replace(
+      /(省|市|区|县|州)(?:周边地区|周边区域|附近地区|附近区域|全市|全区|全县|全省|各区|各县|各市|主城区|中心城区|建成区|近郊区|远郊区|郊区|城区|市区|辖区)/g,
+      "$1 "
+    )
+    .replace(/(省|市|区|县|州)(?:与|及|跟|或)/g, "$1 ")
+    .replace(/(省|市|区|县|州)和(?=[\u4e00-\u9fff]{2,5}(?:省|市|区|县|州))/g, "$1 ");
 
   // 2a. Specific Chinese compound administrative divisions (e.g. "北京市朝阳区", "丽水市莲都区", "上海市浦东新区")
   // Checked before known city patterns so district-level precision is not truncated to the parent city
@@ -339,14 +378,16 @@ export function extractLocationFromPrompt(prompt: string): string | undefined {
   for (const match of zhCompoundAdminMatches) {
     const parentPart = (match[1] || "")
       .replace(/^.*的/, "")
-      .replace(/^(?:在|对|关于|针对|围绕|年|春季|夏季|秋季|冬季|夏天|冬天|年度|今年|去年|最近|目前|当前|过去|未来)+/, "")
+      .replace(
+        /^(?:对比|比较|在|对|关于|针对|围绕|把|将|从|年|春季|夏季|秋季|冬季|夏天|冬天|年度|今年|去年|最近|目前|当前|过去|未来)+/,
+        ""
+      )
       .trim();
     const subPart = (match[2] || "").trim();
     if (
       parentPart.length >= 3 &&
-      subPart.length >= 2 &&
       !isChineseLocationStopWord(parentPart) &&
-      !isChineseLocationStopWord(subPart)
+      !isInvalidCompoundSubPart(subPart)
     ) {
       return `${parentPart}${subPart}`;
     }
