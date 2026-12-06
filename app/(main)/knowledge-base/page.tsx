@@ -553,7 +553,7 @@ export default function KnowledgeBasePage() {
               onSubmit={handleRagSearch}
               className="flex flex-wrap items-center gap-3"
             >
-              <div className="relative min-w-0 flex-1 max-w-md">
+              <div className="relative min-w-0 grow basis-[240px] max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
                   <SearchIcon size={16} strokeWidth={1.5} className="h-4 w-4" />
                 </span>

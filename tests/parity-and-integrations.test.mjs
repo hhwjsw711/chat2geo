@@ -1350,6 +1350,95 @@ test("25. Basemap tiles, geocoder/places defaults, and Paddle checkout default t
   );
 });
 
+test("26. Studio compact layout avoids embedded desktop misclassification, keeps map mounted, and guards narrow mobile layouts", async () => {
+  const { isStudioCompactViewport, useStudioStore } = await import(
+    "../stores/use-studio-store.ts"
+  );
 
+  const prevWindow = globalThis.window;
+  try {
+    // 1. Desktop embedded iframe (~579px wide inside 1440px top window) must NOT be compact
+    const desktopTop = { innerWidth: 1440 };
+    globalThis.window = { innerWidth: 579, top: desktopTop };
+    assert.equal(isStudioCompactViewport("embedded"), false);
+    assert.equal(isStudioCompactViewport("full"), true);
 
+    useStudioStore.getState().resetLayout("embedded");
+    let state = useStudioStore.getState();
+    assert.equal(state.compactLayout, false);
+    assert.equal(state.dockOpen, true);
+    useStudioStore.getState().setContentsOpen(true);
+    state = useStudioStore.getState();
+    assert.equal(state.contentsOpen, true);
+    assert.equal(state.dockOpen, true);
 
+    // 2. Mobile embedded iframe inside 390px top window IS compact
+    const mobileTop = { innerWidth: 390 };
+    globalThis.window = { innerWidth: 326, top: mobileTop };
+    assert.equal(isStudioCompactViewport("embedded"), true);
+
+    // 3. Desktop full Studio shrinking across 768px atomically collapses both panes so overlays never stack
+    const desktopFull = { innerWidth: 1440 };
+    desktopFull.top = desktopFull;
+    globalThis.window = desktopFull;
+    useStudioStore.getState().resetLayout("full");
+    state = useStudioStore.getState();
+    assert.equal(state.compactLayout, false);
+    assert.equal(state.contentsOpen, true);
+    assert.equal(state.dockOpen, true);
+
+    useStudioStore.getState().setCompactLayout(true);
+    state = useStudioStore.getState();
+    assert.equal(state.compactLayout, true);
+    assert.equal(state.contentsOpen, false);
+    assert.equal(state.dockOpen, false);
+
+    // First-click toggle opens Contents; opening Dock or a tool closes Contents exclusively
+    useStudioStore.getState().setContentsOpen(true);
+    assert.equal(useStudioStore.getState().contentsOpen, true);
+    assert.equal(useStudioStore.getState().dockOpen, false);
+
+    useStudioStore.getState().openToolInDock("buffer");
+    assert.equal(useStudioStore.getState().dockOpen, true);
+    assert.equal(useStudioStore.getState().contentsOpen, false);
+
+    useStudioStore.getState().setContentsOpen(true);
+    assert.equal(useStudioStore.getState().contentsOpen, true);
+    assert.equal(useStudioStore.getState().dockOpen, false);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+
+  // 4. StudioWorkbench renders a single StudioMapCanvas instance (never unmounts on resize)
+  const workbenchSrc = fs.readFileSync(
+    path.join(ROOT, "components/studio/studio-workbench.tsx"),
+    "utf8"
+  );
+  const mapCanvasMatches = workbenchSrc.match(/<StudioMapCanvas\b/g) ?? [];
+  assert.equal(
+    mapCanvasMatches.length,
+    1,
+    `Expected exactly 1 <StudioMapCanvas> mount site in studio-workbench.tsx, found ${mapCanvasMatches.length}`
+  );
+
+  // 5. Knowledge-base search wrapper uses a wrapping flex-basis on narrow screens
+  const kbSrc = fs.readFileSync(
+    path.join(ROOT, "app/(main)/knowledge-base/page.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    kbSrc.includes("basis-[240px]"),
+    "Knowledge-base search wrapper must set basis-[240px] so mobile wraps the Add Document button instead of crushing the input"
+  );
+
+  // 6. SettingsModal right-pane ScrollArea overrides Radix display:table wrapper for truncation
+  const settingsSrc = fs.readFileSync(
+    path.join(ROOT, "components/settings/settings-modal.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    settingsSrc.includes("[&>[data-radix-scroll-area-viewport]>div]:!block"),
+    "SettingsModal right-pane ScrollArea must override Radix display:table wrapper"
+  );
+});

@@ -687,8 +687,8 @@ export default function SettingsModal() {
 
           {/* Right Tab Content */}
           <div className="flex flex-1 flex-col bg-[hsl(var(--background-chat-area))] min-h-0 min-w-0">
-            <ScrollArea className="min-h-0 flex-1 p-4 sm:p-6 md:p-8">
-              <div className="space-y-8">
+            <ScrollArea className="min-h-0 flex-1 p-4 sm:p-6 md:p-8 [&>[data-radix-scroll-area-viewport]>div]:!block [&>[data-radix-scroll-area-viewport]>div]:min-w-0">
+              <div className="w-full min-w-0 space-y-8">
                 <div />
 
                 {/* ACCOUNT TAB */}

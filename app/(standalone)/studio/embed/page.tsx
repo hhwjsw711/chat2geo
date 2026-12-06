@@ -29,7 +29,7 @@ export default function StudioEmbedPage() {
             addLayer(layer);
           }
         }
-        if (data.layers.length > 0) {
+        if (data.layers.length > 0 && !useStudioStore.getState().compactLayout) {
           useStudioStore.getState().setContentsOpen(true);
         }
       } else if (data.type === "studio:set-basemap" && data.basemap) {

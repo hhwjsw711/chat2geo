@@ -16,12 +16,13 @@ interface StudioWorkbenchProps {
 export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
   const mapActionsRef = useRef<StudioMapActions | null>(null);
   const [copiedCoords, setCopiedCoords] = useState(false);
-  const [isCompactViewport, setIsCompactViewport] = useState(false);
 
+  const compactLayout = useStudioStore((s) => s.compactLayout);
   const contentsOpen = useStudioStore((s) => s.contentsOpen);
   const dockOpen = useStudioStore((s) => s.dockOpen);
   const contentsWidthPct = useStudioStore((s) => s.contentsWidthPct);
   const dockWidthPct = useStudioStore((s) => s.dockWidthPct);
+  const setCompactLayout = useStudioStore((s) => s.setCompactLayout);
   const resetLayout = useStudioStore((s) => s.resetLayout);
 
   const pointerCoords = useStudioStore((s) => s.pointerCoords);
@@ -34,12 +35,28 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(max-width: 767px)");
-    const sync = () => setIsCompactViewport(mq.matches);
+    let targetWin: Window = window;
+    let query = "(max-width: 767px)";
+    if (mode === "embedded") {
+      try {
+        if (window.top && window.top !== window) {
+          void window.top.innerWidth;
+          targetWin = window.top;
+          query = "(max-width: 767px)";
+        } else {
+          query = "(max-width: 479px)";
+        }
+      } catch {
+        setCompactLayout(false);
+        return;
+      }
+    }
+    const mq = targetWin.matchMedia(query);
+    const sync = () => setCompactLayout(mq.matches);
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
-  }, []);
+  }, [mode, setCompactLayout]);
 
   const handleCopyCoords = () => {
     if (!pointerCoords) return;
@@ -57,66 +74,64 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
       {/* Top 3-tab Ribbon */}
       <StudioRibbon mode={mode} mapActionsRef={mapActionsRef} />
 
-      {/* Main Workspace: resizable 3-pane on desktop, full-bleed map + overlay drawers on mobile */}
+      {/* Main Workspace: single Group keeps StudioMapCanvas mounted across compact/desktop transitions */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {isCompactViewport ? (
-          <>
-            <div className="h-full w-full min-w-0 overflow-hidden">
-              <StudioMapCanvas mapActionsRef={mapActionsRef} />
-            </div>
-            {contentsOpen && (
-              <div className="absolute inset-0 z-20 min-w-0 overflow-hidden bg-background">
+        <Group orientation="horizontal" className="h-full w-full">
+          {!compactLayout && contentsOpen && (
+            <>
+              <Panel
+                id="contents"
+                defaultSize={defaultContents}
+                minSize="12%"
+                maxSize="35%"
+                className="min-w-0 overflow-hidden"
+              >
                 <StudioContentsPane mapActionsRef={mapActionsRef} />
-              </div>
-            )}
-            {dockOpen && (
-              <div className="absolute inset-0 z-20 min-w-0 overflow-hidden bg-background">
+              </Panel>
+              <Separator
+                aria-label="调整图层目录宽度"
+                className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[2px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </>
+          )}
+
+          <Panel
+            id="map"
+            key="map"
+            minSize="25%"
+            className="min-w-0 overflow-hidden"
+          >
+            <StudioMapCanvas mapActionsRef={mapActionsRef} />
+          </Panel>
+
+          {!compactLayout && dockOpen && (
+            <>
+              <Separator
+                aria-label="调整工具面板宽度"
+                className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[1px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+              <Panel
+                id="dock"
+                defaultSize={defaultDock}
+                minSize="16%"
+                maxSize="48%"
+                className="min-w-0 overflow-hidden"
+              >
                 <StudioDockPane mapActionsRef={mapActionsRef} />
-              </div>
-            )}
-          </>
-        ) : (
-          <Group orientation="horizontal" className="h-full w-full">
-            {contentsOpen && (
-              <>
-                <Panel
-                  id="contents"
-                  defaultSize={defaultContents}
-                  minSize="12%"
-                  maxSize="35%"
-                  className="min-w-0 overflow-hidden"
-                >
-                  <StudioContentsPane mapActionsRef={mapActionsRef} />
-                </Panel>
-                <Separator
-                  aria-label="调整图层目录宽度"
-                  className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[2px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-              </>
-            )}
+              </Panel>
+            </>
+          )}
+        </Group>
 
-            <Panel id="map" minSize="25%" className="min-w-0 overflow-hidden">
-              <StudioMapCanvas mapActionsRef={mapActionsRef} />
-            </Panel>
-
-            {dockOpen && (
-              <>
-                <Separator
-                  aria-label="调整工具面板宽度"
-                  className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[1px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                />
-                <Panel
-                  id="dock"
-                  defaultSize={defaultDock}
-                  minSize="16%"
-                  maxSize="48%"
-                  className="min-w-0 overflow-hidden"
-                >
-                  <StudioDockPane mapActionsRef={mapActionsRef} />
-                </Panel>
-              </>
-            )}
-          </Group>
+        {compactLayout && contentsOpen && !dockOpen && (
+          <div className="absolute inset-0 z-20 min-w-0 overflow-hidden bg-background">
+            <StudioContentsPane mapActionsRef={mapActionsRef} />
+          </div>
+        )}
+        {compactLayout && dockOpen && (
+          <div className="absolute inset-0 z-20 min-w-0 overflow-hidden bg-background">
+            <StudioDockPane mapActionsRef={mapActionsRef} />
+          </div>
         )}
       </div>
 

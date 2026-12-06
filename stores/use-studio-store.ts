@@ -76,6 +76,7 @@ interface StudioState {
   mapReady: boolean;
 
   // Panes & layout
+  compactLayout: boolean;
   contentsOpen: boolean;
   dockOpen: boolean;
   dockTab: StudioDockTab;
@@ -107,6 +108,7 @@ interface StudioState {
   setRibbonCollapsed: (collapsed: boolean) => void;
   setMapTool: (tool: StudioMapTool) => void;
   setMapReady: (ready: boolean) => void;
+  setCompactLayout: (compact: boolean) => void;
   setContentsOpen: (open: boolean) => void;
   setDockOpen: (open: boolean) => void;
   setDockTab: (tab: StudioDockTab) => void;
@@ -152,12 +154,30 @@ export function nextLayerColor(count: number): string {
   return LAYER_COLORS[count % LAYER_COLORS.length];
 }
 
+export function isStudioCompactViewport(
+  mode: "full" | "embedded" = "full"
+): boolean {
+  if (typeof window === "undefined") return false;
+  if (mode === "embedded") {
+    try {
+      if (window.top && window.top !== window) {
+        return window.top.innerWidth < 768;
+      }
+    } catch {
+      return false;
+    }
+    return window.innerWidth < 480;
+  }
+  return window.innerWidth < 768;
+}
+
 export const useStudioStore = create<StudioState>((set) => ({
   ribbonTab: "map",
   ribbonCollapsed: false,
   mapTool: "explore",
   mapReady: false,
 
+  compactLayout: false,
   contentsOpen: true,
   dockOpen: true,
   dockTab: "geoprocessing",
@@ -189,21 +209,27 @@ export const useStudioStore = create<StudioState>((set) => ({
     })),
   setMapReady: (mapReady) => set({ mapReady }),
 
+  setCompactLayout: (compactLayout) =>
+    set((s) => {
+      if (s.compactLayout === compactLayout) return s;
+      if (compactLayout) {
+        return {
+          compactLayout: true,
+          contentsOpen: false,
+          dockOpen: false,
+        };
+      }
+      return { compactLayout: false };
+    }),
   setContentsOpen: (contentsOpen) =>
     set((s) => ({
       contentsOpen,
-      dockOpen:
-        contentsOpen && typeof window !== "undefined" && window.innerWidth < 768
-          ? false
-          : s.dockOpen,
+      dockOpen: contentsOpen && s.compactLayout ? false : s.dockOpen,
     })),
   setDockOpen: (dockOpen) =>
     set((s) => ({
       dockOpen,
-      contentsOpen:
-        dockOpen && typeof window !== "undefined" && window.innerWidth < 768
-          ? false
-          : s.contentsOpen,
+      contentsOpen: dockOpen && s.compactLayout ? false : s.contentsOpen,
     })),
   setDockTab: (dockTab) => set({ dockTab }),
   setAttributeTableOpen: (attributeTableOpen) => set({ attributeTableOpen }),
@@ -213,12 +239,12 @@ export const useStudioStore = create<StudioState>((set) => ({
     set({ dockWidthPct: Math.max(16, Math.min(48, pct)) }),
   resetLayout: (mode = "full") =>
     set((s) => {
-      const isCompact =
-        typeof window !== "undefined" && window.innerWidth < 768;
+      const compactLayout = isStudioCompactViewport(mode);
       return {
+        compactLayout,
         ribbonCollapsed: false,
-        contentsOpen: isCompact ? false : mode === "full" || s.layers.length > 0,
-        dockOpen: !isCompact,
+        contentsOpen: compactLayout ? false : mode === "full" || s.layers.length > 0,
+        dockOpen: !compactLayout,
         dockTab: "geoprocessing",
         attributeTableOpen: false,
         contentsWidthPct: mode === "embedded" ? 22 : 18,
@@ -287,10 +313,7 @@ export const useStudioStore = create<StudioState>((set) => ({
       dockOpen: true,
       dockTab: "geoprocessing",
       activeToolId: toolId,
-      contentsOpen:
-        typeof window !== "undefined" && window.innerWidth < 768
-          ? false
-          : s.contentsOpen,
+      contentsOpen: s.compactLayout ? false : s.contentsOpen,
     })),
   addJob: (job) => set((s) => ({ jobs: [job, ...s.jobs] })),
   updateJob: (id, patch) =>
