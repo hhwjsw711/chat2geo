@@ -926,6 +926,69 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     !billingRenewSrc.includes("{currentPlan}"),
     "billing/renew/page.tsx must render localized currentPlanLabel instead of raw {currentPlan}"
   );
+
+  // Report category & cloud storage MIME type helpers must localize legacy English strings
+  const { formatReportCategoryZh, formatCloudMimeTypeZh } = await import(
+    "../lib/utils/report-labels.ts"
+  );
+  assert.equal(
+    formatReportCategoryZh("LAND & CONSERVATION · GEE"),
+    "土地覆盖与生态保护 · GEE"
+  );
+  assert.equal(
+    formatReportCategoryZh("CLIMATE & HAZARD RISK · ERA5"),
+    "气候与灾害风险 · ERA5"
+  );
+  assert.equal(
+    formatReportCategoryZh("OPERATIONAL WEATHER FORECAST"),
+    "气象预报与作业天气"
+  );
+  assert.equal(formatReportCategoryZh("气候与城市热风险 · GEE"), "气候与城市热风险 · GEE");
+  assert.equal(formatReportCategoryZh(""), "地理空间洞察报告");
+
+  assert.equal(
+    formatCloudMimeTypeZh("application/vnd.google-apps.folder"),
+    "文件夹"
+  );
+  assert.equal(formatCloudMimeTypeZh("application/geo+json"), "GeoJSON 矢量文件");
+  assert.equal(formatCloudMimeTypeZh("image/tiff"), "GeoTIFF / TIFF 影像");
+  assert.equal(formatCloudMimeTypeZh("image/webp"), "图片文件");
+  assert.equal(formatCloudMimeTypeZh("text/xml"), "文本文件");
+  assert.equal(formatCloudMimeTypeZh(null), "文件");
+
+  const reportViewerSrc = fs.readFileSync(
+    path.join(ROOT, "components/workspace/report-viewer.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    !reportViewerSrc.includes("{report.category}"),
+    "report-viewer.tsx must format report.category via formatReportCategoryZh"
+  );
+  assert.ok(
+    !reportViewerSrc.includes("${escapeHtml(report.category)}"),
+    "report-viewer.tsx HTML export must format report.category via formatReportCategoryZh"
+  );
+
+  const { ANALYSIS_CATALOG } = await import("../lib/geospatial/analysis-engine.ts");
+  assert.equal(ANALYSIS_CATALOG.length, 14);
+  for (const item of ANALYSIS_CATALOG) {
+    assert.ok(
+      /^[a-z0-9_]+$/.test(item.id),
+      `ANALYSIS_CATALOG id '${item.id}' must remain a canonical ASCII identifier`
+    );
+    assert.ok(
+      /[\u4e00-\u9fff]/.test(item.name),
+      `ANALYSIS_CATALOG name for '${item.id}' must be localized in Chinese`
+    );
+    assert.ok(
+      /[\u4e00-\u9fff]/.test(item.category),
+      `ANALYSIS_CATALOG category for '${item.id}' must be localized in Chinese`
+    );
+    assert.ok(
+      /[\u4e00-\u9fff]/.test(item.description),
+      `ANALYSIS_CATALOG description for '${item.id}' must be localized in Chinese`
+    );
+  }
 });
 
 

@@ -535,7 +535,7 @@ export default function UsagePage() {
                     最大分析面积
                   </span>
                   <span className="text-sm font-semibold text-foreground tabular-nums">
-                    {maxAreaSqKm.toLocaleString()} km²
+                    {maxAreaSqKm.toLocaleString("zh-CN")} km²
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-2.5 border-b border-[hsl(var(--sidebar-border))] last:border-0">

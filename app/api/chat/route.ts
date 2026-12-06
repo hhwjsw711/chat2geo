@@ -13,10 +13,10 @@ import { POST as handleV2Chat } from "@/app/(main)/api/v2/chat/route";
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
   }
   if (!isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Session authentication required" }, { status: 403 });
+    return NextResponse.json({ error: "需要交互式登录会话认证" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   try {
     parsed = JSON.parse(rawBody) as typeof parsed;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "请求体 JSON 格式无效" }, { status: 400 });
   }
 
   const chatId = parsed.chatId || parsed.id || crypto.randomUUID();

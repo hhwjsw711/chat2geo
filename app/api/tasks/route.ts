@@ -7,10 +7,10 @@ import { createTask, getUsageSummary, listTasks } from "@/lib/backend/store";
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "analyses:read")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -26,10 +26,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -59,12 +59,12 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
 
   if (!body.title?.trim() || !body.prompt?.trim()) {
     return NextResponse.json(
-      { error: "Title and prompt are required" },
+      { error: "请填写任务标题和提示词。" },
       { status: 400 }
     );
   }

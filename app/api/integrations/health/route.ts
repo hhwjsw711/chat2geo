@@ -6,7 +6,7 @@ import { getUsageSummary, listUserIntegrations } from "@/lib/backend/store";
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "External integration access is unavailable for trial accounts.",
+        error: "免费试用账号暂不支持外部数据集成，请升级套餐后使用。",
         code: "TRIAL_INTEGRATION_ACCESS_DENIED",
       },
       { status: 403 }

@@ -12,10 +12,10 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "roi:read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'roi:read' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'roi:read' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -25,7 +25,7 @@ export async function GET(
   const { id } = await context.params;
   const roi = getRoiGeometry(ctx.userId, id);
   if (!roi) {
-    return apiV1Error("NOT_FOUND", "ROI geometry not found.", 404, {
+    return apiV1Error("NOT_FOUND", "未找到该兴趣区几何图形。", 404, {
       rateKey: ctx.userId,
     });
   }
@@ -38,10 +38,10 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "roi:write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'roi:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'roi:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -51,7 +51,7 @@ export async function DELETE(
   const { id } = await context.params;
   const deleted = deleteRoiGeometry(ctx.userId, id);
   if (!deleted) {
-    return apiV1Error("NOT_FOUND", "ROI geometry not found.", 404, {
+    return apiV1Error("NOT_FOUND", "未找到该兴趣区几何图形。", 404, {
       rateKey: ctx.userId,
     });
   }

@@ -11,7 +11,7 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   } | null;
   if (!body?.title || !body?.prompt) {
     return NextResponse.json(
-      { error: "title and prompt are required" },
+      { error: "请填写任务标题和提示词" },
       { status: 400 }
     );
   }
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     title: body.title,
     prompt: body.prompt,
     analysisType: body.analysisType || "lulc_dynamic_world",
-    location: body.location || "Custom ROI",
+    location: body.location || "自定义兴趣区",
     kind: "schedule",
     cronExpression: body.cronExpression || "0 9 * * 1",
     projectId: body.projectId ?? null,

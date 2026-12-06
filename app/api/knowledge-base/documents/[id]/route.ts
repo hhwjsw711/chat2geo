@@ -15,10 +15,10 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "read")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -26,7 +26,7 @@ export async function GET(
   const { id } = await context.params;
   const doc = getDocument(ctx.userId, id);
   if (!doc) {
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定文档。" }, { status: 404 });
   }
   return NextResponse.json({
     document: {
@@ -53,10 +53,10 @@ export async function PATCH(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -65,7 +65,7 @@ export async function PATCH(
   try {
     body = (await request.json()) as { name?: string; groupId?: string | null };
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
 
   if (
@@ -75,7 +75,7 @@ export async function PATCH(
     !userOwnsDocumentGroup(ctx.userId, body.groupId)
   ) {
     return NextResponse.json(
-      { error: "Target document group not found" },
+      { error: "未找到目标文档分组。" },
       { status: 404 }
     );
   }
@@ -86,7 +86,7 @@ export async function PATCH(
     groupId: body.groupId,
   });
   if (!updated) {
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定文档。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({
@@ -113,10 +113,10 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -124,7 +124,7 @@ export async function DELETE(
   const { id } = await context.params;
   const deleted = deleteDocument(ctx.userId, id);
   if (!deleted) {
-    return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定文档。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({ deleted: true, id });

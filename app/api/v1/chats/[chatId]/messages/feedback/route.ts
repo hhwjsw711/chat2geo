@@ -9,10 +9,10 @@ export async function POST(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -24,11 +24,11 @@ export async function POST(
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效", 400, { rateKey: ctx.userId });
   }
 
   if (!body.messageId) {
-    return apiV1Error("BAD_REQUEST", "messageId is required", 400, { rateKey: ctx.userId });
+    return apiV1Error("BAD_REQUEST", "缺少必需字段 messageId", 400, { rateKey: ctx.userId });
   }
 
   const feedback =

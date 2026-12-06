@@ -66,11 +66,11 @@ export function buildJobTableRows(job: BackendAnalysisJob): {
     return { headers: table.headers, rows, rawRows: table.rows };
   }
   const kpis = job.stats?.kpis ?? [];
-  const headers = ["Metric", "Value"];
+  const headers = ["指标", "数值"];
   const rawRows = kpis.map((k) => [k.label, `${k.value}${k.unit ? ` ${k.unit}` : ""}`]);
   const rows = kpis.map((k) => ({
-    Metric: k.label,
-    Value: `${k.value}${k.unit ? ` ${k.unit}` : ""}`,
+    指标: k.label,
+    数值: `${k.value}${k.unit ? ` ${k.unit}` : ""}`,
   }));
   return { headers, rows, rawRows };
 }
@@ -90,16 +90,16 @@ export function buildFigureSvg(job: BackendAnalysisJob, figureId: string): strin
           value: `${k.value}${k.unit ? ` ${k.unit}` : ""}`,
         }))
       : [
-          { label: "Status", value: job.status },
-          { label: "Progress", value: `${job.progress}%` },
-          { label: "Engine", value: job.engine },
+          { label: "状态", value: job.status },
+          { label: "进度", value: `${job.progress}%` },
+          { label: "引擎", value: job.engine },
         ];
   const safeTitle = job.title.replace(/[<>&"]/g, "");
   const safeFig = figureId.replace(/[<>&"]/g, "");
   const bars = metrics.slice(0, 6).map((m, idx) => {
     const y = 90 + idx * 46;
     const width = Math.max(80, Math.min(460, 140 + ((idx * 73) % 280)));
-    const label = `${m.label}: ${m.value}`.replace(/[<>&"]/g, "");
+    const label = `${m.label}：${m.value}`.replace(/[<>&"]/g, "");
     return `<g transform="translate(36, ${y})">
       <text x="0" y="14" font-family="Inter,system-ui,sans-serif" font-size="13" fill="#334155">${label}</text>
       <rect x="0" y="22" width="${width}" height="14" rx="4" fill="#1b4332" opacity="0.88" />
@@ -109,7 +109,7 @@ export function buildFigureSvg(job: BackendAnalysisJob, figureId: string): strin
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
   <rect width="640" height="400" fill="#ffffff" rx="8"/>
   <text x="36" y="42" font-family="Inter,system-ui,sans-serif" font-size="18" font-weight="600" fill="#0f172a">${safeTitle}</text>
-  <text x="36" y="64" font-family="Inter,system-ui,sans-serif" font-size="12" fill="#64748b">Figure ${safeFig} · ${job.analysisType} · ${job.engine}</text>
+  <text x="36" y="64" font-family="Inter,system-ui,sans-serif" font-size="12" fill="#64748b">图表 ${safeFig} · ${job.analysisType} · ${job.engine}</text>
   ${bars.join("\n  ")}
 </svg>`;
 }

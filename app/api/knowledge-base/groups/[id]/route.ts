@@ -13,10 +13,10 @@ export async function PATCH(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -26,17 +26,17 @@ export async function PATCH(
   try {
     body = (await request.json()) as { name?: string };
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
   if (!body.name?.trim()) {
     return NextResponse.json(
-      { error: "Group name is required" },
+      { error: "请填写分组名称。" },
       { status: 400 }
     );
   }
   const updated = renameDocumentGroup(ctx.userId, id, body.name.trim());
   if (!updated) {
-    return NextResponse.json({ error: "Group not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定分组。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({ group: updated });
@@ -48,10 +48,10 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -59,7 +59,7 @@ export async function DELETE(
   const { id } = await context.params;
   const deleted = deleteDocumentGroup(ctx.userId, id);
   if (!deleted) {
-    return NextResponse.json({ error: "Group not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定分组。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({ deleted: true, id });

@@ -14,7 +14,7 @@ function safeCompare(a: string, b: string): boolean {
 export async function GET(req: NextRequest) {
   const ctx = await resolveRequestContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
+    return NextResponse.json({ error: "未登录，请先完成身份认证" }, { status: 401 });
   }
 
   const { searchParams, origin } = new URL(req.url);
@@ -24,14 +24,14 @@ export async function GET(req: NextRequest) {
 
   if (!expectedState || !safeCompare(state, expectedState)) {
     return NextResponse.json(
-      { error: "Invalid or missing OAuth state parameter" },
+      { error: "OAuth 状态参数无效或缺失" },
       { status: 400 }
     );
   }
 
   if (!code) {
     return NextResponse.json(
-      { error: "Authorization code is missing" },
+      { error: "缺少授权码（code）" },
       { status: 400 }
     );
   }
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 
   if (!clientId || !clientSecret) {
     return NextResponse.json(
-      { error: "ArcGIS Online OAuth is not configured on this server." },
+      { error: "当前服务器尚未配置 ArcGIS Online OAuth。" },
       { status: 503 }
     );
   }
@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
 
     const tokenData = await tokenResponse.json();
     if (tokenData.error || !tokenData.access_token) {
-      throw new Error(tokenData.error?.message || "Missing ArcGIS access token");
+      throw new Error(tokenData.error?.message || "未获取到 ArcGIS 访问令牌");
     }
 
     const accountLabel =
@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error during OAuth2 callback:", error);
     return NextResponse.json(
-      { error: "Failed to exchange authorization code for token" },
+      { error: "使用授权码换取访问令牌失败" },
       { status: 500 }
     );
   }

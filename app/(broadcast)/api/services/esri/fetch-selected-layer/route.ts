@@ -20,13 +20,13 @@ function validateArcgisLayerUrl(rawUrl: string): URL | null {
 export async function GET(req: NextRequest) {
   const ctx = await resolveRequestContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
+    return NextResponse.json({ error: "未登录，请先完成身份认证" }, { status: 401 });
   }
 
   const token = req.cookies.get("arcgis_access_token")?.value;
   if (!token) {
     return NextResponse.json(
-      { error: "Access token is missing" },
+      { error: "缺少 ArcGIS 访问令牌" },
       { status: 401 }
     );
   }
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   const rawLayerUrl = searchParams.get("layerUrl");
   if (!rawLayerUrl) {
     return NextResponse.json(
-      { error: "Layer URL is missing" },
+      { error: "缺少图层地址（layerUrl）" },
       { status: 400 }
     );
   }
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Invalid layerUrl: only HTTPS ArcGIS Online / Esri service endpoints (*.arcgis.com, *.arcgisonline.com, *.esri.com) are permitted.",
+          "layerUrl 无效：仅允许使用 HTTPS 的 ArcGIS Online / Esri 服务端点（*.arcgis.com、*.arcgisonline.com、*.esri.com）。",
       },
       { status: 400 }
     );
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
 
     if (!response.ok) {
       return NextResponse.json(
-        { error: `Failed to import layer: ${response.statusText}` },
+        { error: `导入图层失败：${response.statusText}` },
         { status: 502 }
       );
     }
@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error importing AGOL layer:", error);
     return NextResponse.json(
-      { error: "Failed to import layer" },
+      { error: "导入图层失败" },
       { status: 500 }
     );
   }

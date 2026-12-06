@@ -24,10 +24,10 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks required 'chats:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少必需的 'chats:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Request body must be valid JSON.", 400, {
+    return apiV1Error("INVALID_JSON", "请求体必须是有效的 JSON 格式。", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -58,13 +58,13 @@ export async function POST(request: Request) {
   const prompt = (body.prompt || body.message || "").trim();
   const title =
     (body.title || "").trim() ||
-    (prompt ? (prompt.length > 52 ? `${prompt.slice(0, 49)}...` : prompt) : "Untitled Chat");
+    (prompt ? (prompt.length > 52 ? `${prompt.slice(0, 49)}...` : prompt) : "未命名对话");
 
   if (prompt) {
     if (!hasScope(ctx, "analyses:write")) {
       return apiV1Error(
         "FORBIDDEN",
-        "API key lacks required 'analyses:write' scope to execute analysis.",
+        "执行分析需要 API 密钥具备 'analyses:write' 权限范围。",
         403,
         { rateKey: ctx.userId }
       );
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     ) {
       return apiV1Error(
         "QUOTA_EXCEEDED",
-        `Monthly message quota exceeded (${usage.messagesUsed}/${usage.messagesLimit}).`,
+        `本月消息额度已用尽（${usage.messagesUsed}/${usage.messagesLimit}）。`,
         402,
         { rateKey: ctx.userId }
       );
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     ) {
       return apiV1Error(
         "QUOTA_EXCEEDED",
-        `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+        `分析额度已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
         402,
         { rateKey: ctx.userId }
       );
@@ -215,7 +215,7 @@ export async function POST(request: Request) {
       { status: 201, rateKey: ctx.userId }
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Initial chat analysis failed";
+    const msg = err instanceof Error ? err.message : "初始对话分析失败";
     updateAnalysisJob(jobId, {
       status: "failed",
       progress: 100,

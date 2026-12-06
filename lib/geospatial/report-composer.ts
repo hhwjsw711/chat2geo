@@ -5,6 +5,7 @@ import type {
   InlineChartBlock,
   ReportKpiCard,
 } from "@/stores/use-chat-analysis-store";
+import { formatReportCategoryZh } from "@/lib/utils/report-labels";
 
 export interface ComposeReportInput {
   reportId?: string;
@@ -46,7 +47,7 @@ export function composeGeoRetinaReport(input: ComposeReportInput): GeoRetinaRepo
   return {
     id,
     slug,
-    category: input.category.toUpperCase(),
+    category: formatReportCategoryZh(input.category),
     title: input.title,
     subtitle: input.subtitle,
     metadata: [
@@ -228,7 +229,7 @@ export function renderReportToStandaloneHtml(report: GeoRetinaReport): string {
   </style>
 </head>
 <body>
-  <div class="cat">${escapeHtml(report.category)}</div>
+  <div class="cat">${escapeHtml(formatReportCategoryZh(report.category))}</div>
   <h1>${escapeHtml(report.title)}</h1>
   <div class="sub">${escapeHtml(report.subtitle)}</div>
   <div class="meta">${report.metadata

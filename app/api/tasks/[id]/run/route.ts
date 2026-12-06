@@ -26,10 +26,10 @@ export async function POST(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "权限范围不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(`${ctx.userId}:analyses`, 30);
   if (rateLimited) return rateLimited;
@@ -41,7 +41,7 @@ export async function POST(
   ) {
     return NextResponse.json(
       {
-        error: `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+        error: `分析额度已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
       },
       { status: 402 }
     );
@@ -50,7 +50,7 @@ export async function POST(
   const { id } = await context.params;
   const task = listTasks(ctx.userId).find((t) => t.id === id);
   if (!task) {
-    return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到该任务" }, { status: 404 });
   }
 
   const jobId = crypto.randomUUID();
@@ -144,7 +144,7 @@ export async function POST(
       summary: result.summaryParagraph,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Task execution failed";
+    const msg = err instanceof Error ? err.message : "任务执行失败";
     const failedAt = new Date().toISOString();
     const durationSeconds = Math.max(
       1,

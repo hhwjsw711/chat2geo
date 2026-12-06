@@ -12,10 +12,10 @@ export const maxDuration = 20;
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "roi:read") && !hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(`${ctx.userId}:geocode`, 60);
   if (rateLimited) return rateLimited;
@@ -35,12 +35,12 @@ export async function POST(request: Request) {
       limit = Math.min(10, Math.max(1, Math.floor(body.limit)));
     }
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
 
   if ((!address && !placeId) || address.length > 240 || placeId.length > 240) {
     return NextResponse.json(
-      { error: "Address or placeId is required (max 240 chars)" },
+      { error: "请提供地址或地点 ID（最多 240 个字符）。" },
       { status: 400 }
     );
   }
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     }
     if (places.length === 0) {
       return NextResponse.json(
-        { error: "No geocoding results found", results: [] },
+        { error: "未找到匹配的地理编码结果。", results: [] },
         { status: 404 }
       );
     }
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[geocode] error:", error);
     return NextResponse.json(
-      { error: "Failed to geocode address" },
+      { error: "地址地理编码失败，请稍后重试。" },
       { status: 500 }
     );
   }

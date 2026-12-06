@@ -5,7 +5,7 @@ import { resolveRequestContext } from "@/lib/backend/auth";
 export async function GET(req: NextRequest) {
   const ctx = await resolveRequestContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
+    return NextResponse.json({ error: "未登录，请先完成身份认证" }, { status: 401 });
   }
 
   const clientId = process.env.ARCGIS_CLIENT_ID || process.env.ESRI_CLIENT_ID;
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 
   if (!clientId || !clientSecret) {
     return NextResponse.json(
-      { error: "ArcGIS Online OAuth is not configured on this server." },
+      { error: "当前服务器尚未配置 ArcGIS Online OAuth。" },
       { status: 503 }
     );
   }

@@ -12,10 +12,10 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "roi:read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'roi:read' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'roi:read' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -29,10 +29,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "roi:write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'roi:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'roi:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -43,10 +43,10 @@ export async function POST(request: Request) {
   try {
     rawBody = await request.json();
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效。", 400, { rateKey: ctx.userId });
   }
   if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    return apiV1Error("INVALID_INPUT", "Request body must be a JSON object.", 400, {
+    return apiV1Error("INVALID_INPUT", "请求体必须是 JSON 对象。", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     source?: "drawn" | "uploaded" | "geocoded" | "generated" | "api";
   };
   if (!isValidGeoJsonGeometry(body.geometry)) {
-    return apiV1Error("INVALID_INPUT", "Valid GeoJSON geometry is required.", 400, {
+    return apiV1Error("INVALID_INPUT", "需要有效的 GeoJSON 几何图形。", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     });
   }
   const roi = createRoiGeometry(ctx.userId, {
-    name: body.name || "API Region of Interest",
+    name: body.name || "API 兴趣区",
     geometry: body.geometry,
     areaSqKm: areaCheck.areaSqKm,
     source: body.source ?? "api",

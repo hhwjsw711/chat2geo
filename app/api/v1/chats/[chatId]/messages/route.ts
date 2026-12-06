@@ -27,10 +27,10 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -40,7 +40,7 @@ export async function GET(
   const { chatId } = await context.params;
   const session = getChatSession(ctx.userId, chatId);
   if (!session) {
-    return apiV1Error("NOT_FOUND", "Chat session not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到对话会话", 404, { rateKey: ctx.userId });
   }
   return apiV1Json(
     {
@@ -59,15 +59,15 @@ export async function POST(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 analyses:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -77,7 +77,7 @@ export async function POST(
   const { chatId } = await context.params;
   const session = getChatSession(ctx.userId, chatId);
   if (!session) {
-    return apiV1Error("NOT_FOUND", "Chat session not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到对话会话", 404, { rateKey: ctx.userId });
   }
 
   let body: {
@@ -95,12 +95,12 @@ export async function POST(
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效", 400, { rateKey: ctx.userId });
   }
 
   const promptText = String(body.message || body.prompt || "").trim();
   if (!promptText) {
-    return apiV1Error("BAD_REQUEST", "message is required", 400, { rateKey: ctx.userId });
+    return apiV1Error("BAD_REQUEST", "消息内容不能为空", 400, { rateKey: ctx.userId });
   }
 
   const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);
@@ -111,7 +111,7 @@ export async function POST(
   ) {
     return apiV1Error(
       "QUOTA_EXCEEDED",
-      `Monthly message quota exceeded (${usage.messagesUsed}/${usage.messagesLimit}).`,
+      `本月消息额度已用尽（${usage.messagesUsed}/${usage.messagesLimit}）。`,
       402,
       { rateKey: ctx.userId }
     );
@@ -123,7 +123,7 @@ export async function POST(
   ) {
     return apiV1Error(
       "QUOTA_EXCEEDED",
-      `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+      `分析额度已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
       402,
       { rateKey: ctx.userId }
     );
@@ -203,7 +203,7 @@ export async function POST(
       { status: 201, rateKey: ctx.userId }
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Follow-up analysis failed";
+    const msg = err instanceof Error ? err.message : "后续分析失败";
     await flushSupabaseSyncs();
     return apiV1Error("ANALYSIS_FAILED", msg, 422, { rateKey: ctx.userId });
   }
@@ -215,10 +215,10 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -240,7 +240,7 @@ export async function DELETE(
 
   const deleted = deleteChatSession(ctx.userId, chatId);
   if (!deleted) {
-    return apiV1Error("NOT_FOUND", "Chat session not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到对话会话", 404, { rateKey: ctx.userId });
   }
   await flushSupabaseSyncs();
   return apiV1Json({ deleted: true, chatId }, { rateKey: ctx.userId });

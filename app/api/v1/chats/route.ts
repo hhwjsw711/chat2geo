@@ -13,10 +13,10 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -64,10 +64,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
 
   const chat = upsertChatSession(ctx.userId, {
     id: body.id || crypto.randomUUID(),
-    title: body.title || "New Analysis",
+    title: body.title || "新建分析",
     projectId: body.projectId,
     projectName: body.projectName,
   });
@@ -110,10 +110,10 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -124,14 +124,14 @@ export async function PATCH(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效", 400, { rateKey: ctx.userId });
   }
 
   // Rename single chat
   if (body.chatId && typeof body.title === "string" && body.title.trim()) {
     const existing = getChatSession(ctx.userId, body.chatId);
     if (!existing) {
-      return apiV1Error("NOT_FOUND", "Chat session not found", 404, {
+      return apiV1Error("NOT_FOUND", "未找到对话会话", 404, {
         rateKey: ctx.userId,
       });
     }
@@ -147,7 +147,7 @@ export async function PATCH(request: Request) {
   if (Array.isArray(body.chatIds) && body.chatIds.length > 0 && body.projectId) {
     const result = moveChatsToProject(ctx.userId, body.chatIds, body.projectId);
     if (!result) {
-      return apiV1Error("NOT_FOUND", "Target project not found", 404, {
+      return apiV1Error("NOT_FOUND", "未找到目标项目", 404, {
         rateKey: ctx.userId,
       });
     }
@@ -164,7 +164,7 @@ export async function PATCH(request: Request) {
 
   return apiV1Error(
     "BAD_REQUEST",
-    "Provide chatIds + projectId, or chatId + title",
+    "请提供 chatIds 与 projectId，或 chatId 与 title",
     400,
     { rateKey: ctx.userId }
   );
@@ -173,10 +173,10 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "chats:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: chats:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 chats:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -187,7 +187,7 @@ export async function DELETE(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效", 400, { rateKey: ctx.userId });
   }
 
   const ids = Array.isArray(body.chatIds)
@@ -200,7 +200,7 @@ export async function DELETE(request: Request) {
           ? [body.id.trim()]
           : [];
   if (ids.length === 0) {
-    return apiV1Error("BAD_REQUEST", "chatIds array (or id/chatId) is required", 400, {
+    return apiV1Error("BAD_REQUEST", "请提供 chatIds 数组（或 id/chatId）", 400, {
       rateKey: ctx.userId,
     });
   }

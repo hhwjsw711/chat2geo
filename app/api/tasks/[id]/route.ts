@@ -10,10 +10,10 @@ export async function PATCH(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -23,7 +23,7 @@ export async function PATCH(
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
 
   // Explicitly whitelist mutable task fields to prevent mass assignment (blocks userId/id/kind)
@@ -53,7 +53,7 @@ export async function PATCH(
 
   const updated = updateTask(ctx.userId, id, safePatch);
   if (!updated) {
-    return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定任务。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({ task: updated });
@@ -65,10 +65,10 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -76,7 +76,7 @@ export async function DELETE(
   const { id } = await context.params;
   const deleted = deleteTask(ctx.userId, id);
   if (!deleted) {
-    return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定任务。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({ deleted: true, id });

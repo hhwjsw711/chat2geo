@@ -21,10 +21,10 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "analyses:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 analyses:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -34,7 +34,7 @@ export async function GET(
   const { reportId } = await context.params;
   const found = getReportById(ctx.userId, reportId);
   if (!found) {
-    return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到该报告", 404, { rateKey: ctx.userId });
   }
   const { searchParams } = new URL(request.url);
   if (searchParams.get("format") === "markdown") {
@@ -63,14 +63,14 @@ export async function GET(
       `# ${r.title}`,
       r.subtitle ? `_${r.subtitle}_` : "",
       "",
-      `> ${metaLine}${r.createdAt ? ` | Generated: ${r.createdAt}` : ""}`,
+      `> ${metaLine}${r.createdAt ? ` | 生成时间：${r.createdAt}` : ""}`,
       "",
       ...(r.kpis.length > 0
         ? [
-            "## Key Metrics",
+            "## 关键指标",
             ...r.kpis.map(
               (k) =>
-                `- **${k.label}**: ${k.value}${k.unit ? ` ${k.unit}` : ""}${k.description ? ` — ${k.description}` : ""}`
+                `- **${k.label}**：${k.value}${k.unit ? ` ${k.unit}` : ""}${k.description ? ` — ${k.description}` : ""}`
             ),
             "",
           ]
@@ -81,7 +81,7 @@ export async function GET(
         "",
       ]),
       ...(r.attributions.length > 0
-        ? [`_Sources: ${r.attributions.join(", ")}_`]
+        ? [`_数据来源：${r.attributions.join("、")}_`]
         : []),
     ];
     incrementUsage(ctx.userId, { exportCredits: 1 });

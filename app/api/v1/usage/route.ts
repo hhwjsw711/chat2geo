@@ -7,10 +7,10 @@ import { buildRefUsagePayload } from "@/lib/backend/usage-payload";
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "usage:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: usage:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 usage:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }

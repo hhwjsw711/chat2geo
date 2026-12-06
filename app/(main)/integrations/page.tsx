@@ -12,6 +12,7 @@ import {
   useWorkspaceStore,
 } from "@/stores/use-workspace-store";
 import { formatShortDateUtc } from "@/lib/utils/date-format";
+import { formatCloudMimeTypeZh } from "@/lib/utils/report-labels";
 
 interface IntegrationProvider {
   id: IntegrationStatusItem["provider"];
@@ -422,7 +423,7 @@ export default function IntegrationsPage() {
                           {file.name}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {file.mimeType || "文件"}
+                          {formatCloudMimeTypeZh(file.mimeType)}
                           {updatedAt
                             ? ` · 更新于 ${formatShortDateUtc(updatedAt)}`
                             : ""}

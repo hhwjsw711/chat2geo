@@ -14,10 +14,10 @@ const ALLOWED_CREDIT_PACKS = new Set([50, 200, 500]);
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "usage:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: usage:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 usage:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -115,12 +115,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话。", 401);
   }
   if (!isSessionAuth(ctx)) {
     return apiV1Error(
       "FORBIDDEN",
-      "Billing updates require an interactive user session.",
+      "更新计费信息需要交互式用户登录会话。",
       403,
       { rateKey: ctx.userId }
     );
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
   if (checkoutConfigured) {
     return apiV1Error(
       "CHECKOUT_REQUIRED",
-      "External payment gateway is configured; complete checkout via hosted payment webhook.",
+      "已启用外部支付网关，请通过托管结账流程完成支付。",
       402,
       { rateKey: ctx.userId }
     );
@@ -145,7 +145,7 @@ export async function POST(request: Request) {
   if (!allowSelfHostedBilling) {
     return apiV1Error(
       "FORBIDDEN",
-      "Self-hosted plan & credit overrides require ADMIN privileges or ALLOW_SELF_HOSTED_BILLING=true.",
+      "自托管模式下的套餐与额度调整需要管理员权限或开启 ALLOW_SELF_HOSTED_BILLING=true。",
       403,
       { rateKey: ctx.userId }
     );
@@ -155,7 +155,7 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, {
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效。", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -175,7 +175,7 @@ export async function POST(request: Request) {
     if (!normalizedPlan || !VALID_PLANS.has(normalizedPlan)) {
       return apiV1Error(
         "INVALID_PLAN",
-        "plan must be one of Trial, Essentials, Pro, or Enterprise.",
+        "套餐类型无效，可选值：Trial、Essentials、Pro 或 Enterprise。",
         400,
         { rateKey: ctx.userId }
       );
@@ -187,7 +187,7 @@ export async function POST(request: Request) {
     if (!Number.isInteger(credits) || !ALLOWED_CREDIT_PACKS.has(credits)) {
       return apiV1Error(
         "INVALID_CREDITS",
-        "credits must be one of 50, 200, or 500.",
+        "额度包数量必须为 50、200 或 500。",
         400,
         { rateKey: ctx.userId }
       );
@@ -196,7 +196,7 @@ export async function POST(request: Request) {
   } else {
     return apiV1Error(
       "INVALID_ACTION",
-      "action must be 'switch_plan' or 'add_credits'.",
+      "action 必须为 'switch_plan' 或 'add_credits'。",
       400,
       { rateKey: ctx.userId }
     );

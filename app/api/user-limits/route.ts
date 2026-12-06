@@ -6,11 +6,11 @@ import { getUsageSummary } from "@/lib/backend/store";
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
+    return NextResponse.json({ error: "未登录，请先完成身份认证" }, { status: 401 });
   }
   if (!hasScope(ctx, "usage:read")) {
     return NextResponse.json(
-      { error: "Insufficient scope: usage:read required" },
+      { error: "权限范围不足：需要 usage:read 权限" },
       { status: 403 }
     );
   }

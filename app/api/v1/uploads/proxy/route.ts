@@ -46,10 +46,10 @@ async function readBoundedBody(
 export async function PUT(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'vectors:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -61,7 +61,7 @@ export async function PUT(request: Request) {
   const token = url.searchParams.get("token") || "";
   const grant = getUploadGrant(ctx.userId, uploadId);
   if (!grant || !token || !constantTimeEquals(grant.grantToken, token)) {
-    return apiV1Error("INVALID_GRANT", "Upload grant not found or token mismatch.", 404, {
+    return apiV1Error("INVALID_GRANT", "未找到上传授权或凭证不匹配。", 404, {
       rateKey: ctx.userId,
     });
   }
@@ -70,12 +70,12 @@ export async function PUT(request: Request) {
   if (rawContentLength !== null) {
     const contentLength = Number(rawContentLength);
     if (!Number.isFinite(contentLength) || contentLength < 0) {
-      return apiV1Error("INVALID_INPUT", "Invalid Content-Length header.", 400, {
+      return apiV1Error("INVALID_INPUT", "Content-Length 请求头无效。", 400, {
         rateKey: ctx.userId,
       });
     }
     if (contentLength > MAX_UPLOAD_BYTES) {
-      return apiV1Error("PAYLOAD_TOO_LARGE", "Upload exceeds the 20 MB maximum size limit.", 413, {
+      return apiV1Error("PAYLOAD_TOO_LARGE", "上传内容超过 20 MB 上限。", 413, {
         rateKey: ctx.userId,
       });
     }
@@ -83,7 +83,7 @@ export async function PUT(request: Request) {
 
   const readResult = await readBoundedBody(request, MAX_UPLOAD_BYTES);
   if (!readResult.ok) {
-    return apiV1Error("PAYLOAD_TOO_LARGE", "Upload exceeds the 20 MB maximum size limit.", 413, {
+    return apiV1Error("PAYLOAD_TOO_LARGE", "上传内容超过 20 MB 上限。", 413, {
       rateKey: ctx.userId,
     });
   }

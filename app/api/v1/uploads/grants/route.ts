@@ -6,10 +6,10 @@ import { createUploadGrant, MAX_UPLOAD_BYTES } from "@/lib/backend/protocol-stor
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'vectors:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
   const fileName = (body?.file_name || body?.fileName || body?.name || "").trim();
   if (!fileName) {
-    return apiV1Error("INVALID_INPUT", "Field 'file_name' is required.", 400, {
+    return apiV1Error("INVALID_INPUT", "缺少必需字段 'file_name'。", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   if (!Number.isFinite(sizeBytes) || sizeBytes < 0 || sizeBytes > MAX_UPLOAD_BYTES) {
     return apiV1Error(
       "FILE_TOO_LARGE",
-      `size_bytes must be between 0 and ${MAX_UPLOAD_BYTES}.`,
+      `size_bytes 必须在 0 至 ${MAX_UPLOAD_BYTES} 字节之间。`,
       400,
       {
         rateKey: ctx.userId,

@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
     return NextResponse.json(
-      { error: "Interactive session is required for checkout." },
+      { error: "结账需要通过已登录的用户会话进行操作。" },
       { status: 401 }
     );
   }
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!config) {
     return NextResponse.json(
       {
-        error: "Paddle Billing is not configured (set PADDLE_API_KEY and price IDs).",
+        error: "尚未配置 Paddle 计费服务（请设置 PADDLE_API_KEY 及价格 ID 环境变量）。",
         code: "PADDLE_NOT_CONFIGURED",
       },
       { status: 501 }
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
   if (!normalizedPlan && !normalizedCreditPack) {
     return NextResponse.json(
-      { error: "Provide plan ('Essentials' | 'Pro') or creditPack (50 | 200 | 500)." },
+      { error: "请提供有效的套餐（入门版 'Essentials' | 专业版 'Pro'）或点数包（50 | 200 | 500）。" },
       { status: 400 }
     );
   }
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
   if (!priceId) {
     return NextResponse.json(
       {
-        error: `Missing Paddle price ID env var for ${normalizedPlan ?? `${normalizedCreditPack} credits`}.`,
+        error: `缺少 ${normalizedPlan === "Essentials" ? "入门版" : normalizedPlan === "Pro" ? "专业版" : `${normalizedCreditPack} 点数包`} 对应的 Paddle 价格 ID 环境变量配置。`,
         code: "PADDLE_PRICE_NOT_CONFIGURED",
       },
       { status: 501 }
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
   } catch (err) {
     return NextResponse.json(
       {
-        error: err instanceof Error ? err.message : "Failed to initialize Paddle checkout.",
+        error: err instanceof Error ? err.message : "初始化 Paddle 结账失败，请稍后重试。",
       },
       { status: 502 }
     );

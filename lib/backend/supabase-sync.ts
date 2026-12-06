@@ -1555,8 +1555,8 @@ export async function fetchUserDataFromSupabase(
       projectName:
         projectNameMap.get(pid) ||
         (typeof meta.projectName === "string" && meta.projectName) ||
-        "My Project",
-      title: String(c.chatTitle ?? "Untitled Chat"),
+        "个人工作区",
+      title: String(c.chatTitle ?? "未命名对话"),
       roiName: typeof meta.roiName === "string" ? meta.roiName : undefined,
       roiPolygon: (meta.roiPolygon as GeoJSON.Polygon | GeoJSON.MultiPolygon | undefined) ?? undefined,
       messages: messagesByChat.get(cid) ?? [],

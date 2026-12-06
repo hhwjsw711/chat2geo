@@ -5,7 +5,7 @@ import { enforceRateLimit } from "@/lib/backend/api-response";
 export async function GET(req: NextRequest) {
   const ctx = await resolveRequestContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
+    return NextResponse.json({ error: "未登录，请先完成身份认证" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (!accessToken) {
     return NextResponse.json(
       {
-        error: "No access token found. User needs to authenticate with ArcGIS.",
+        error: "未找到访问令牌，请先完成 ArcGIS 授权登录。",
       },
       { status: 401 }
     );
@@ -31,11 +31,11 @@ export async function GET(req: NextRequest) {
     const portalData = await portalResponse.json();
 
     if (!portalResponse.ok) {
-      throw new Error("Failed to fetch organization ID");
+      throw new Error("获取组织 ID 失败");
     }
     const orgId = typeof portalData.id === "string" ? portalData.id : "";
     if (!orgId) {
-      throw new Error("Organization ID not found in portalData");
+      throw new Error("未在门户数据中找到组织 ID");
     }
 
     const q = encodeURIComponent(`orgid:${orgId} (type:"Feature Service")`);
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 
     if (!servicesResponse.ok) {
       throw new Error(
-        `Failed to fetch services from ArcGIS: ${servicesResponse.statusText}`
+        `从 ArcGIS 获取服务列表失败：${servicesResponse.statusText}`
       );
     }
 
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error fetching layers or feature services:", error);
     return NextResponse.json(
-      { error: "Failed to retrieve services or organization information" },
+      { error: "获取 ArcGIS 服务列表或组织信息失败" },
       { status: 500 }
     );
   }

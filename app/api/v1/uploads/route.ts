@@ -33,10 +33,10 @@ function stripNullBytes(text: string): string {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "vectors:read") && !hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:read' or 'chats:read' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'vectors:read' 或 'chats:read' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -64,10 +64,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'vectors:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -85,18 +85,18 @@ export async function POST(request: Request) {
     try {
       form = await request.formData();
     } catch {
-      return apiV1Error("INVALID_MULTIPART", "Malformed multipart/form-data payload.", 400, {
+      return apiV1Error("INVALID_MULTIPART", "multipart/form-data 请求体格式无效。", 400, {
         rateKey: ctx.userId,
       });
     }
     const file = form.get("file");
     if (!(file instanceof File)) {
-      return apiV1Error("MISSING_FILE", "Multipart field 'file' is required.", 400, {
+      return apiV1Error("MISSING_FILE", "缺少必需的 multipart 字段 'file'。", 400, {
         rateKey: ctx.userId,
       });
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      return apiV1Error("FILE_TOO_LARGE", "Maximum upload size is 20 MB.", 413, {
+      return apiV1Error("FILE_TOO_LARGE", "上传文件大小不能超过 20 MB。", 413, {
         rateKey: ctx.userId,
       });
     }
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
     if (extLower && !ALLOWED_UPLOAD_EXTENSIONS.has(extLower)) {
       return apiV1Error(
         "UNSUPPORTED_FILE_TYPE",
-        `Unsupported file extension '.${extLower}'. Allowed: ${Array.from(ALLOWED_UPLOAD_EXTENSIONS).join(", ")}.`,
+        `不支持的文件扩展名 '.${extLower}'。允许的格式：${Array.from(ALLOWED_UPLOAD_EXTENSIONS).join(", ")}。`,
         415,
         { rateKey: ctx.userId }
       );
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     mimeType = file.type || "application/octet-stream";
     sizeBytes = file.size;
     if (BINARY_EXTENSIONS.has(extLower)) {
-      contentText = `[Binary geospatial/document asset: ${fileName} (${extLower.toUpperCase()}, ${sizeBytes} bytes)]`;
+      contentText = `[二进制地理空间/文档文件：${fileName}（${extLower.toUpperCase()}，${sizeBytes} 字节）]`;
     } else {
       contentText = stripNullBytes(await file.text());
     }
@@ -124,13 +124,13 @@ export async function POST(request: Request) {
     try {
       body = (await request.json()) as typeof body;
     } catch {
-      return apiV1Error("INVALID_JSON", "Provide multipart/form-data or valid JSON body.", 400, {
+      return apiV1Error("INVALID_JSON", "请提供 multipart/form-data 或有效的 JSON 请求体。", 400, {
         rateKey: ctx.userId,
       });
     }
     fileName = (body.name || "").trim();
     if (!fileName) {
-      return apiV1Error("MISSING_NAME", "Field 'name' is required.", 400, {
+      return apiV1Error("MISSING_NAME", "缺少必需字段 'name'。", 400, {
         rateKey: ctx.userId,
       });
     }
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
     if (extLower && !ALLOWED_UPLOAD_EXTENSIONS.has(extLower)) {
       return apiV1Error(
         "UNSUPPORTED_FILE_TYPE",
-        `Unsupported file extension '.${extLower}'.`,
+        `不支持的文件扩展名 '.${extLower}'。`,
         415,
         { rateKey: ctx.userId }
       );
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
     );
     sizeBytes = Buffer.byteLength(contentText, "utf8");
     if (sizeBytes > MAX_UPLOAD_BYTES) {
-      return apiV1Error("FILE_TOO_LARGE", "Maximum upload size is 20 MB.", 413, {
+      return apiV1Error("FILE_TOO_LARGE", "上传文件大小不能超过 20 MB。", 413, {
         rateKey: ctx.userId,
       });
     }
@@ -169,7 +169,7 @@ export async function POST(request: Request) {
   ) {
     return apiV1Error(
       "QUOTA_EXCEEDED",
-      `Document quota exceeded (${usage.knowledgeBaseDocsCount}/${usage.knowledgeBaseDocsLimit}).`,
+      `文档数量配额已用尽（${usage.knowledgeBaseDocsCount}/${usage.knowledgeBaseDocsLimit}）。`,
       402,
       { rateKey: ctx.userId }
     );
@@ -181,7 +181,7 @@ export async function POST(request: Request) {
   ) {
     return apiV1Error(
       "STORAGE_QUOTA_EXCEEDED",
-      "Uploading this file would exceed your workspace storage quota.",
+      "上传此文件将超出工作区存储空间配额。",
       402,
       { rateKey: ctx.userId }
     );

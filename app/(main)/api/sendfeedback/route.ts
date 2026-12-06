@@ -26,10 +26,10 @@ export async function OPTIONS() {
 export async function POST(req: Request) {
   const ctx = await resolveRequestContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthenticated!" }, { status: 401 });
+    return NextResponse.json({ error: "未登录，请先登录后再操作。" }, { status: 401 });
   }
   if (!hasScope(ctx, "write") && !hasScope(ctx, "chats:write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(`${ctx.userId}:feedback`, 10);
   if (rateLimited) return rateLimited;
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   const contentType = req.headers.get("content-type") || "";
   if (!contentType.includes("application/json")) {
     return NextResponse.json(
-      { error: "Unsupported media type. Please send JSON." },
+      { error: "不支持的请求格式，请使用 JSON 格式提交。" },
       { status: 415 }
     );
   }
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     body = (await req.json()) as { message?: string; category?: string };
   } catch {
     return NextResponse.json(
-      { error: "Invalid JSON payload." },
+      { error: "无效的 JSON 请求体。" },
       { status: 400 }
     );
   }
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   if (!message || message.length > 5000) {
     return NextResponse.json(
-      { error: "Feedback message is required (max 5,000 characters)." },
+      { error: "请填写反馈内容（最多 5,000 个字符）。" },
       { status: 400 }
     );
   }
@@ -106,7 +106,7 @@ export async function POST(req: Request) {
             errText.slice(0, 500)
           );
           return NextResponse.json(
-            { error: "Failed to deliver feedback email" },
+            { error: "反馈邮件发送失败，请稍后重试。" },
             { status: 502 }
           );
         }
@@ -118,7 +118,7 @@ export async function POST(req: Request) {
       } catch (resendErr) {
         console.error("[sendfeedback] Resend delivery failed:", resendErr);
         return NextResponse.json(
-          { error: "Failed to deliver feedback email" },
+          { error: "反馈邮件发送失败，请稍后重试。" },
           { status: 502 }
         );
       }
@@ -147,7 +147,7 @@ export async function POST(req: Request) {
     } catch (mailErr) {
       console.error("[sendfeedback] Mailgun delivery failed:", mailErr);
       return NextResponse.json(
-        { error: "Failed to deliver feedback email" },
+        { error: "反馈邮件发送失败，请稍后重试。" },
         { status: 502 }
       );
     }

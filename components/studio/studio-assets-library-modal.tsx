@@ -18,6 +18,7 @@ import {
   parseCsvText,
   safeBbox,
 } from "@/lib/studio-geoprocessing";
+import { formatCloudMimeTypeZh } from "@/lib/utils/report-labels";
 import {
   ChevronDownIcon,
   CloseIcon,
@@ -449,7 +450,7 @@ export default function StudioAssetsLibraryModal({
         id: `upl-doc-${doc.id}`,
         source: "uploads",
         name: doc.name,
-        subtitle: `知识库 · ${doc.mimeType || "文档"}${
+        subtitle: `知识库 · ${formatCloudMimeTypeZh(doc.mimeType)}${
           doc.sizeBytes ? ` · ${Math.max(1, Math.round(doc.sizeBytes / 1024))} KB` : ""
         }`,
         badge,

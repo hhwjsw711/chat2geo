@@ -80,7 +80,7 @@ export function enforceRateLimit(
     {
       error: {
         code: "RATE_LIMIT_EXCEEDED",
-        message: `Rate limit of ${rate.limit} requests per minute exceeded. Retry after ${retryAfter}s.`,
+        message: `请求过于频繁（每分钟上限 ${rate.limit} 次），请在 ${retryAfter} 秒后重试。`,
         timestamp: new Date().toISOString(),
         requestId,
       },

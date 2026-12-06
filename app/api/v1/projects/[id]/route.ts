@@ -8,10 +8,10 @@ export async function PATCH(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "projects:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
+    return apiV1Error("FORBIDDEN", "权限范围不足。", 403, { rateKey: ctx.userId });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -26,7 +26,7 @@ export async function PATCH(
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效。", 400, { rateKey: ctx.userId });
   }
 
   const updated = updateProject(ctx.userId, id, {
@@ -36,7 +36,7 @@ export async function PATCH(
     visibility: body.visibility,
   });
   if (!updated) {
-    return apiV1Error("NOT_FOUND", "Project not found.", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到该项目。", 404, { rateKey: ctx.userId });
   }
   await flushSupabaseSyncs();
   return apiV1Json({ project: updated }, { rateKey: ctx.userId });
@@ -48,10 +48,10 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "projects:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope.", 403, { rateKey: ctx.userId });
+    return apiV1Error("FORBIDDEN", "权限范围不足。", 403, { rateKey: ctx.userId });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -61,7 +61,7 @@ export async function DELETE(
   if (!deleted) {
     return apiV1Error(
       "INVALID_OPERATION",
-      "Project not found or cannot delete default workspace.",
+      "未找到该项目，或无法删除默认工作区。",
       400,
       { rateKey: ctx.userId }
     );

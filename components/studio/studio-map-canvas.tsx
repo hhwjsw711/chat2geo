@@ -25,7 +25,7 @@ function formatMapScale(lat: number, zoom: number): string {
   const rawScale = metersPerPixel / (0.0254 / 96);
   if (!Number.isFinite(rawScale) || rawScale <= 0) return "1:91,700,000";
   const rounded = Number(rawScale.toPrecision(3));
-  return `1:${Math.round(rounded).toLocaleString("en-US")}`;
+  return `1:${Math.round(rounded).toLocaleString("zh-CN")}`;
 }
 
 export default function StudioMapCanvas({

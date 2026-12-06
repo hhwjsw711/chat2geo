@@ -8,14 +8,14 @@ export const maxDuration = 15;
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (
     !hasScope(ctx, "roi:read") &&
     !hasScope(ctx, "chats:read") &&
     !hasScope(ctx, "read")
   ) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(`${ctx.userId}:places`, 120);
   if (rateLimited) return rateLimited;
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       language = body.language.trim().slice(0, 16);
     }
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
 
   if (!input || input.length > 240) {
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[places] error:", error);
     return NextResponse.json(
-      { error: "Failed to autocomplete places", suggestions: [] },
+      { error: "地点自动补全查询失败，请稍后重试。", suggestions: [] },
       { status: 500 }
     );
   }

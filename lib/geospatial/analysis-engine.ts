@@ -42,10 +42,10 @@ export interface AnalysisCatalogItem {
 export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   {
     id: "lulc_dynamic_world",
-    name: "Land Use / Land Cover Mapping",
-    category: "Land & Conservation",
+    name: "土地利用与土地覆盖制图",
+    category: "土地与生态保护",
     description:
-      "Classifies Built Area, Trees, Water, Grass, Crops, and Bare Ground across an ROI using Google Dynamic World V1 (10 m GEE) or OpenStreetMap Land Cover + Turf.js geodesic synthesis.",
+      "基于 Google Dynamic World V1（10米 GEE）或 OpenStreetMap 土地覆盖与 Turf.js 大地测量综合分析，对研究区内的建设用地、林地、水体、草地、耕地与裸地进行分类。",
     engines: ["gee", "osm-turf"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-08-31" },
     supportsGee: true,
@@ -53,10 +53,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "lulc_change",
-    name: "Bi-Temporal Land Cover Change Detection",
-    category: "Land & Conservation",
+    name: "双时相土地覆盖变化检测",
+    category: "土地与生态保护",
     description:
-      "Compares two satellite epochs in Google Dynamic World V1 to quantify urban expansion, forest canopy shifts, and land conversion hotspots.",
+      "对比 Google Dynamic World V1 两个卫星时相，量化城市扩张、森林冠层变化与土地转换热点区域。",
     engines: ["gee", "osm-turf"],
     defaultPeriod: { startDate: "2020-06-01", endDate: "2024-08-31" },
     supportsGee: true,
@@ -64,10 +64,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "forest_loss",
-    name: "Forest Cover Loss & Deforestation",
-    category: "Land & Conservation",
+    name: "森林覆盖损失与毁林监测",
+    category: "土地与生态保护",
     description:
-      "Quantifies 2001–2024 annual tree-cover loss and 2000 baseline canopy using UMD Hansen Global Forest Change v1.12 (30 m GEE) with annual time-series trajectory.",
+      "基于 UMD Hansen 全球森林变化数据集 v1.12（30米 GEE）量化 2001–2024 年年度树冠损失与 2000 年基准冠层覆盖，并输出年度时间序列变化轨迹。",
     engines: ["gee", "osm-turf"],
     defaultPeriod: { startDate: "2001-01-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -75,10 +75,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "restoration_trajectory",
-    name: "Ecosystem Restoration Trajectory",
-    category: "Land & Conservation",
+    name: "生态系统恢复轨迹监测",
+    category: "土地与生态保护",
     description:
-      "Tracks multi-year 2018–2024 MODIS MOD13Q1 NDVI greening/browning trends and OLS recovery slopes across restoration or conservation plots.",
+      "基于 2018–2024 年 MODIS MOD13Q1 NDVI 多年序列追踪生态修复或保护地块的绿化/褐变趋势及 OLS 恢复斜率。",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2018-01-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -86,10 +86,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "vegetation_monitoring",
-    name: "Vegetation Health & Canopy Monitoring",
-    category: "Vegetation & Agriculture",
+    name: "植被健康与冠层监测",
+    category: "植被与农业",
     description:
-      "Monitors foliar vigor and drought stress via cloud-masked Copernicus Sentinel-2 SR NDVI & NDMI (10–20 m GEE) with vigor class histogram.",
+      "利用去云 Copernicus Sentinel-2 SR 的 NDVI 与 NDMI（10–20米 GEE）监测植被长势与干旱胁迫，并生成长势分级直方图。",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-08-31" },
     supportsGee: true,
@@ -97,10 +97,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "urban_heat_island",
-    name: "Urban Heat Island & Thermal Stress",
-    category: "Climate & Heat Risk",
+    name: "城市热岛与热胁迫评估",
+    category: "气候与高温风险",
     description:
-      "Evaluates 30 m Landsat 8/9 Land Surface Temperature & SUHII (GEE) or Open-Meteo ERA5 Reanalysis thermal stress metrics.",
+      "基于 30米 Landsat 8/9 地表温度与地表城市热岛强度（GEE）或 Open-Meteo ERA5 再分析热胁迫指标进行评估。",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-08-31" },
     supportsGee: true,
@@ -108,10 +108,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "air_pollution",
-    name: "Atmospheric Air Quality Assessment",
-    category: "Environmental & Health",
+    name: "大气空气质量评估",
+    category: "环境与健康",
     description:
-      "Analyzes Sentinel-5P TROPOMI tropospheric NO2 & CO (GEE) or Open-Meteo CAMS Global Atmospheric Composition (PM2.5, PM10, NO2, O3, US AQI).",
+      "基于 Sentinel-5P TROPOMI 对流层 NO2 与 CO（GEE）或 Open-Meteo CAMS 全球大气成分数据（PM2.5、PM10、NO2、O3、US AQI）分析空气质量。",
     engines: ["gee", "open-meteo-cams"],
     defaultPeriod: { startDate: "2024-11-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -119,10 +119,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "climate_risk",
-    name: "Climate & Precipitation Risk Screening",
-    category: "Climate & Hazard Risk",
+    name: "气候与降水风险筛查",
+    category: "气候与灾害风险",
     description:
-      "Screens multi-month historical precipitation totals, extreme rain days, heat days (≥30°C), and peak wind gusts using Open-Meteo ERA5 Historical Archive.",
+      "利用 Open-Meteo ERA5 历史气象档案筛查多月累计降水量、强降雨日数、高温日数（≥30°C）与峰值阵风。",
     engines: ["open-meteo-era5"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: false,
@@ -130,10 +130,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "weather_forecast",
-    name: "7-Day Weather & Atmospheric Forecast",
-    category: "Meteorology & Operations",
+    name: "未来 7 天天气与气象预报",
+    category: "气象与运行保障",
     description:
-      "Provides live 7-day operational weather forecast (daily highs/lows, rainfall totals, precipitation probability, wind gusts, and UV index) via Open-Meteo.",
+      "通过 Open-Meteo 提供实时 7 天业务天气预报（每日最高/最低气温、累计降雨量、降水概率、最大阵风与紫外线指数）。",
     engines: ["open-meteo-forecast"],
     defaultPeriod: { startDate: "next-7d", endDate: "next-7d" },
     supportsGee: false,
@@ -141,10 +141,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "remote_sensing_flood",
-    name: "Remote Sensing Flood Extent & Surface Water",
-    category: "Flood & Hydrology",
+    name: "遥感洪水范围与地表水体监测",
+    category: "洪水与水文",
     description:
-      "Maps permanent water, seasonal floodplains, and historic extreme inundation using JRC Global Surface Water v1.4 (30 m) + Copernicus GLO-30 DEM.",
+      "结合 JRC 全球地表水数据集 v1.4（30米）与 Copernicus GLO-30 数字高程模型，绘制永久性水体、季节性洪泛区与历史极端淹没范围。",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -152,10 +152,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "physics_flood_exposure",
-    name: "Hydrological Flood Depth & Asset Exposure",
-    category: "Flood & Hydrology",
+    name: "水文淹没深度与资产暴露度评估",
+    category: "洪水与水文",
     description:
-      "Models Height Above Nearest Drainage (MERIT Hydro HAND 90 m) flood depth proxy zones and built-up infrastructure exposure (Dynamic World / OSM).",
+      "基于距最近水系高程差（MERIT Hydro HAND 90米）构建淹没深度代理分区，并评估建设用地基础设施暴露度（Dynamic World / OSM）。",
     engines: ["gee", "osm-turf"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -163,10 +163,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "wildfire_susceptibility",
-    name: "Wildfire Susceptibility & Fuel Dryness",
-    category: "Wildfire & Hazard Risk",
+    name: "野火易发性与可燃物干燥度评估",
+    category: "野火与灾害风险",
     description:
-      "Combines Sentinel-2 fuel load & NDMI dryness, Copernicus GLO-30 terrain slope, and NASA FIRMS detections (or Open-Meteo fire-weather dryness) to score wildfire risk.",
+      "融合 Sentinel-2 可燃物载量与 NDMI 干燥度、Copernicus GLO-30 地形坡度及 NASA FIRMS 火点监测（或 Open-Meteo 火险干燥度）进行野火风险评分。",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-06-01", endDate: "2024-09-30" },
     supportsGee: true,
@@ -174,10 +174,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "physical_risk_screening",
-    name: "Multi-Hazard Physical Risk Screening",
-    category: "Climate & Hazard Risk",
+    name: "多灾种物理风险综合筛查",
+    category: "气候与灾害风险",
     description:
-      "Fuses flood susceptibility (MERIT HAND + JRC), surface heat stress (MODIS LST / ERA5), and topographic/wind risk into a 0–100 TCFD physical risk scorecard.",
+      "融合洪水易发性（MERIT HAND + JRC）、地表热胁迫（MODIS LST / ERA5）与地形/大风风险，生成 0–100 分 TCFD 物理风险评分卡。",
     engines: ["gee", "open-meteo-era5"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: true,
@@ -185,10 +185,10 @@ export const ANALYSIS_CATALOG: AnalysisCatalogItem[] = [
   },
   {
     id: "roi_spatial_profile",
-    name: "ROI Spatial Footprint & Feature Screening",
-    category: "Spatial Intelligence",
+    name: "研究区空间轮廓与要素筛查",
+    category: "空间智能",
     description:
-      "Computes geodesic area, perimeter, bounding envelope, centroid, and live OpenStreetMap land-cover & infrastructure inventory inside any polygon.",
+      "计算任意多边形研究区的大地测量面积、周长、外包矩形、质心以及实时 OpenStreetMap 土地覆盖与基础设施清单。",
     engines: ["osm-turf"],
     defaultPeriod: { startDate: "2024-01-01", endDate: "2024-12-31" },
     supportsGee: false,
@@ -301,7 +301,7 @@ function buildTicks(maxVal: number, steps = 4): number[] {
 
 function formatAreaLabel(sqKm: number, unitSystem?: "metric" | "imperial"): string {
   if (unitSystem === "imperial") {
-    return `${(sqKm * 0.386102).toFixed(2)} sq mi`;
+    return `${(sqKm * 0.386102).toFixed(2)} 平方英里`;
   }
   return `${sqKm.toFixed(2)} km²`;
 }
@@ -337,7 +337,7 @@ async function resolveRoi(input: AnalysisExecutionInput): Promise<{
   const providedPoly = toAreaGeometry(input.roiGeometry);
   if (providedPoly) {
     return {
-      regionName: input.roiName || input.locationQuery || "Selected Region of Interest",
+      regionName: input.roiName || input.locationQuery || "选定研究区",
       polygon: providedPoly,
     };
   }
@@ -355,13 +355,13 @@ async function resolveRoi(input: AnalysisExecutionInput): Promise<{
     }
     // Honest fail: NEVER silently substitute Central Park for an unrecognized user-specified location!
     throw new Error(
-      `Could not geocode location "${explicitQuery}". Please specify a recognizable city/region name, coordinates (e.g. "40.78, -73.96"), or draw an ROI polygon on the map.`
+      `无法对位置「${explicitQuery}」进行地理编码。请指定可识别的城市/区域名称、经纬度坐标（例如 "40.78, -73.96"），或在地图上绘制研究区（ROI）多边形。`
     );
   }
 
   // Honest fail: NEVER silently substitute Central Park when no location or geometry was provided
   throw new Error(
-    "No study location or ROI polygon was specified. Please provide a city/region name, coordinates (e.g. \"40.78, -73.96\"), or draw an ROI on the map."
+    "未指定研究位置或研究区多边形。请提供城市/区域名称、经纬度坐标（例如 \"40.78, -73.96\"），或在地图上绘制研究区（ROI）。"
   );
 }
 
@@ -458,27 +458,27 @@ async function fetchOpenMeteoEra5(
 // Live Open-Meteo 7-Day Weather Forecast API (Zero API Key)
 // ============================================================================
 const WMO_WEATHER_LABELS: Record<number, string> = {
-  0: "Clear sky",
-  1: "Mainly clear",
-  2: "Partly cloudy",
-  3: "Overcast",
-  45: "Fog",
-  48: "Rime fog",
-  51: "Light drizzle",
-  53: "Moderate drizzle",
-  55: "Dense drizzle",
-  61: "Slight rain",
-  63: "Moderate rain",
-  65: "Heavy rain",
-  71: "Slight snow",
-  73: "Moderate snow",
-  75: "Heavy snow",
-  80: "Rain showers",
-  81: "Heavy showers",
-  82: "Violent showers",
-  95: "Thunderstorm",
-  96: "Thunderstorm + hail",
-  99: "Severe thunderstorm",
+  0: "晴朗",
+  1: "大部晴朗",
+  2: "局部多云",
+  3: "阴天",
+  45: "雾",
+  48: "雾凇",
+  51: "毛毛细雨",
+  53: "中度毛毛雨",
+  55: "浓密毛毛雨",
+  61: "小雨",
+  63: "中雨",
+  65: "大雨",
+  71: "小雪",
+  73: "中雪",
+  75: "大雪",
+  80: "阵雨",
+  81: "强阵雨",
+  82: "特强阵雨",
+  95: "雷阵雨",
+  96: "雷阵雨伴冰雹",
+  99: "强雷阵雨",
 };
 
 interface OpenMeteoForecastResult {
@@ -629,14 +629,14 @@ async function fetchOpenMeteoAirQuality(lat: number, lng: number): Promise<{
 // Live OpenStreetMap Overpass Land Cover & Infrastructure Query
 // ============================================================================
 const OSM_CLASS_COLORS: Record<string, string> = {
-  "Built Area": "#C4281B",
-  Trees: "#397D49",
-  Water: "#419BDF",
-  Grass: "#88B053",
-  "Shrub & Scrub": "#DFC35A",
-  Crops: "#E49635",
-  "Bare Ground": "#A59B8F",
-  "Unmapped / Other": "#64748B",
+  建设用地: "#C4281B",
+  林地: "#397D49",
+  水体: "#419BDF",
+  草地: "#88B053",
+  灌木丛: "#DFC35A",
+  耕地: "#E49635",
+  裸地: "#A59B8F",
+  "未映射 / 其他": "#64748B",
 };
 
 function classifyOsmTags(tags: Record<string, string>): string {
@@ -651,13 +651,13 @@ function classifyOsmTags(tags: Record<string, string>): string {
     lu === "reservoir" ||
     lu === "basin"
   ) {
-    return "Water";
+    return "水体";
   }
   if (lu === "forest" || nat === "wood" || nat === "tree_row" || lei === "nature_reserve") {
-    return "Trees";
+    return "林地";
   }
   if (nat === "scrub" || nat === "heath" || nat === "moor") {
-    return "Shrub & Scrub";
+    return "灌木丛";
   }
   if (
     lu === "grass" ||
@@ -669,13 +669,13 @@ function classifyOsmTags(tags: Record<string, string>): string {
     lei === "garden" ||
     nat === "grassland"
   ) {
-    return "Grass";
+    return "草地";
   }
   if (lu === "farmland" || lu === "orchard" || lu === "vineyard" || lu === "allotments") {
-    return "Crops";
+    return "耕地";
   }
   if (nat === "sand" || nat === "bare_rock" || nat === "scree" || lu === "quarry") {
-    return "Bare Ground";
+    return "裸地";
   }
   if (
     tags.building ||
@@ -690,9 +690,9 @@ function classifyOsmTags(tags: Record<string, string>): string {
     lu === "education" ||
     lu === "military"
   ) {
-    return "Built Area";
+    return "建设用地";
   }
-  return "Unmapped / Other";
+  return "未映射 / 其他";
 }
 
 async function fetchOsmLandCover(
@@ -739,13 +739,13 @@ async function fetchOsmLandCover(
     if (elements.length === 0) return null;
 
     const areaByClass: Record<string, number> = {
-      "Built Area": 0,
-      Trees: 0,
-      Water: 0,
-      Grass: 0,
-      "Shrub & Scrub": 0,
-      Crops: 0,
-      "Bare Ground": 0,
+      建设用地: 0,
+      林地: 0,
+      水体: 0,
+      草地: 0,
+      灌木丛: 0,
+      耕地: 0,
+      裸地: 0,
     };
     const features: GeoJSON.Feature[] = [];
     const roiFeature = turf.feature(roiPolygon);
@@ -794,10 +794,10 @@ async function fetchOsmLandCover(
 
     const mappedSum = Object.values(areaByClass).reduce((a, b) => a + b, 0);
     const mappedCoveragePct = Math.min(100, Number(((mappedSum / Math.max(0.01, roiAreaSqKm)) * 100).toFixed(1)));
-    // Honestly classify unmapped ROI remainder as "Unmapped / Other" instead of distorting Built Area
+    // Honestly classify unmapped ROI remainder as "未映射 / 其他" instead of distorting Built Area
     if (mappedSum < roiAreaSqKm * 0.92) {
-      areaByClass["Unmapped / Other"] =
-        (areaByClass["Unmapped / Other"] || 0) + Math.max(0, roiAreaSqKm - mappedSum);
+      areaByClass["未映射 / 其他"] =
+        (areaByClass["未映射 / 其他"] || 0) + Math.max(0, roiAreaSqKm - mappedSum);
     }
 
     return {
@@ -824,7 +824,7 @@ export async function executeGeospatialAnalysis(
 
   const startDate = input.startDate || catalogMeta.defaultPeriod.startDate;
   const endDate = input.endDate || catalogMeta.defaultPeriod.endDate;
-  const periodLabel = `${startDate} to ${endDate}`;
+  const periodLabel = `${startDate} 至 ${endDate}`;
   const [lng, lat] = metrics.center;
   const areaLabel = formatAreaLabel(metrics.areaSqKm, input.unitSystem);
 
@@ -857,16 +857,16 @@ export async function executeGeospatialAnalysis(
     const fc = await fetchOpenMeteoForecast(lat, lng, 7);
     if (!fc) {
       throw new Error(
-        `Live weather forecast service (Open-Meteo) is temporarily unreachable for ${regionName}. Please retry shortly.`
+        `暂时无法连接 Open-Meteo 实时天气预报服务以获取${regionName}的气象数据，请稍后重试。`
       );
     }
 
     const isImperial = input.unitSystem === "imperial";
     const tempUnit = isImperial ? "°F" : "°C";
     const toDispTemp = (c: number) => (isImperial ? c * 1.8 + 32 : c);
-    const windUnit = isImperial ? "mph" : "km/h";
+    const windUnit = isImperial ? "英里/小时" : "km/h";
     const toDispWind = (kmh: number) => (isImperial ? kmh * 0.621371 : kmh);
-    const rainUnit = isImperial ? "in" : "mm";
+    const rainUnit = isImperial ? "英寸" : "mm";
     const toDispRain = (mm: number) => (isImperial ? mm / 25.4 : mm);
 
     const peakHigh = safeMax(fc.tempMax, 0);
@@ -874,15 +874,15 @@ export async function executeGeospatialAnalysis(
     const totalRain = Number(fc.precipSum.reduce((a, b) => a + b, 0).toFixed(1));
     const maxWind = safeMax(fc.windMax, 0);
     const maxUv = safeMax(fc.uvMax, 0);
-    const fcPeriod = `${fc.dates[0]} to ${fc.dates[fc.dates.length - 1]}`;
+    const fcPeriod = `${fc.dates[0]} 至 ${fc.dates[fc.dates.length - 1]}`;
 
     const table: DataTableBlock = {
-      headers: ["Date", "Condition", "High / Low", "Precip (Prob)", "Max Wind"],
+      headers: ["日期", "天气状况", "最高 / 最低温", "降水量（概率）", "最大风速"],
       rows: fc.dates.map((dt, i) => [
         dt,
-        WMO_WEATHER_LABELS[fc.weatherCode[i]] ?? `WMO ${fc.weatherCode[i]}`,
+        WMO_WEATHER_LABELS[fc.weatherCode[i]] ?? `WMO 代码 ${fc.weatherCode[i]}`,
         `${formatTempLabel(fc.tempMax[i], input.unitSystem)} / ${formatTempLabel(fc.tempMin[i], input.unitSystem)}`,
-        `${toDispRain(fc.precipSum[i]).toFixed(isImperial ? 2 : 1)} ${rainUnit} (${Math.round(fc.precipProb[i])}%)`,
+        `${toDispRain(fc.precipSum[i]).toFixed(isImperial ? 2 : 1)} ${rainUnit}（${Math.round(fc.precipProb[i])}%）`,
         `${toDispWind(fc.windMax[i]).toFixed(1)} ${windUnit}`,
       ]),
     };
@@ -894,10 +894,10 @@ export async function executeGeospatialAnalysis(
     const step = (yMax - yMin) / 4;
     const chart: InlineChartBlock = {
       id: `chart-weather-${Date.now()}`,
-      title: `7-Day Temperature Forecast — ${regionName} (${fcPeriod})`,
+      title: `未来 7 天气温预报 — ${regionName}（${fcPeriod}）`,
       chartType: "line",
-      xAxisLabel: `Forecast Date (${fc.timezone})`,
-      yAxisLabel: `Temperature (${tempUnit})`,
+      xAxisLabel: `预报日期（时区：${fc.timezone}）`,
+      yAxisLabel: `气温 (${tempUnit})`,
       unitSuffix: tempUnit,
       minValue: yMin,
       maxValue: yMax,
@@ -913,36 +913,36 @@ export async function executeGeospatialAnalysis(
       }),
       series: [
         {
-          label: `Daily High (${tempUnit})`,
+          label: `日最高温 (${tempUnit})`,
           color: "#EA580C",
           points: fc.dates.map((dt, i) => {
             const val = Number(toDispTemp(fc.tempMax[i]).toFixed(1));
             return {
               x: dt.slice(5),
               y: val,
-              displayValue: `High ${val.toFixed(1)}${tempUnit}`,
+              displayValue: `最高 ${val.toFixed(1)}${tempUnit}`,
             };
           }),
         },
         {
-          label: `Daily Low (${tempUnit})`,
+          label: `日最低温 (${tempUnit})`,
           color: "#2563EB",
           points: fc.dates.map((dt, i) => {
             const val = Number(toDispTemp(fc.tempMin[i]).toFixed(1));
             return {
               x: dt.slice(5),
               y: val,
-              displayValue: `Low ${val.toFixed(1)}${tempUnit}`,
+              displayValue: `最低 ${val.toFixed(1)}${tempUnit}`,
             };
           }),
         },
       ],
-      footnote: `Live Open-Meteo NWP Forecast (${fc.dates.length} daily steps at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
+      footnote: `实时 Open-Meteo 数值天气预报（${fc.dates.length} 个逐日步长，坐标 ${lat.toFixed(3)}°, ${lng.toFixed(3)}°）。`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-weather-${Date.now()}`,
-      name: `7-Day Weather Forecast ROI - ${regionName}`,
+      name: `未来 7 天天气预报研究区 — ${regionName}`,
       createdAt: formatNowShort(),
       visible: true,
       opacity: 0.55,
@@ -951,12 +951,12 @@ export async function executeGeospatialAnalysis(
       zoom: metrics.zoom,
       bounds: metrics.bounds,
       legend: [
-        { label: `Peak High: ${formatTempLabel(peakHigh, input.unitSystem)}`, color: "#EA580C" },
-        { label: `Lowest Min: ${formatTempLabel(lowestMin, input.unitSystem)}`, color: "#2563EB" },
-        { label: `7-Day Rain: ${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)} ${rainUnit}`, color: "#0284C7" },
+        { label: `峰值最高温：${formatTempLabel(peakHigh, input.unitSystem)}`, color: "#EA580C" },
+        { label: `最低夜间温：${formatTempLabel(lowestMin, input.unitSystem)}`, color: "#2563EB" },
+        { label: `7 天累计降水：${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)} ${rainUnit}`, color: "#0284C7" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
-        className: WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Forecast ROI",
+        className: WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "气象预报区域",
         color: totalRain >= 25 ? "#0284C7" : peakHigh >= 30 ? "#EA580C" : "#10B981",
         region: regionName,
         peakHighC: Number(peakHigh.toFixed(1)),
@@ -966,33 +966,33 @@ export async function executeGeospatialAnalysis(
     };
 
     const kpis: ReportKpiCard[] = [
-      { label: "PEAK HIGH", value: formatTempLabel(peakHigh, input.unitSystem), description: `7-day daytime peak (${fcPeriod})`, accentColor: "#EA580C" },
-      { label: "LOWEST MIN", value: formatTempLabel(lowestMin, input.unitSystem), description: "Overnight minimum", accentColor: "#2563EB" },
-      { label: "7-DAY RAINFALL", value: `${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)}`, unit: rainUnit, description: `Peak wind ${toDispWind(maxWind).toFixed(0)} ${windUnit}`, accentColor: "#0284C7" },
-      { label: "PEAK UV INDEX", value: maxUv.toFixed(1), description: `Timezone: ${fc.timezone}`, accentColor: "#F59E0B" },
+      { label: "峰值最高温", value: formatTempLabel(peakHigh, input.unitSystem), description: `7 天日间峰值（${fcPeriod}）`, accentColor: "#EA580C" },
+      { label: "最低夜间温", value: formatTempLabel(lowestMin, input.unitSystem), description: "夜间最低气温", accentColor: "#2563EB" },
+      { label: "7 天累计降水", value: `${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)}`, unit: rainUnit, description: `最大阵风 ${toDispWind(maxWind).toFixed(0)} ${windUnit}`, accentColor: "#0284C7" },
+      { label: "紫外线峰值指数", value: maxUv.toFixed(1), description: `时区：${fc.timezone}`, accentColor: "#F59E0B" },
     ];
 
-    const summaryParagraph = `Live 7-day operational weather forecast for ${regionName} (${fcPeriod}, ${fc.timezone}) projects daytime highs up to ${formatTempLabel(peakHigh, input.unitSystem)} and overnight lows down to ${formatTempLabel(lowestMin, input.unitSystem)}, with ${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)} ${rainUnit} of cumulative precipitation and peak wind gusts reaching ${toDispWind(maxWind).toFixed(1)} ${windUnit}.`;
+    const summaryParagraph = `${regionName}未来 7 天实时作业天气预报（${fcPeriod}，时区 ${fc.timezone}）显示：日间最高气温可达 ${formatTempLabel(peakHigh, input.unitSystem)}，夜间最低气温降至 ${formatTempLabel(lowestMin, input.unitSystem)}，累计降水量预计 ${toDispRain(totalRain).toFixed(isImperial ? 2 : 1)} ${rainUnit}，最大阵风风速可达 ${toDispWind(maxWind).toFixed(1)} ${windUnit}。`;
     const contextBullets = [
       {
-        bold: "Near-Term Outlook:",
-        text: `Today (${fc.dates[0]}): ${WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "Fair"}, ${formatTempLabel(fc.tempMax[0], input.unitSystem)} / ${formatTempLabel(fc.tempMin[0], input.unitSystem)}, ${toDispRain(fc.precipSum[0]).toFixed(isImperial ? 2 : 1)} ${rainUnit} rain (${Math.round(fc.precipProb[0])}% chance).`,
+        bold: "近期天气展望：",
+        text: `今日（${fc.dates[0]}）：${WMO_WEATHER_LABELS[fc.weatherCode[0]] ?? "晴好"}，气温 ${formatTempLabel(fc.tempMax[0], input.unitSystem)} / ${formatTempLabel(fc.tempMin[0], input.unitSystem)}，降水量 ${toDispRain(fc.precipSum[0]).toFixed(isImperial ? 2 : 1)} ${rainUnit}（降水概率 ${Math.round(fc.precipProb[0])}%）。`,
       },
       {
-        bold: "Field Operations & Solar:",
-        text: `Peak UV index reaches ${maxUv.toFixed(1)} with maximum gusts of ${toDispWind(maxWind).toFixed(1)} ${windUnit} across the ${areaLabel} ROI.`,
+        bold: "野外作业与日照条件：",
+        text: `在 ${areaLabel} 研究区内，峰值紫外线指数达 ${maxUv.toFixed(1)}，最大瞬时阵风可达 ${toDispWind(maxWind).toFixed(1)} ${windUnit}。`,
       },
     ];
-    const closingParagraph = `Review the 7-day temperature trajectory chart above or schedule recurring forecast checks under Tasks.`;
-    const attributions = ["Open-Meteo Weather Forecast API (ECMWF / GFS / ICON)", "OpenStreetMap Nominatim"];
+    const closingParagraph = `您可查看上方 7 天气温变化曲线，或在「定时任务」中设置周期性天气预报自动巡检。`;
+    const attributions = ["Open-Meteo 气象预报 API（ECMWF / GFS / ICON）", "OpenStreetMap Nominatim"];
 
     const report = composeGeoRetinaReport({
-      title: `7-Day Weather Forecast — ${regionName}`,
-      category: "OPERATIONAL WEATHER FORECAST",
-      subtitle: `Live 7-Day Multi-Model Forecast for ${regionName} (${fcPeriod})`,
+      title: `未来 7 天气象预报 — ${regionName}`,
+      category: "气象预报与作业天气",
+      subtitle: `${regionName} 实时 7 天多模式气象预报（${fcPeriod}）`,
       regionName,
       periodLabel: fcPeriod,
-      resolutionLabel: `Open-Meteo NWP (${fc.timezone})`,
+      resolutionLabel: `Open-Meteo 数值预报（${fc.timezone}）`,
       primarySource: attributions[0],
       kpis,
       summaryParagraph,
@@ -1006,7 +1006,7 @@ export async function executeGeospatialAnalysis(
     return {
       analysisType: "weather_forecast",
       engine: "open-meteo-forecast",
-      title: `7-Day Weather Forecast — ${regionName}`,
+      title: `未来 7 天气象预报 — ${regionName}`,
       regionName,
       periodLabel: fcPeriod,
       roiPolygon: polygon,
@@ -1015,9 +1015,9 @@ export async function executeGeospatialAnalysis(
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `Daily Operational Weather Forecast for ${regionName} (${fcPeriod}):`,
+      tableLead: `${regionName} 逐日作业天气预报（${fcPeriod}）：`,
       table,
-      contextHeading: "Forecast advisories & field conditions",
+      contextHeading: "气象预警提示与现场作业建议",
       contextBullets,
       chart,
       closingParagraph,
@@ -1035,7 +1035,7 @@ export async function executeGeospatialAnalysis(
     const era5 = await fetchOpenMeteoEra5(lat, lng, startDate, endDate);
     if (!era5) {
       throw new Error(
-        `Unable to retrieve live thermal data from Google Earth Engine or Open-Meteo ERA5 for ${regionName} (${periodLabel}). Please verify the date range or retry shortly.`
+        `暂时无法从 Google Earth Engine 或 Open-Meteo ERA5 获取${regionName}（${periodLabel}）的实时热力数据，请检查日期范围或稍后重试。`
       );
     }
     const isImperial = input.unitSystem === "imperial";
@@ -1055,23 +1055,23 @@ export async function executeGeospatialAnalysis(
     const daysAnalyzed = era5.time.length;
 
     const table: DataTableBlock = {
-      headers: ["Thermal Indicator (ERA5 2m Air)", "Value", "Units / Context"],
+      headers: ["热力指标（ERA5 2m 气温）", "实测值", "单位 / 说明"],
       rows: [
-        ["Peak Daily Maximum Temp", formatTempLabel(peakMax, input.unitSystem), `Observed across ${daysAnalyzed} days`],
-        ["Mean Daily Maximum Temp", formatTempLabel(meanMax, input.unitSystem), "Daytime thermal load"],
-        ["Mean Daily Temperature", formatTempLabel(meanTemp, input.unitSystem), "24-hour average"],
-        ["Mean Nighttime Minimum", formatTempLabel(meanMin, input.unitSystem), "Nocturnal heat retention"],
-        [`Hot Days (≥ ${hotThreshLabel})`, `${hotDays} days`, `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of period`],
-        [`Extreme Heat Days (≥ ${extThreshLabel})`, `${extremeDays} days`, "High thermal stress threshold"],
-        ["Mean Solar Radiation", `${meanRad.toFixed(1)} MJ/m²`, "Daily shortwave insolation"],
+        ["单日峰值最高温", formatTempLabel(peakMax, input.unitSystem), `统计跨度共 ${daysAnalyzed} 天`],
+        ["平均日最高温", formatTempLabel(meanMax, input.unitSystem), "日间热负荷水平"],
+        ["日平均气温", formatTempLabel(meanTemp, input.unitSystem), "24 小时均值"],
+        ["平均夜间最低温", formatTempLabel(meanMin, input.unitSystem), "夜间余热滞留指标"],
+        [`高温天数（≥ ${hotThreshLabel}）`, `${hotDays} 天`, `占统计时段 ${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}%`],
+        [`极端高温天数（≥ ${extThreshLabel}）`, `${extremeDays} 天`, "强热胁迫阈值"],
+        ["日均太阳辐射", `${meanRad.toFixed(1)} MJ/m²`, "日均短波太阳辐射量"],
       ],
     };
 
     const dispBars = [
-      { label: "Peak Daily Max", val: Number(toDispTemp(peakMax).toFixed(1)), color: "#DC2626", highlighted: true },
-      { label: "Mean Daily Max", val: Number(toDispTemp(meanMax).toFixed(1)), color: "#EA580C" },
-      { label: "Mean 24h Temp", val: Number(toDispTemp(meanTemp).toFixed(1)), color: "#F59E0B" },
-      { label: "Mean Night Min", val: Number(toDispTemp(meanMin).toFixed(1)), color: "#2563EB" },
+      { label: "峰值日最高温", val: Number(toDispTemp(peakMax).toFixed(1)), color: "#DC2626", highlighted: true },
+      { label: "平均日最高温", val: Number(toDispTemp(meanMax).toFixed(1)), color: "#EA580C" },
+      { label: "24 小时均温", val: Number(toDispTemp(meanTemp).toFixed(1)), color: "#F59E0B" },
+      { label: "平均夜间低温", val: Number(toDispTemp(meanMin).toFixed(1)), color: "#2563EB" },
     ];
     const minDispVal = Math.min(...dispBars.map((b) => b.val));
     const maxDispVal = Math.max(...dispBars.map((b) => b.val));
@@ -1080,9 +1080,9 @@ export async function executeGeospatialAnalysis(
     const chartSpan = chartMax - chartMin;
     const chart: InlineChartBlock = {
       id: `chart-uhi-${Date.now()}`,
-      title: `ERA5 Thermal Stress Profile — ${regionName} (${periodLabel})`,
+      title: `ERA5 热胁迫气温剖面 — ${regionName}（${periodLabel}）`,
       chartType: "bar",
-      xAxisLabel: `Air Temperature (${tempUnit})`,
+      xAxisLabel: `气温 (${tempUnit})`,
       unitSuffix: tempUnit,
       minValue: chartMin,
       maxValue: chartMax,
@@ -1102,12 +1102,12 @@ export async function executeGeospatialAnalysis(
         color: b.color,
         highlighted: b.highlighted,
       })),
-      footnote: `Live Open-Meteo ERA5 Reanalysis (${daysAnalyzed} daily records at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
+      footnote: `实时 Open-Meteo ERA5 再分析数据（${daysAnalyzed} 天逐日记录，坐标 ${lat.toFixed(3)}°, ${lng.toFixed(3)}°）。`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-uhi-${Date.now()}`,
-      name: `ERA5 Thermal Footprint - ${regionName} (${startDate} to ${endDate})`,
+      name: `ERA5 热力范围 — ${regionName}（${periodLabel}）`,
       createdAt: formatNowShort(),
       visible: true,
       opacity: 0.65,
@@ -1116,12 +1116,12 @@ export async function executeGeospatialAnalysis(
       zoom: metrics.zoom,
       bounds: metrics.bounds,
       legend: [
-        { label: `Peak: ${formatTempLabel(peakMax, input.unitSystem)}`, color: "#DC2626" },
-        { label: `Mean Max: ${formatTempLabel(meanMax, input.unitSystem)}`, color: "#EA580C" },
-        { label: `Mean Min: ${formatTempLabel(meanMin, input.unitSystem)}`, color: "#2563EB" },
+        { label: `峰值最高温：${formatTempLabel(peakMax, input.unitSystem)}`, color: "#DC2626" },
+        { label: `平均日最高温：${formatTempLabel(meanMax, input.unitSystem)}`, color: "#EA580C" },
+        { label: `平均夜间低温：${formatTempLabel(meanMin, input.unitSystem)}`, color: "#2563EB" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
-        className: peakMax >= 35 ? "Extreme Thermal Load" : peakMax >= 30 ? "Warm Thermal Load" : "Moderate Thermal Load",
+        className: peakMax >= 35 ? "极端热负荷" : peakMax >= 30 ? "偏高热负荷" : "温和热负荷",
         color: peakMax >= 35 ? "#DC2626" : peakMax >= 30 ? "#EA580C" : "#F59E0B",
         peakMaxC: Number(peakMax.toFixed(1)),
         meanMaxC: Number(meanMax.toFixed(1)),
@@ -1129,27 +1129,27 @@ export async function executeGeospatialAnalysis(
       }),
     };
 
-    const summaryParagraph = `Live Open-Meteo ERA5 Reanalysis for ${regionName} (${areaLabel} ROI, ${startDate} to ${endDate}, ${daysAnalyzed} days) recorded daily maximum temperatures averaging ${formatTempLabel(meanMax, input.unitSystem)} and peaking at ${formatTempLabel(peakMax, input.unitSystem)}, with ${hotDays} hot days ≥${hotThreshLabel} (${extremeDays} days ≥${extThreshLabel}).`;
+    const summaryParagraph = `基于 Open-Meteo ERA5 实时再分析数据对${regionName}（研究区面积 ${areaLabel}，${periodLabel}，共 ${daysAnalyzed} 天）开展热力评估：平均日最高温为 ${formatTempLabel(meanMax, input.unitSystem)}，单日峰值达 ${formatTempLabel(peakMax, input.unitSystem)}，其中 ≥${hotThreshLabel} 的高温天数共 ${hotDays} 天（≥${extThreshLabel} 极端高温 ${extremeDays} 天）。`;
     const contextBullets = [
-      { bold: "Nocturnal Heat Retention:", text: `Overnight minimums averaged ${formatTempLabel(meanMin, input.unitSystem)} with a ${toDispDelta(meanMax - meanMin).toFixed(1)}${tempUnit} diurnal range.` },
-      { bold: "Radiative Forcing:", text: `Mean shortwave insolation reached ${meanRad.toFixed(1)} MJ/m²/day across ${daysAnalyzed} ERA5 daily records.` },
+      { bold: "夜间余热滞留：", text: `平均夜间最低温为 ${formatTempLabel(meanMin, input.unitSystem)}，平均昼夜温差为 ${toDispDelta(meanMax - meanMin).toFixed(1)}${tempUnit}。` },
+      { bold: "太阳辐射驱动：", text: `在 ${daysAnalyzed} 天 ERA5 逐日记录中，日均短波太阳辐射量达 ${meanRad.toFixed(1)} MJ/m²/天。` },
     ];
-    const closingParagraph = `The ROI thermal boundary is loaded in Insights Viewer. Run /compose_insights to generate an executive thermal risk report.`;
-    const attributions = ["Open-Meteo ERA5 Reanalysis (ECMWF)", "OpenStreetMap Nominatim"];
+    const closingParagraph = `研究区热力边界已加载至洞察视图（Insights Viewer），可使用 /compose_insights 一键生成完整城市热风险报告。`;
+    const attributions = ["Open-Meteo ERA5 再分析资料（ECMWF）", "OpenStreetMap Nominatim"];
 
     const kpis: ReportKpiCard[] = [
-      { label: "Peak Daily Max", value: formatTempLabel(peakMax, input.unitSystem), description: `Highest daily temperature in ${periodLabel}.`, accentColor: "#DC2626" },
-      { label: `Hot Days (≥${hotThreshLabel})`, value: `${hotDays}`, unit: "days", description: `${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of analyzed period.`, accentColor: "#EA580C" },
-      { label: "ROI Footprint", value: areaLabel, description: `Center ${lat.toFixed(3)}°, ${lng.toFixed(3)}° · Perimeter ${isImperial ? `${(metrics.perimeterKm * 0.621371).toFixed(2)} mi` : `${metrics.perimeterKm} km`}.` },
+      { label: "峰值日最高温", value: formatTempLabel(peakMax, input.unitSystem), description: `${periodLabel} 时段内单日最高气温。`, accentColor: "#DC2626" },
+      { label: `高温天数（≥${hotThreshLabel}）`, value: `${hotDays}`, unit: "天", description: `占分析时段 ${((hotDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}%。`, accentColor: "#EA580C" },
+      { label: "研究区面积", value: areaLabel, description: `中心点 ${lat.toFixed(3)}°, ${lng.toFixed(3)}° · 周长 ${isImperial ? `${(metrics.perimeterKm * 0.621371).toFixed(2)} 英里` : `${metrics.perimeterKm} km`}。` },
     ];
 
     const report = composeGeoRetinaReport({
-      title: `${regionName} Urban Heat & Thermal Stress`,
-      category: "URBAN HEAT ISLAND & THERMAL RISK ASSESSMENT",
-      subtitle: `ERA5 thermal exposure analysis for ${regionName} (${periodLabel}).`,
+      title: `${regionName} 城市热岛与热胁迫分析`,
+      category: "城市热岛与热风险评估",
+      subtitle: `${regionName} ERA5 热力暴露特征评估（${periodLabel}）。`,
       regionName,
       periodLabel,
-      resolutionLabel: "ERA5 0.25° Daily Reanalysis",
+      resolutionLabel: "ERA5 0.25° 逐日再分析",
       primarySource: attributions[0],
       kpis,
       summaryParagraph,
@@ -1163,7 +1163,7 @@ export async function executeGeospatialAnalysis(
     return {
       analysisType: "urban_heat_island",
       engine: "open-meteo-era5",
-      title: `Urban Heat Island Analysis — ${regionName}`,
+      title: `城市热岛效应分析 — ${regionName}`,
       regionName,
       periodLabel,
       roiPolygon: polygon,
@@ -1172,9 +1172,9 @@ export async function executeGeospatialAnalysis(
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `ERA5 Thermal Stress Indicators for ${regionName} (${periodLabel}):`,
+      tableLead: `${regionName} ERA5 热胁迫核心指标（${periodLabel}）：`,
       table,
-      contextHeading: "Thermal context and urban heat drivers",
+      contextHeading: "热环境特征与城市热岛成因说明",
       contextBullets,
       chart,
       closingParagraph,
@@ -1192,7 +1192,7 @@ export async function executeGeospatialAnalysis(
     const aq = await fetchOpenMeteoAirQuality(lat, lng);
     if (!aq) {
       throw new Error(
-        `Unable to retrieve live atmospheric data from Google Earth Engine or Open-Meteo CAMS for ${regionName}. Please retry shortly.`
+        `暂时无法从 Google Earth Engine 或 Open-Meteo CAMS 获取${regionName}的实时大气环境数据，请稍后重试。`
       );
     }
     const meanPm25 = avg(aq.pm25);
@@ -1205,47 +1205,47 @@ export async function executeGeospatialAnalysis(
     const maxAqi = safeMax(aq.usAqi);
     const aqiStatus =
       meanAqi <= 50
-        ? "Good"
+        ? "优"
         : meanAqi <= 100
-        ? "Moderate"
+        ? "良"
         : meanAqi <= 150
-        ? "Unhealthy for Sensitive Groups"
-        : "Unhealthy";
+        ? "对敏感人群不健康"
+        : "不健康";
 
     const table: DataTableBlock = {
-      headers: ["Pollutant / Index (CAMS)", "Mean Value", "Status / Unit"],
+      headers: ["污染物 / 指数（CAMS）", "均值", "等级 / 说明"],
       rows: [
-        ["US Air Quality Index (AQI)", `${Math.round(meanAqi)} (peak ${Math.round(maxAqi)})`, aqiStatus],
-        ["PM2.5 Fine Particulates", `${meanPm25.toFixed(1)} µg/m³`, `Peak ${maxPm25.toFixed(1)} µg/m³`],
-        ["PM10 Coarse Particulates", `${meanPm10.toFixed(1)} µg/m³`, "CAMS hourly mean"],
-        ["Nitrogen Dioxide (NO2)", `${meanNo2.toFixed(1)} µg/m³`, "Traffic & urban combustion"],
-        ["Surface Ozone (O3)", `${meanO3.toFixed(1)} µg/m³`, "Photochemical oxidant"],
-        ["Carbon Monoxide (CO)", `${Math.round(meanCo)} µg/m³`, "Atmospheric column proxy"],
+        ["美国空气质量指数 (US AQI)", `${Math.round(meanAqi)}（峰值 ${Math.round(maxAqi)}）`, aqiStatus],
+        ["细颗粒物 PM2.5", `${meanPm25.toFixed(1)} µg/m³`, `峰值 ${maxPm25.toFixed(1)} µg/m³`],
+        ["可吸入颗粒物 PM10", `${meanPm10.toFixed(1)} µg/m³`, "CAMS 逐小时均值"],
+        ["二氧化氮 (NO2)", `${meanNo2.toFixed(1)} µg/m³`, "交通与城镇燃烧排放指标"],
+        ["近地面臭氧 (O3)", `${meanO3.toFixed(1)} µg/m³`, "光化学氧化剂"],
+        ["一氧化碳 (CO)", `${Math.round(meanCo)} µg/m³`, "大气柱浓度参考值"],
       ],
     };
 
     const barMax = Math.max(80, Math.ceil(Math.max(meanAqi, meanO3, meanPm10, meanPm25) / 20) * 20);
     const chart: InlineChartBlock = {
       id: `chart-aq-${Date.now()}`,
-      title: `CAMS Air Quality & Pollutant Concentrations — ${regionName}`,
+      title: `CAMS 空气质量与污染物浓度分布 — ${regionName}`,
       chartType: "bar",
-      xAxisLabel: "Concentration (µg/m³) / AQI",
+      xAxisLabel: "浓度 (µg/m³) / AQI",
       unitSuffix: "",
       maxValue: barMax,
       ticks: buildTicks(barMax, 4),
       bars: [
-        { label: "US AQI", value: Math.round(meanAqi), displayValue: `${Math.round(meanAqi)} (${aqiStatus})`, color: "#F97316", highlighted: true },
-        { label: "Ozone (O3)", value: Number(meanO3.toFixed(1)), displayValue: `${meanO3.toFixed(1)} µg/m³`, color: "#0EA5E9" },
+        { label: "US AQI", value: Math.round(meanAqi), displayValue: `${Math.round(meanAqi)}（${aqiStatus}）`, color: "#F97316", highlighted: true },
+        { label: "臭氧 (O3)", value: Number(meanO3.toFixed(1)), displayValue: `${meanO3.toFixed(1)} µg/m³`, color: "#0EA5E9" },
         { label: "PM10", value: Number(meanPm10.toFixed(1)), displayValue: `${meanPm10.toFixed(1)} µg/m³`, color: "#EAB308" },
         { label: "NO2", value: Number(meanNo2.toFixed(1)), displayValue: `${meanNo2.toFixed(1)} µg/m³`, color: "#8B5CF6" },
         { label: "PM2.5", value: Number(meanPm25.toFixed(1)), displayValue: `${meanPm25.toFixed(1)} µg/m³`, color: "#DC2626" },
       ],
-      footnote: `Live Open-Meteo CAMS Global Air Quality (${aq.hours} hourly samples at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
+      footnote: `实时 Open-Meteo CAMS 全球空气质量数据（${aq.hours} 个逐小时样本，坐标 ${lat.toFixed(3)}°, ${lng.toFixed(3)}°）。`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-aq-${Date.now()}`,
-      name: `CAMS Air Quality Footprint - ${regionName}`,
+      name: `CAMS 空气质量监测范围 — ${regionName}`,
       createdAt: formatNowShort(),
       visible: true,
       opacity: 0.65,
@@ -1254,11 +1254,11 @@ export async function executeGeospatialAnalysis(
       zoom: metrics.zoom,
       bounds: metrics.bounds,
       legend: [
-        { label: `US AQI: ${Math.round(meanAqi)} (${aqiStatus})`, color: meanAqi <= 50 ? "#16A34A" : meanAqi <= 100 ? "#EAB308" : "#F97316" },
-        { label: `PM2.5: ${meanPm25.toFixed(1)} µg/m³`, color: "#DC2626" },
+        { label: `US AQI：${Math.round(meanAqi)}（${aqiStatus}）`, color: meanAqi <= 50 ? "#16A34A" : meanAqi <= 100 ? "#EAB308" : "#F97316" },
+        { label: `PM2.5：${meanPm25.toFixed(1)} µg/m³`, color: "#DC2626" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
-        className: `AQI ${Math.round(meanAqi)} (${aqiStatus})`,
+        className: `AQI ${Math.round(meanAqi)}（${aqiStatus}）`,
         color: meanAqi <= 50 ? "#16A34A" : meanAqi <= 100 ? "#EAB308" : meanAqi <= 150 ? "#F97316" : "#DC2626",
         meanAqi: Math.round(meanAqi),
         meanPm25: Number(meanPm25.toFixed(1)),
@@ -1266,27 +1266,27 @@ export async function executeGeospatialAnalysis(
       }),
     };
 
-    const summaryParagraph = `Live Open-Meteo CAMS atmospheric monitoring for ${regionName} (${aq.hours} hourly samples) shows a mean US AQI of ${Math.round(meanAqi)} (${aqiStatus}), with fine particulate matter (PM2.5) averaging ${meanPm25.toFixed(1)} µg/m³ (peaking at ${maxPm25.toFixed(1)} µg/m³) and NO2 averaging ${meanNo2.toFixed(1)} µg/m³.`;
+    const summaryParagraph = `基于 Open-Meteo CAMS 对${regionName}开展实时大气监测（共 ${aq.hours} 个逐小时样本），平均 US AQI 为 ${Math.round(meanAqi)}（${aqiStatus}），细颗粒物 PM2.5 均值 ${meanPm25.toFixed(1)} µg/m³（峰值 ${maxPm25.toFixed(1)} µg/m³），二氧化氮（NO2）均值 ${meanNo2.toFixed(1)} µg/m³。`;
     const contextBullets = [
-      { bold: "Particulate & Health Exposure:", text: `PM2.5 (${meanPm25.toFixed(1)} µg/m³) relative to the WHO 24-hour guideline (15 µg/m³) is ${meanPm25 > 15 ? "elevated" : "within guideline"}, while PM10 averaged ${meanPm10.toFixed(1)} µg/m³.` },
-      { bold: "Trace Gas Dynamics:", text: `Surface O3 averaged ${meanO3.toFixed(1)} µg/m³ and CO averaged ${Math.round(meanCo)} µg/m³ across ${aq.hours} hourly observations.` },
+      { bold: "颗粒物与健康暴露：", text: `PM2.5（${meanPm25.toFixed(1)} µg/m³）对照世界卫生组织 24 小时指导值（15 µg/m³）处于${meanPm25 > 15 ? "偏高水平" : "达标范围内"}，同期 PM10 均值为 ${meanPm10.toFixed(1)} µg/m³。` },
+      { bold: "痕量气体动态：", text: `近 ${aq.hours} 小时观测中，近地面 O3 均值为 ${meanO3.toFixed(1)} µg/m³，CO 均值为 ${Math.round(meanCo)} µg/m³。` },
     ];
-    const closingParagraph = `The CAMS air-quality boundary has been added to Insights Viewer. Run /compose_insights to export an atmospheric briefing.`;
-    const attributions = ["Open-Meteo CAMS Global Air Quality (Copernicus)", "OpenStreetMap Nominatim"];
+    const closingParagraph = `CAMS 空气质量监测范围已添加至洞察视图（Insights Viewer），可使用 /compose_insights 导出大气环境简报。`;
+    const attributions = ["Open-Meteo CAMS 全球空气质量（Copernicus）", "OpenStreetMap Nominatim"];
 
     const kpis: ReportKpiCard[] = [
-      { label: "Mean US AQI", value: `${Math.round(meanAqi)}`, description: `${aqiStatus} air quality (peak ${Math.round(maxAqi)}).`, accentColor: "#F97316" },
-      { label: "Mean PM2.5", value: `${meanPm25.toFixed(1)}`, unit: "µg/m³", description: `Peak ${maxPm25.toFixed(1)} µg/m³ over recent 5-day window.`, accentColor: "#DC2626" },
-      { label: "Mean NO2", value: `${meanNo2.toFixed(1)}`, unit: "µg/m³", description: `Primary urban combustion indicator across ${areaLabel}.` },
+      { label: "平均 US AQI", value: `${Math.round(meanAqi)}`, description: `空气质量${aqiStatus}（峰值 ${Math.round(maxAqi)}）。`, accentColor: "#F97316" },
+      { label: "平均 PM2.5", value: `${meanPm25.toFixed(1)}`, unit: "µg/m³", description: `近 5 日峰值 ${maxPm25.toFixed(1)} µg/m³。`, accentColor: "#DC2626" },
+      { label: "平均 NO2", value: `${meanNo2.toFixed(1)}`, unit: "µg/m³", description: `${areaLabel} 研究区城镇燃烧主要指标。` },
     ];
 
     const report = composeGeoRetinaReport({
-      title: `${regionName} Atmospheric Air Quality Assessment`,
-      category: "AIR QUALITY & ENVIRONMENTAL EXPOSURE",
-      subtitle: `Multi-pollutant CAMS assessment of PM2.5, PM10, NO2, O3, and US AQI over ${regionName}.`,
+      title: `${regionName} 大气空气质量评估`,
+      category: "空气质量与环境暴露评估",
+      subtitle: `${regionName} CAMS 多污染物（PM2.5、PM10、NO2、O3、US AQI）综合评估。`,
       regionName,
-      periodLabel: "Recent 5-Day Hourly Window",
-      resolutionLabel: "CAMS Global 0.4° Hourly",
+      periodLabel: "近 5 天逐小时窗口",
+      resolutionLabel: "CAMS 全球 0.4° 逐小时",
       primarySource: attributions[0],
       kpis,
       summaryParagraph,
@@ -1300,18 +1300,18 @@ export async function executeGeospatialAnalysis(
     return {
       analysisType: "air_pollution",
       engine: "open-meteo-cams",
-      title: `Air Quality Analysis — ${regionName}`,
+      title: `空气质量分析 — ${regionName}`,
       regionName,
-      periodLabel: "Recent 5-Day Hourly Window",
+      periodLabel: "近 5 天逐小时窗口",
       roiPolygon: polygon,
       areaSqKm: metrics.areaSqKm,
       perimeterKm: metrics.perimeterKm,
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `Atmospheric Pollutant Breakdown for ${regionName}:`,
+      tableLead: `${regionName} 大气污染物分项浓度明细：`,
       table,
-      contextHeading: "Air quality context and exposure notes",
+      contextHeading: "空气质量特征与健康暴露说明",
       contextBullets,
       chart,
       closingParagraph,
@@ -1338,7 +1338,7 @@ export async function executeGeospatialAnalysis(
     const era5 = await fetchOpenMeteoEra5(lat, lng, startDate, endDate);
     if (!era5) {
       throw new Error(
-        `Unable to retrieve live ERA5 meteorological data from Open-Meteo for ${regionName} (${periodLabel}). Please retry shortly.`
+        `暂时无法从 Open-Meteo 获取${regionName}（${periodLabel}）的实时 ERA5 气象数据，请稍后重试。`
       );
     }
     const totalPrecip = era5.precip.reduce((a, b) => a + b, 0);
@@ -1358,45 +1358,45 @@ export async function executeGeospatialAnalysis(
     );
 
     const table: DataTableBlock = {
-      headers: ["ERA5 Climate / Hazard Metric", "Observed Value", "Interpretation"],
+      headers: ["ERA5 气候 / 灾害指标", "观测值", "风险解译"],
       rows: [
-        ["Cumulative Precipitation", `${totalPrecip.toFixed(1)} mm`, `Across ${daysAnalyzed} days`],
-        ["Peak Single-Day Rainfall", `${maxDailyRain.toFixed(1)} mm/day`, maxDailyRain >= 50 ? "Flash-flood watch level" : "Moderate storm peak"],
-        ["Heavy Rain Days (≥ 20 mm)", `${heavyRainDays} days`, "Pluvial runoff & drainage pressure"],
-        ["Dry Days (< 1 mm rain)", `${dryDays} days`, `${((dryDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}% of window (fire/drought fuel)`],
-        ["Heat Stress Days (≥ 30°C)", `${heatDays} days`, "Thermal & evaporative stress"],
-        ["Peak Wind Gust", `${maxWind.toFixed(1)} km/h`, "Windstorm & fire-spread potential"],
-        ["Climatic Water Balance (P − ET₀)", `${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm`, waterBalanceMm < 0 ? "Moisture deficit" : "Moisture surplus"],
+        ["累计降水量", `${totalPrecip.toFixed(1)} mm`, `统计跨度共 ${daysAnalyzed} 天`],
+        ["单日最大降水量", `${maxDailyRain.toFixed(1)} mm/天`, maxDailyRain >= 50 ? "达到短时山洪警戒水平" : "常规强降水峰值"],
+        ["大雨及以上天数（≥ 20 mm）", `${heavyRainDays} 天`, "地表径流与城市排水压力指标"],
+        ["无有效降水天数（< 1 mm）", `${dryDays} 天`, `占窗口期 ${((dryDays / Math.max(1, daysAnalyzed)) * 100).toFixed(1)}%（反映干旱与可燃物干燥度）`],
+        ["高温热胁迫天数（≥ 30°C）", `${heatDays} 天`, "高温与蒸散胁迫指标"],
+        ["峰值最大阵风", `${maxWind.toFixed(1)} km/h`, "大风及火势蔓延风险指标"],
+        ["气候水平衡（P − ET₀）", `${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm`, waterBalanceMm < 0 ? "水分亏缺" : "水分盈余"],
       ],
     };
 
     const isGeeMeteorologicalProxy = input.analysisType !== "climate_risk";
     const era5DisplayName = isGeeMeteorologicalProxy
-      ? `${catalogMeta.name} (ERA5 Meteorological Proxy)`
+      ? `${catalogMeta.name}（ERA5 气象代理评估）`
       : catalogMeta.name;
 
     const chart: InlineChartBlock = {
       id: `chart-climate-${Date.now()}`,
-      title: `${era5DisplayName} — ${regionName} (${periodLabel})`,
+      title: `${era5DisplayName} — ${regionName}（${periodLabel}）`,
       chartType: "histogram",
-      xAxisLabel: "ERA5 Observed Hazard Magnitude",
+      xAxisLabel: "ERA5 观测灾害强度指标",
       unitSuffix: "",
       maxValue: hazardChartMax,
       ticks: buildTicks(hazardChartMax, 4),
       bars: [
-        { label: "Peak Rain (mm)", value: Number(maxDailyRain.toFixed(1)), displayValue: `${maxDailyRain.toFixed(1)} mm`, color: "#2563EB", highlighted: true },
-        { label: "Peak Wind", value: Number(maxWind.toFixed(1)), displayValue: `${maxWind.toFixed(1)} km/h`, color: "#7C3AED" },
-        { label: "Heat ≥30°C", value: heatDays, displayValue: `${heatDays} d`, color: "#EA580C" },
-        { label: "Rain ≥20mm", value: heavyRainDays, displayValue: `${heavyRainDays} d`, color: "#0891B2" },
+        { label: "峰值日雨量 (mm)", value: Number(maxDailyRain.toFixed(1)), displayValue: `${maxDailyRain.toFixed(1)} mm`, color: "#2563EB", highlighted: true },
+        { label: "峰值风速", value: Number(maxWind.toFixed(1)), displayValue: `${maxWind.toFixed(1)} km/h`, color: "#7C3AED" },
+        { label: "高温 ≥30°C", value: heatDays, displayValue: `${heatDays} 天`, color: "#EA580C" },
+        { label: "大雨 ≥20mm", value: heavyRainDays, displayValue: `${heavyRainDays} 天`, color: "#0891B2" },
       ],
       footnote: isGeeMeteorologicalProxy
-        ? `Fallback meteorological proxy via Open-Meteo ERA5 (${daysAnalyzed} days at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°) because Google Earth Engine satellite imagery was unavailable for this window.`
-        : `Live Open-Meteo ERA5 Historical Reanalysis (${daysAnalyzed} daily observations at ${lat.toFixed(3)}°, ${lng.toFixed(3)}°).`,
+        ? `由于该时段暂不可获取 Google Earth Engine 卫星影像，已自动回退至 Open-Meteo ERA5 实时气象代理评估（${daysAnalyzed} 天，坐标 ${lat.toFixed(3)}°, ${lng.toFixed(3)}°）。`
+        : `实时 Open-Meteo ERA5 历史再分析数据（${daysAnalyzed} 天逐日观测，坐标 ${lat.toFixed(3)}°, ${lng.toFixed(3)}°）。`,
     };
 
     const layer: AnalysisMapLayer = {
       id: `layer-climate-${Date.now()}`,
-      name: `${era5DisplayName} - ${regionName} (${startDate} to ${endDate})`,
+      name: `${era5DisplayName} — ${regionName}（${periodLabel}）`,
       createdAt: formatNowShort(),
       visible: true,
       opacity: 0.65,
@@ -1405,9 +1405,9 @@ export async function executeGeospatialAnalysis(
       zoom: metrics.zoom,
       bounds: metrics.bounds,
       legend: [
-        { label: `Total Rain: ${Math.round(totalPrecip)} mm`, color: "#2563EB" },
-        { label: `Heat Days: ${heatDays} d`, color: "#EA580C" },
-        { label: `Peak Wind: ${maxWind.toFixed(0)} km/h`, color: "#7C3AED" },
+        { label: `累计降水：${Math.round(totalPrecip)} mm`, color: "#2563EB" },
+        { label: `高温天数：${heatDays} 天`, color: "#EA580C" },
+        { label: `峰值风速：${maxWind.toFixed(0)} km/h`, color: "#7C3AED" },
       ],
       geojson: buildRoiFootprintGeoJson(polygon, {
         className: era5DisplayName,
@@ -1420,39 +1420,39 @@ export async function executeGeospatialAnalysis(
     };
 
     const summaryParagraph = isGeeMeteorologicalProxy
-      ? `Satellite imagery from Google Earth Engine was unavailable for ${regionName} (${periodLabel}), so Chat2Geo fell back to live Open-Meteo ERA5 meteorological proxy screening (${daysAnalyzed} days): ${totalPrecip.toFixed(1)} mm precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`
-      : `Live Open-Meteo ERA5 screening (${catalogMeta.name}) for ${regionName} (${periodLabel}, ${daysAnalyzed} days) recorded ${totalPrecip.toFixed(1)} mm of precipitation (peak ${maxDailyRain.toFixed(1)} mm/day, ${heavyRainDays} heavy rain days ≥20 mm), ${heatDays} heat stress days ≥30°C, peak wind gusts of ${maxWind.toFixed(1)} km/h, and a climatic water balance (P − ET₀) of ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm.`;
+      ? `由于${regionName}在 ${periodLabel} 期间暂未检索到可用 Google Earth Engine 卫星影像，Chat2Geo 已自动切换至 Open-Meteo ERA5 实时气象代理评估（共 ${daysAnalyzed} 天）：累计降水量 ${totalPrecip.toFixed(1)} mm（单日峰值 ${maxDailyRain.toFixed(1)} mm/天，大雨天数 ≥20 mm 共 ${heavyRainDays} 天），高温天数 ≥30°C 共 ${heatDays} 天，峰值阵风 ${maxWind.toFixed(1)} km/h，气候水平衡（P − ET₀）为 ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm。`
+      : `基于 Open-Meteo ERA5 实时历史再分析对${regionName}开展「${catalogMeta.name}」（${periodLabel}，共 ${daysAnalyzed} 天）：累计降水量 ${totalPrecip.toFixed(1)} mm（单日峰值 ${maxDailyRain.toFixed(1)} mm/天，大雨天数 ≥20 mm 共 ${heavyRainDays} 天），高温热胁迫天数 ≥30°C 共 ${heatDays} 天，峰值阵风 ${maxWind.toFixed(1)} km/h，气候水平衡（P − ET₀）为 ${waterBalanceMm >= 0 ? "+" : ""}${waterBalanceMm} mm。`;
     const contextBullets = [
-      { bold: "Hydro-Climatic Exposure:", text: `${heavyRainDays} days exceeded 20 mm rainfall (peak ${maxDailyRain.toFixed(1)} mm/day) alongside ${dryDays} dry days (<1 mm), characterizing runoff and drought dynamics.` },
-      { bold: "Thermal & Wind Regime:", text: `Mean temperature was ${formatTempLabel(meanTemp, input.unitSystem)} with ${heatDays} days ≥30°C and peak winds up to ${maxWind.toFixed(1)} km/h.` },
+      { bold: "水文气候暴露特征：", text: `统计期内有 ${heavyRainDays} 天单日降水超过 20 mm（峰值 ${maxDailyRain.toFixed(1)} mm/天），同时出现 ${dryDays} 天无有效降水（<1 mm），共同刻画径流积涝与干旱胁迫节律。` },
+      { bold: "热力与风场特征：", text: `平均气温为 ${formatTempLabel(meanTemp, input.unitSystem)}，高温天数 ≥30°C 共 ${heatDays} 天，最大阵风风速达 ${maxWind.toFixed(1)} km/h。` },
       ...(isGeeMeteorologicalProxy
         ? [
             {
-              bold: "Fallback Disclosure:",
-              text: "These metrics come from ERA5 meteorological reanalysis rather than optical/SAR satellite pixels because cloud-free GEE scenes were unavailable for the requested date window.",
+              bold: "数据源回退说明：",
+              text: "由于所选时间窗口内暂无无云 GEE 光学/雷达卫星影像，上述指标来源于 ERA5 气象再分析资料，建议调整时间范围以获取卫星像元级评估。",
             },
           ]
         : []),
     ];
-    const closingParagraph = `The ERA5 ROI layer is loaded in Insights Viewer. Run /compose_insights to export a stakeholder-ready hazard report.`;
-    const attributions = ["Open-Meteo ERA5 Historical Archive (ECMWF)", "OpenStreetMap Nominatim"];
+    const closingParagraph = `ERA5 研究区图层已加载至洞察视图（Insights Viewer），可使用 /compose_insights 导出决策级气候灾害评估报告。`;
+    const attributions = ["Open-Meteo ERA5 历史再分析档案（ECMWF）", "OpenStreetMap Nominatim"];
 
     const kpis: ReportKpiCard[] = [
-      { label: "Total Rainfall", value: `${Math.round(totalPrecip)}`, unit: "mm", description: `${heavyRainDays} heavy rain days (≥20 mm).`, accentColor: "#2563EB" },
-      { label: "Peak Day Rain", value: `${maxDailyRain.toFixed(1)}`, unit: "mm", description: "Highest 24h precipitation event.", accentColor: "#0891B2" },
-      { label: "Heat Stress Days", value: `${heatDays}`, unit: "days", description: `Days ≥ 30°C across ${daysAnalyzed} days.`, accentColor: "#EA580C" },
-      { label: "Water Balance", value: `${waterBalanceMm >= 0 ? "+" : ""}${Math.round(waterBalanceMm)}`, unit: "mm", description: "Precipitation minus FAO ET₀.", accentColor: waterBalanceMm < 0 ? "#DC2626" : "#16A34A" },
+      { label: "累计降水量", value: `${Math.round(totalPrecip)}`, unit: "mm", description: `大雨天数（≥20 mm）共 ${heavyRainDays} 天。`, accentColor: "#2563EB" },
+      { label: "单日最大降水", value: `${maxDailyRain.toFixed(1)}`, unit: "mm", description: "24 小时最大单次降水过程。", accentColor: "#0891B2" },
+      { label: "高温胁迫天数", value: `${heatDays}`, unit: "天", description: `${daysAnalyzed} 天内气温 ≥ 30°C 的天数。`, accentColor: "#EA580C" },
+      { label: "气候水平衡", value: `${waterBalanceMm >= 0 ? "+" : ""}${Math.round(waterBalanceMm)}`, unit: "mm", description: "降水量减去 FAO 潜在蒸散量 ET₀。", accentColor: waterBalanceMm < 0 ? "#DC2626" : "#16A34A" },
     ];
 
     const report = composeGeoRetinaReport({
       title: `${regionName} — ${era5DisplayName}`,
-      category: `${catalogMeta.category.toUpperCase()} · ERA5`,
+      category: `${catalogMeta.category} · ERA5`,
       subtitle: isGeeMeteorologicalProxy
-        ? `ERA5 meteorological fallback screening for ${regionName} (${periodLabel}; GEE satellite imagery unavailable).`
-        : `ERA5 historical hydro-climatic analysis for ${regionName} (${periodLabel}).`,
+        ? `${regionName} ERA5 气象回退筛查（${periodLabel}；GEE 卫星影像暂不可用）。`
+        : `${regionName} ERA5 历史水文气候分析（${periodLabel}）。`,
       regionName,
       periodLabel,
-      resolutionLabel: "ERA5 Reanalysis Daily",
+      resolutionLabel: "ERA5 逐日再分析",
       primarySource: attributions[0],
       kpis,
       summaryParagraph,
@@ -1475,9 +1475,9 @@ export async function executeGeospatialAnalysis(
       center: metrics.center,
       bounds: metrics.bounds,
       summaryParagraph,
-      tableLead: `ERA5 Climate & Hazard Indicators for ${regionName} (${periodLabel}):`,
+      tableLead: `${regionName} ERA5 气候与灾害风险指标（${periodLabel}）：`,
       table,
-      contextHeading: "Hazard drivers & screening methodology",
+      contextHeading: "致灾因子与筛查方法说明",
       contextBullets,
       chart,
       closingParagraph,
@@ -1495,12 +1495,12 @@ export async function executeGeospatialAnalysis(
   const osm = await fetchOsmLandCover(metrics.bounds, metrics.areaSqKm, polygon);
   if (!osm && input.analysisType !== "roi_spatial_profile") {
     throw new Error(
-      `Neither Google Earth Engine satellite imagery nor OpenStreetMap land-cover polygons were returned for ${regionName}. Try adjusting the date window or drawing a smaller ROI.`
+      `暂未检索到${regionName}的 Google Earth Engine 卫星影像或 OpenStreetMap 土地覆盖矢量数据，请尝试调整时间窗口或缩小研究区范围。`
     );
   }
 
   const rawAreas: Record<string, number> = osm?.areaByClass ?? {
-    "Unmapped / Other": metrics.areaSqKm,
+    "未映射 / 其他": metrics.areaSqKm,
   };
 
   const totalArea = Math.max(
@@ -1518,12 +1518,12 @@ export async function executeGeospatialAnalysis(
     .sort((a, b) => b.pct - a.pct);
 
   const topClass = sortedClasses[0] ?? {
-    label: "Unmapped / Other",
+    label: "未映射 / 其他",
     sqKm: metrics.areaSqKm,
     pct: 100,
     color: "#64748B",
   };
-  const treesEntry = sortedClasses.find((c) => c.label === "Trees");
+  const treesEntry = sortedClasses.find((c) => c.label === "林地");
   const isSatelliteFallbackToOsm =
     input.analysisType !== "roi_spatial_profile" && input.analysisType !== "lulc_dynamic_world";
 
@@ -1531,23 +1531,23 @@ export async function executeGeospatialAnalysis(
     osm && osm.features.length > 0
       ? { type: "FeatureCollection", features: osm.features }
       : buildRoiFootprintGeoJson(polygon, {
-          className: "ROI Geodesic Footprint",
+          className: "研究区大地测量范围",
           color: "#397D49",
           areaSqKm: metrics.areaSqKm,
           perimeterKm: metrics.perimeterKm,
         });
 
   const table: DataTableBlock = {
-    headers: ["OSM Class", "Share (%)", "Mapped Area (km²)"],
+    headers: ["OSM 地类", "占比 (%)", "测算面积 (km²)"],
     rows: sortedClasses.map((c) => [c.label, `${c.pct.toFixed(2)}%`, c.sqKm.toFixed(2)]),
   };
 
   const chartMax = Math.min(100, Math.max(40, Math.ceil(topClass.pct / 20) * 20));
   const chart: InlineChartBlock = {
     id: `chart-lulc-${Date.now()}`,
-    title: `OpenStreetMap Land Cover Inventory — ${regionName} (${areaLabel} ROI)`,
+    title: `OpenStreetMap 土地覆盖矢量统计 — ${regionName}（${areaLabel}）`,
     chartType: "bar",
-    xAxisLabel: "% of analyzed ROI",
+    xAxisLabel: "占研究区面积百分比 (%)",
     unitSuffix: "%",
     maxValue: chartMax,
     ticks: buildTicks(chartMax, 4),
@@ -1556,11 +1556,11 @@ export async function executeGeospatialAnalysis(
       value: c.pct,
       displayValue: `${c.pct.toFixed(2)}%`,
       color: c.color,
-      highlighted: c.label === "Trees" || c.label === topClass.label,
+      highlighted: c.label === "林地" || c.label === topClass.label,
     })),
     footnote: osm
-      ? `Computed live from ${osm.featureCount} ROI-clipped OpenStreetMap vector polygons (${osm.mappedCoveragePct}% ROI coverage) using geodesic Turf.js area.`
-      : `Geodesic ROI envelope computed via Turf.js (${areaLabel}, perimeter ${metrics.perimeterKm} km).`,
+      ? `基于 ${osm.featureCount} 个研究区裁剪后的 OpenStreetMap 矢量多边形实时计算（已映射覆盖率 ${osm.mappedCoveragePct}%），采用 Turf.js 椭球面面积算法。`
+      : `基于 Turf.js 椭球面算法测算研究区几何轮廓（面积 ${areaLabel}，周长 ${metrics.perimeterKm} km）。`,
   };
 
   const legend: LayerLegendEntry[] = sortedClasses.map((c) => ({
@@ -1573,8 +1573,8 @@ export async function executeGeospatialAnalysis(
     id: `layer-lulc-${Date.now()}`,
     name:
       input.analysisType === "roi_spatial_profile"
-        ? `Spatial Footprint - ${regionName}`
-        : `OSM Land Cover Inventory - ${regionName}`,
+        ? `研究区空间轮廓 — ${regionName}`
+        : `OSM 土地覆盖矢量清单 — ${regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -1587,53 +1587,53 @@ export async function executeGeospatialAnalysis(
   };
 
   const osmFallbackPrefix = isSatelliteFallbackToOsm
-    ? `Google Earth Engine satellite imagery was unavailable for ${catalogMeta.name} over ${regionName} (${periodLabel}), so Chat2Geo fell back to a live OpenStreetMap Overpass vector inventory: `
+    ? `由于${regionName}在 ${periodLabel} 期间暂未获取到「${catalogMeta.name}」所需的 Google Earth Engine 卫星影像，Chat2Geo 已回退至实时 OpenStreetMap Overpass 矢量地类清单：`
     : "";
 
   const summaryParagraph = osm
-    ? `${osmFallbackPrefix}Across the ${regionName} study area (${areaLabel}, perimeter ${metrics.perimeterKm} km), live ROI-clipped OpenStreetMap Overpass inventory (${osm.featureCount} polygons covering ${osm.mappedCoveragePct}% of the ROI) identifies ${topClass.label} as the largest share at ${topClass.pct.toFixed(2)}% (${topClass.sqKm.toFixed(2)} km²)${treesEntry ? `, with mapped Trees covering ${treesEntry.pct.toFixed(2)}% (${treesEntry.sqKm.toFixed(2)} km²)` : ""}.`
-    : `Geodesic spatial profile for ${regionName} spans ${areaLabel} with a perimeter of ${metrics.perimeterKm} km centered at (${lat.toFixed(4)}°, ${lng.toFixed(4)}°).`;
+    ? `${osmFallbackPrefix}在${regionName}研究区范围内（面积 ${areaLabel}，周长 ${metrics.perimeterKm} km），基于实时裁剪的 OpenStreetMap Overpass 矢量要素（共 ${osm.featureCount} 个多边形，覆盖研究区 ${osm.mappedCoveragePct}%），占比最高地类为「${topClass.label}」，占 ${topClass.pct.toFixed(2)}%（${topClass.sqKm.toFixed(2)} km²）${treesEntry ? `；其中已标绘林地覆盖占 ${treesEntry.pct.toFixed(2)}%（${treesEntry.sqKm.toFixed(2)} km²）` : ""}。`
+    : `${regionName}研究区空间轮廓测算完成：面积 ${areaLabel}，周长 ${metrics.perimeterKm} km，几何中心位于（${lat.toFixed(4)}°, ${lng.toFixed(4)}°）。`;
 
   const contextBullets = [
     {
-      bold: "Geodesic ROI Metrics:",
-      text: `Bounding area spans ${areaLabel} centered at (${lat.toFixed(4)}°, ${lng.toFixed(4)}°) with a perimeter of ${metrics.perimeterKm} km.`,
+      bold: "大地测量研究区指标：",
+      text: `研究区覆盖面积 ${areaLabel}，中心坐标（${lat.toFixed(4)}°, ${lng.toFixed(4)}°），边界周长 ${metrics.perimeterKm} km。`,
     },
     {
-      bold: "Data Source & Coverage:",
+      bold: "数据源与覆盖率说明：",
       text: osm
-        ? `Extracted ${osm.featureCount} live ROI-clipped OpenStreetMap landuse/natural/leisure vector features (${osm.mappedCoveragePct}% mapped ROI coverage). Unmapped areas are honestly labeled "Unmapped / Other" rather than inferred.`
-        : "No overlapping OSM landuse polygons were returned in this bounding box; exact geodesic ROI geometry is preserved.",
+        ? `共提取 ${osm.featureCount} 个裁剪至研究区内的实时 OpenStreetMap 土地利用/自然地物矢量多边形（已映射覆盖率 ${osm.mappedCoveragePct}%）。未标绘区域均如实归入「未映射 / 其他」，不作人为推算。`
+        : "当前边界框内未返回重叠的 OSM 土地利用多边形，已完整保留研究区精确大地测量几何。",
     },
     ...(isSatelliteFallbackToOsm
       ? [
           {
-            bold: "Fallback Disclosure:",
-            text: `This vector inventory is a static OpenStreetMap baseline rather than multi-temporal satellite ${catalogMeta.name} imagery. Try adjusting the date window to retrieve cloud-free Google Earth Engine tiles.`,
+            bold: "回退数据源提示：",
+            text: `该矢量清单为 OpenStreetMap 静态本底统计，而非多时相卫星「${catalogMeta.name}」影像结果。建议调整日期窗口以检索无云 Google Earth Engine 卫星瓦片。`,
           },
         ]
       : []),
   ];
-  const closingParagraph = `The vector layer has been added to the Insights Viewer map. Click the layer card below to inspect polygons and attributes, or run /compose_insights to generate a full report.`;
+  const closingParagraph = `矢量图层已添加至洞察视图（Insights Viewer）地图中，点击下方图层卡片即可查看多边形属性，或执行 /compose_insights 生成完整分析报告。`;
   const attributions = osm
-    ? ["OpenStreetMap Overpass API", "Turf.js Geodesic Spatial Engine"]
-    : ["OpenStreetMap Nominatim", "Turf.js Geodesic Spatial Engine"];
+    ? ["OpenStreetMap Overpass API", "Turf.js 椭球面空间引擎"]
+    : ["OpenStreetMap Nominatim", "Turf.js 椭球面空间引擎"];
 
   const kpis: ReportKpiCard[] = [
-    { label: `${topClass.label} Share`, value: `${topClass.pct.toFixed(2)}%`, description: `${topClass.sqKm.toFixed(2)} km² across the analyzed ROI.`, accentColor: topClass.color },
-    { label: "Mapped Tree Cover", value: `${(treesEntry?.pct ?? 0).toFixed(2)}%`, description: `${(treesEntry?.sqKm ?? 0).toFixed(2)} km² mapped woodland.`, accentColor: "#397D49" },
-    { label: "ROI Footprint", value: areaLabel, description: osm ? `${osm.featureCount} live OSM polygons (${osm.mappedCoveragePct}% coverage).` : `Perimeter ${metrics.perimeterKm} km.` },
+    { label: `主导地类（${topClass.label}）`, value: `${topClass.pct.toFixed(2)}%`, description: `研究区内面积 ${topClass.sqKm.toFixed(2)} km²。`, accentColor: topClass.color },
+    { label: "已标绘林地占比", value: `${(treesEntry?.pct ?? 0).toFixed(2)}%`, description: `已标绘林地面积 ${(treesEntry?.sqKm ?? 0).toFixed(2)} km²。`, accentColor: "#397D49" },
+    { label: "研究区面积", value: areaLabel, description: osm ? `${osm.featureCount} 个实时 OSM 多边形（覆盖率 ${osm.mappedCoveragePct}%）。` : `周长 ${metrics.perimeterKm} km。` },
   ];
 
   const report = composeGeoRetinaReport({
     title: isSatelliteFallbackToOsm
-      ? `${regionName} — OSM Vector Inventory Fallback`
-      : `${regionName} Land Cover & Spatial Breakdown`,
-    category: "LAND COVER & SPATIAL COMPOSITION ASSESSMENT",
-    subtitle: `Vector spatial inventory of ${regionName} (${areaLabel}) using ${attributions[0]}.`,
+      ? `${regionName} — OSM 矢量清单回退评估`
+      : `${regionName} 土地覆盖与空间构成分析`,
+    category: "土地覆盖与空间构成评估",
+    subtitle: `基于 ${attributions[0]} 对${regionName}（${areaLabel}）开展矢量空间清单统计。`,
     regionName,
     periodLabel,
-    resolutionLabel: osm ? "OSM Vector Polygons + Turf.js" : "Geodesic Envelope",
+    resolutionLabel: osm ? "OSM 矢量多边形 + Turf.js" : "椭球面几何包络",
     primarySource: attributions[0],
     kpis,
     summaryParagraph,
@@ -1648,7 +1648,7 @@ export async function executeGeospatialAnalysis(
     analysisType: input.analysisType,
     engine: "osm-turf",
     title: isSatelliteFallbackToOsm
-      ? `${catalogMeta.name} (OSM Vector Fallback) — ${regionName}`
+      ? `${catalogMeta.name}（OSM 矢量回退）— ${regionName}`
       : `${catalogMeta.name} — ${regionName}`,
     regionName,
     periodLabel,
@@ -1658,9 +1658,9 @@ export async function executeGeospatialAnalysis(
     center: metrics.center,
     bounds: metrics.bounds,
     summaryParagraph,
-    tableLead: `Spatial Inventory Breakdown for ${regionName} (${areaLabel}):`,
+    tableLead: `${regionName} 空间地类构成明细（${areaLabel}）：`,
     table,
-    contextHeading: "Brief summary and spatial context",
+    contextHeading: "简要结论与空间背景",
     contextBullets,
     chart,
     closingParagraph,

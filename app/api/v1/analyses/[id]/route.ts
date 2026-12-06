@@ -8,10 +8,10 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "analyses:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 analyses:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -21,7 +21,7 @@ export async function GET(
   const { id } = await context.params;
   const job = getAnalysisJob(ctx.userId, id);
   if (!job) {
-    return apiV1Error("NOT_FOUND", "Analysis job not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到该分析任务", 404, { rateKey: ctx.userId });
   }
   return apiV1Json({ analysis: job }, { rateKey: ctx.userId });
 }

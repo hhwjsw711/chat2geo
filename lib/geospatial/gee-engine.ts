@@ -133,15 +133,15 @@ export interface EeClient {
 }
 
 const DYNAMIC_WORLD_LABELS = [
-  "Water",
-  "Trees",
-  "Grass",
-  "Flooded Vegetation",
-  "Crops",
-  "Shrub & Scrub",
-  "Built Area",
-  "Bare Ground",
-  "Snow & Ice",
+  "水体",
+  "林木/树冠",
+  "草地",
+  "湿地植被",
+  "耕地",
+  "灌木丛",
+  "建成区",
+  "裸地",
+  "冰雪",
 ];
 
 const DYNAMIC_WORLD_PALETTE = [
@@ -329,11 +329,11 @@ export function eeGetMapId(
 }
 
 export function geeAreaUnit(unitSystem?: "metric" | "imperial"): string {
-  return unitSystem === "imperial" ? "sq mi" : "km²";
+  return unitSystem === "imperial" ? "平方英里" : "km²";
 }
 
 export function geeSmallAreaUnit(unitSystem?: "metric" | "imperial"): string {
-  return unitSystem === "imperial" ? "ac" : "ha";
+  return unitSystem === "imperial" ? "英亩" : "公顷";
 }
 
 export function formatGeeAreaVal(
@@ -376,7 +376,7 @@ export function formatGeeLength(
   decimals = 2
 ): string {
   if (unitSystem === "imperial") {
-    return `${(km * 0.621371).toFixed(decimals)} mi`;
+    return `${(km * 0.621371).toFixed(decimals)} 英里`;
   }
   return `${km.toFixed(decimals)} km`;
 }
@@ -387,7 +387,7 @@ export function formatGeeElevation(
   decimals = 1
 ): string {
   if (unitSystem === "imperial") {
-    return `${(meters * 3.28084).toFixed(decimals)} ft`;
+    return `${(meters * 3.28084).toFixed(decimals)} 英尺`;
   }
   return `${meters.toFixed(decimals)} m`;
 }
@@ -524,7 +524,7 @@ async function runGeeDynamicWorld(
       const sqKm = Number(((pct / 100) * ctx.areaSqKm).toFixed(2));
       return {
         idx,
-        label: DYNAMIC_WORLD_LABELS[idx] ?? `Class ${key}`,
+        label: DYNAMIC_WORLD_LABELS[idx] ?? `类别 ${key}`,
         color: DYNAMIC_WORLD_PALETTE[idx] ?? "#64748B",
         pixels: count,
         pct,
@@ -537,14 +537,14 @@ async function runGeeDynamicWorld(
   if (classes.length === 0) return null;
 
   const dominant = classes[0];
-  const trees = classes.find((c) => c.label === "Trees");
-  const built = classes.find((c) => c.label === "Built Area");
-  const water = classes.find((c) => c.label === "Water");
-  const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
+  const trees = classes.find((c) => c.idx === 1);
+  const built = classes.find((c) => c.idx === 6);
+  const water = classes.find((c) => c.idx === 0);
+  const periodLabel = `${ctx.startDate} 至 ${ctx.endDate}`;
   const areaUnit = geeAreaUnit(ctx.unitSystem);
 
   const table: DataTableBlock = {
-    headers: ["Land Cover Class", "Share (%)", `Est. Area (${areaUnit})`, `Valid Pixels (${scale} m)`],
+    headers: ["土地覆盖类别", "面积占比 (%)", `估算面积 (${areaUnit})`, `有效像元数 (${scale} m)`],
     rows: classes.map((c) => [
       c.label,
       `${c.pct.toFixed(2)}%`,
@@ -556,9 +556,9 @@ async function runGeeDynamicWorld(
   const chartMax = Math.max(30, Math.ceil((dominant?.pct ?? 50) / 10) * 10);
   const chart: InlineChartBlock = {
     id: `chart-gee-dw-${Date.now()}`,
-    title: `Google Dynamic World V1 Land Cover — ${ctx.regionName} (${periodLabel})`,
+    title: `Google Dynamic World V1 土地覆盖分布 — ${ctx.regionName}（${periodLabel}）`,
     chartType: "bar",
-    xAxisLabel: "Area Share (%)",
+    xAxisLabel: "面积占比 (%)",
     unitSuffix: "%",
     maxValue: chartMax,
     ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
@@ -567,9 +567,9 @@ async function runGeeDynamicWorld(
       value: c.pct,
       displayValue: `${c.pct.toFixed(2)}%`,
       color: c.color,
-      highlighted: i === 0 || c.label === "Trees",
+      highlighted: i === 0 || c.idx === 1,
     })),
-    footnote: `Computed live on Google Earth Engine from ${imageCount} Sentinel-2 Dynamic World V1 scenes (${totalPixels.toLocaleString()} valid pixels at ${scale} m scale).`,
+    footnote: `基于 Google Earth Engine 实时计算，汇总 ${imageCount} 景 Sentinel-2 Dynamic World V1 卫星影像（${scale} m 分辨率，共 ${totalPixels.toLocaleString()} 个有效像元）。`,
   };
 
   const legend: LayerLegendEntry[] = classes.map((c) => ({
@@ -579,7 +579,7 @@ async function runGeeDynamicWorld(
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-dw-${Date.now()}`,
-    name: `Dynamic World V1 LULC - ${ctx.regionName} (${periodLabel})`,
+    name: `Dynamic World V1 土地覆盖 - ${ctx.regionName}（${periodLabel}）`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -593,66 +593,67 @@ async function runGeeDynamicWorld(
 
   const kpis: ReportKpiCard[] = [
     {
-      label: "DOMINANT CLASS",
+      label: "主导地类",
       value: `${dominant.pct.toFixed(1)}%`,
       unit: dominant.label,
-      description: `${formatGeeArea(dominant.sqKm, ctx.unitSystem, 2)} across ROI`,
+      description: `研究区（ROI）内约 ${formatGeeArea(dominant.sqKm, ctx.unitSystem, 2)}`,
       accentColor: dominant.color,
     },
     {
-      label: "TREE CANOPY",
+      label: "树冠覆盖率",
       value: `${(trees?.pct ?? 0).toFixed(2)}%`,
       unit: formatGeeArea(trees?.sqKm ?? 0, ctx.unitSystem, 2),
-      description: `${(trees?.pixels ?? 0).toLocaleString()} valid pixels`,
+      description: `${(trees?.pixels ?? 0).toLocaleString()} 个有效像元`,
       accentColor: "#397D49",
     },
     {
-      label: "BUILT AREA",
+      label: "建成区占比",
       value: `${(built?.pct ?? 0).toFixed(2)}%`,
       unit: formatGeeArea(built?.sqKm ?? 0, ctx.unitSystem, 2),
-      description: "Impervious & urban footprint",
+      description: "不透水面与城镇建设用地",
       accentColor: "#C4281B",
     },
     {
-      label: "SATELLITE SCENES",
+      label: "卫星影像景数",
       value: String(imageCount),
-      unit: `${scale} m scale`,
-      description: `Google Dynamic World V1 (${totalPixels.toLocaleString()} px)`,
+      unit: `${scale} m 分辨率`,
+      description: `Google Dynamic World V1（${totalPixels.toLocaleString()} 像元）`,
       accentColor: "#419BDF",
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine analysis (Google Dynamic World V1, ${imageCount} Sentinel-2 scenes, ${periodLabel}) over ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) shows ${dominant.label} is the dominant land cover class at ${dominant.pct.toFixed(2)}% (${formatGeeArea(dominant.sqKm, ctx.unitSystem, 2)}), with Tree Canopy covering ${(trees?.pct ?? 0).toFixed(2)}%, Built Area at ${(built?.pct ?? 0).toFixed(2)}%, and Water at ${(water?.pct ?? 0).toFixed(2)}%.`;
+  const summaryParagraph = `基于 Google Earth Engine 实时遥感分析（Google Dynamic World V1，${imageCount} 景 Sentinel-2 卫星影像，${periodLabel}），研究区（ROI）${ctx.regionName}（总面积 ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}）的主导地类为${dominant.label}，占比 ${dominant.pct.toFixed(2)}%（约 ${formatGeeArea(dominant.sqKm, ctx.unitSystem, 2)}）；其中林木/树冠覆盖率为 ${(trees?.pct ?? 0).toFixed(2)}%，建成区占比 ${(built?.pct ?? 0).toFixed(2)}%，水体占比 ${(water?.pct ?? 0).toFixed(2)}%。`;
 
   const contextBullets = [
     {
-      bold: "Live Sentinel-2 Satellite Composite:",
-      text: `Aggregated modal class probability across ${imageCount} Copernicus Sentinel-2 L1C scenes (${totalPixels.toLocaleString()} valid pixels evaluated at ${scale} m resolution in Google Earth Engine).`,
+      bold: "Sentinel-2 卫星影像实时合成：",
+      text: `在 Google Earth Engine 云端对 ${imageCount} 景 Copernicus Sentinel-2 L1C 卫星影像进行众数地类概率聚合（以 ${scale} m 空间分辨率统计 ${totalPixels.toLocaleString()} 个有效像元）。`,
     },
     {
-      bold: "Interactive GEE Raster Tiles:",
-      text: `Live tile mosaic streamed directly from Google Earth Engine into the Insights Viewer map with class-level opacity control and legend breakdown.`,
+      bold: "GEE 交互式栅格瓦片图层：",
+      text: "实时栅格瓦片已直接从 Google Earth Engine 推送至洞察地图视图，支持图层透明度调节与各地类图例对照查看。",
     },
     {
-      bold: "ROI Geometry Footprint:",
-      text: `Bounding ROI covers ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} (perimeter ${formatGeeLength(ctx.perimeterKm, ctx.unitSystem, 2)}) centered at ${ctx.center[1].toFixed(4)}°N, ${ctx.center[0].toFixed(4)}°E.`,
+      bold: "研究区（ROI）空间范围：",
+      text: `研究区（ROI）总面积 ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}（周长 ${formatGeeLength(ctx.perimeterKm, ctx.unitSystem, 2)}），中心坐标位于 ${ctx.center[1].toFixed(4)}°N, ${ctx.center[0].toFixed(4)}°E。`,
     },
   ];
 
-  const closingParagraph = `Inspect the live Google Dynamic World V1 satellite classification layer in the Insights Viewer map, toggle opacity to compare against underlying satellite imagery, or run /compose_insights to export an executive briefing.`;
+  const closingParagraph =
+    "可在右侧洞察地图视图中查看实时 Google Dynamic World V1 土地覆盖分类图层，调节透明度并与高清卫星底图叠加对比，或运行 /compose_insights 导出决策分析简报。";
   const attributions = [
     "Google Earth Engine (GOOGLE/DYNAMICWORLD/V1)",
-    "Copernicus Sentinel-2 L1C (10 m)",
+    "Copernicus Sentinel-2 L1C（10 m）",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Land Use / Land Cover Analysis — ${ctx.regionName}`,
-    category: "LAND & CONSERVATION · GEE",
-    subtitle: `Live Google Dynamic World V1 Sentinel-2 Classification (${periodLabel})`,
+    title: `土地利用与土地覆盖分析 — ${ctx.regionName}`,
+    category: "土地覆盖与生态保护 · GEE",
+    subtitle: `Google Dynamic World V1 Sentinel-2 实时地物分类（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: `${scale} m · ${imageCount} Sentinel-2 scenes`,
-    primarySource: "Google Earth Engine (Dynamic World V1)",
+    resolutionLabel: `${scale} m · ${imageCount} 景 Sentinel-2 影像`,
+    primarySource: "Google Earth Engine（Dynamic World V1）",
     kpis,
     summaryParagraph,
     contextBullets,
@@ -665,7 +666,7 @@ async function runGeeDynamicWorld(
   return {
     analysisType: "lulc_dynamic_world",
     engine: "gee",
-    title: `Dynamic World V1 Land Cover — ${ctx.regionName}`,
+    title: `Dynamic World V1 土地覆盖分析 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -674,9 +675,9 @@ async function runGeeDynamicWorld(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Live Google Dynamic World V1 Land Cover Breakdown (${periodLabel}):`,
+    tableLead: `Google Dynamic World V1 土地覆盖实时统计明细（${periodLabel}）：`,
     table,
-    contextHeading: "Satellite processing notes & spatial context",
+    contextHeading: "卫星遥感处理说明与空间背景",
     contextBullets,
     chart,
     closingParagraph,
@@ -751,7 +752,7 @@ async function runGeeLandCoverChange(
     const p1 = Number((((Number(hist1[String(idx)] || 0)) / total1) * 100).toFixed(2));
     const p2 = Number((((Number(hist2[String(idx)] || 0)) / total2) * 100).toFixed(2));
     const delta = Number((p2 - p1).toFixed(2));
-    return { label, color: DYNAMIC_WORLD_PALETTE[idx], p1, p2, delta };
+    return { idx, label, color: DYNAMIC_WORLD_PALETTE[idx], p1, p2, delta };
   })
     .filter((d) => d.p1 > 0.05 || d.p2 > 0.05)
     .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
@@ -759,17 +760,17 @@ async function runGeeLandCoverChange(
   if (diffs.length === 0) return null;
 
   const biggestShift = diffs[0];
-  const treesDiff = diffs.find((d) => d.label === "Trees");
-  const builtDiff = diffs.find((d) => d.label === "Built Area");
-  const periodLabel = `${start1}..${end1} vs ${start2}..${end2}`;
+  const treesDiff = diffs.find((d) => d.idx === 1);
+  const builtDiff = diffs.find((d) => d.idx === 6);
+  const periodLabel = `${start1} 至 ${end1} 对比 ${start2} 至 ${end2}`;
 
   const table: DataTableBlock = {
-    headers: ["Land Cover Class", `Period 1 (${start1.slice(0, 4)})`, `Period 2 (${start2.slice(0, 4)})`, "Net Change (pp)"],
+    headers: ["土地覆盖类别", `前期（${start1.slice(0, 4)}年）`, `后期（${start2.slice(0, 4)}年）`, "净变化（百分点）"],
     rows: diffs.map((d) => [
       d.label,
       `${d.p1.toFixed(2)}%`,
       `${d.p2.toFixed(2)}%`,
-      `${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(2)} pp`,
+      `${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(2)} 百分点`,
     ]),
   };
 
@@ -779,10 +780,10 @@ async function runGeeLandCoverChange(
   const chartMinDelta = hasNegDelta ? -chartLimit : 0;
   const chart: InlineChartBlock = {
     id: `chart-gee-change-${Date.now()}`,
-    title: `Bi-Temporal Land Cover Shift (pp) — ${ctx.regionName}`,
+    title: `双时相土地覆盖变化（百分点）— ${ctx.regionName}`,
     chartType: "bar",
-    xAxisLabel: "Net Shift (percentage points)",
-    unitSuffix: " pp",
+    xAxisLabel: "净变化幅度（百分点）",
+    unitSuffix: " 百分点",
     minValue: chartMinDelta,
     maxValue: chartLimit,
     ticks: hasNegDelta
@@ -791,16 +792,16 @@ async function runGeeLandCoverChange(
     bars: diffs.slice(0, 6).map((d, i) => ({
       label: d.label,
       value: d.delta,
-      displayValue: `${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(2)} pp`,
+      displayValue: `${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(2)} 百分点`,
       color: d.color,
       highlighted: i === 0,
     })),
-    footnote: `Live Google Earth Engine Dynamic World V1 comparison (${count1} scenes in ${start1.slice(0, 4)} vs ${count2} scenes in ${start2.slice(0, 4)}).`,
+    footnote: `基于 Google Earth Engine Dynamic World V1 实时双时相对比（${start1.slice(0, 4)}年 ${count1} 景影像 对比 ${start2.slice(0, 4)}年 ${count2} 景影像）。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-change-${Date.now()}`,
-    name: `Land Cover Change (${start1.slice(0, 4)}→${start2.slice(0, 4)}) - ${ctx.regionName}`,
+    name: `土地覆盖变化监测（${start1.slice(0, 4)}→${start2.slice(0, 4)}）- ${ctx.regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.85,
@@ -809,7 +810,7 @@ async function runGeeLandCoverChange(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: diffs.slice(0, 6).map((d) => ({
-      label: `Changed to ${d.label} (${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(1)} pp)`,
+      label: `转为${d.label} (${d.delta >= 0 ? "+" : ""}${d.delta.toFixed(1)} 百分点)`,
       color: d.color,
     })),
     tileUrl: mapMeta.urlFormat,
@@ -817,28 +818,28 @@ async function runGeeLandCoverChange(
 
   const kpis: ReportKpiCard[] = [
     {
-      label: "LARGEST SHIFT",
+      label: "最大地类变化",
       value: `${biggestShift.delta >= 0 ? "+" : ""}${biggestShift.delta.toFixed(2)}`,
-      unit: `pp (${biggestShift.label})`,
+      unit: `百分点（${biggestShift.label}）`,
       description: `${biggestShift.p1.toFixed(1)}% → ${biggestShift.p2.toFixed(1)}%`,
       accentColor: biggestShift.color,
     },
     {
-      label: "TREE CANOPY Δ",
+      label: "树冠覆盖率变化",
       value: `${(treesDiff?.delta ?? 0) >= 0 ? "+" : ""}${(treesDiff?.delta ?? 0).toFixed(2)}`,
-      unit: "pp",
+      unit: "百分点",
       description: `${(treesDiff?.p1 ?? 0).toFixed(1)}% → ${(treesDiff?.p2 ?? 0).toFixed(1)}%`,
       accentColor: "#397D49",
     },
     {
-      label: "BUILT AREA Δ",
+      label: "建成区变化",
       value: `${(builtDiff?.delta ?? 0) >= 0 ? "+" : ""}${(builtDiff?.delta ?? 0).toFixed(2)}`,
-      unit: "pp",
+      unit: "百分点",
       description: `${(builtDiff?.p1 ?? 0).toFixed(1)}% → ${(builtDiff?.p2 ?? 0).toFixed(1)}%`,
       accentColor: "#C4281B",
     },
     {
-      label: "SCENES COMPARED",
+      label: "对比影像景数",
       value: `${count1} / ${count2}`,
       unit: `${scale} m`,
       description: "Google Dynamic World V1",
@@ -846,33 +847,34 @@ async function runGeeLandCoverChange(
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine bi-temporal Dynamic World V1 change detection across ${ctx.regionName} (${start1.slice(0, 4)} vs ${start2.slice(0, 4)}) identifies ${biggestShift.label} as the largest land cover shift (${biggestShift.delta >= 0 ? "+" : ""}${biggestShift.delta.toFixed(2)} percentage points, from ${biggestShift.p1.toFixed(2)}% to ${biggestShift.p2.toFixed(2)}%). Tree canopy shifted by ${(treesDiff?.delta ?? 0) >= 0 ? "+" : ""}${(treesDiff?.delta ?? 0).toFixed(2)} pp and Built Area by ${(builtDiff?.delta ?? 0) >= 0 ? "+" : ""}${(builtDiff?.delta ?? 0).toFixed(2)} pp.`;
+  const summaryParagraph = `基于 Google Earth Engine Dynamic World V1 双时相变化监测，对${ctx.regionName}（${start1.slice(0, 4)}年 对比 ${start2.slice(0, 4)}年）的分析显示，变化幅度最大的地类为${biggestShift.label}（净变化 ${biggestShift.delta >= 0 ? "+" : ""}${biggestShift.delta.toFixed(2)} 个百分点，由 ${biggestShift.p1.toFixed(2)}% 变化至 ${biggestShift.p2.toFixed(2)}%）。同期林木/树冠覆盖率变化 ${(treesDiff?.delta ?? 0) >= 0 ? "+" : ""}${(treesDiff?.delta ?? 0).toFixed(2)} 个百分点，建成区变化 ${(builtDiff?.delta ?? 0) >= 0 ? "+" : ""}${(builtDiff?.delta ?? 0).toFixed(2)} 个百分点。`;
 
   const contextBullets = [
     {
-      bold: "Pixel-Level Change Mask:",
-      text: `The live GEE map tile highlights exclusively pixels whose modal class changed between ${start1.slice(0, 4)} (${count1} scenes) and ${start2.slice(0, 4)} (${count2} scenes), colored by their new target class.`,
+      bold: "像元级变化掩膜：",
+      text: `实时 GEE 栅格瓦片仅高亮展示 ${start1.slice(0, 4)}年（${count1} 景影像）至 ${start2.slice(0, 4)}年（${count2} 景影像）间主导地类发生转变的像元，并按转变后的目标地类着色。`,
     },
     {
-      bold: "Study Area Footprint:",
-      text: `Evaluated across ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} at ${scale} m spatial scale.`,
+      bold: "研究区（ROI）空间范围：",
+      text: `本次变化监测覆盖面积 ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}，空间分辨率为 ${scale} m。`,
     },
   ];
 
-  const closingParagraph = `Toggle the change-mask raster layer in the Insights Viewer to inspect spatial hotspots of land conversion directly over high-resolution basemap imagery.`;
+  const closingParagraph =
+    "可在洞察地图视图中切换土地覆盖变化掩膜图层，直接叠加高清底图定位地类转换热点区域。";
   const attributions = [
-    "Google Earth Engine (GOOGLE/DYNAMICWORLD/V1 Bi-Temporal Change)",
+    "Google Earth Engine (GOOGLE/DYNAMICWORLD/V1 双时相变化监测)",
     "Copernicus Sentinel-2 L1C",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Bi-Temporal Land Cover Change — ${ctx.regionName}`,
-    category: "LAND CHANGE · GEE",
-    subtitle: `Google Dynamic World V1 Change Detection (${periodLabel})`,
+    title: `双时相土地覆盖变化监测 — ${ctx.regionName}`,
+    category: "土地覆盖变化监测 · GEE",
+    subtitle: `Google Dynamic World V1 双时相变化检测（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: `${scale} m · ${count1 + count2} scenes`,
-    primarySource: "Google Earth Engine (Dynamic World V1)",
+    resolutionLabel: `${scale} m · 共 ${count1 + count2} 景影像`,
+    primarySource: "Google Earth Engine（Dynamic World V1）",
     kpis,
     summaryParagraph,
     contextBullets,
@@ -885,7 +887,7 @@ async function runGeeLandCoverChange(
   return {
     analysisType: "lulc_change",
     engine: "gee",
-    title: `Land Cover Change — ${ctx.regionName}`,
+    title: `土地覆盖变化监测 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -894,9 +896,9 @@ async function runGeeLandCoverChange(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Google Dynamic World V1 Class Share Transitions (${periodLabel}):`,
+    tableLead: `Google Dynamic World V1 地类占比变化明细（${periodLabel}）：`,
     table,
-    contextHeading: "Change detection methodology",
+    contextHeading: "变化监测方法说明",
     contextBullets,
     chart,
     closingParagraph,
@@ -1028,27 +1030,27 @@ async function runGeeLandsatUhi(
   const toDisplayDelta = (deltaC: number) => (isImperial ? deltaC * 1.8 : deltaC);
   const fmtT = (c: number) => `${toDisplayTemp(c).toFixed(1)} ${tempUnit}`;
 
-  const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
+  const periodLabel = `${ctx.startDate} 至 ${ctx.endDate}`;
 
   const table: DataTableBlock = {
-    headers: ["Thermal Indicator (Landsat ST_B10)", "Value", "Context"],
+    headers: ["热环境指标（Landsat ST_B10）", "监测数值", "指标说明"],
     rows: [
-      ["Mean Land Surface Temp (LST)", fmtT(meanLst), `Median of ${sceneCount} Landsat 8/9 scenes`],
-      ["90th Percentile Hotspots", fmtT(p90Lst ?? maxLst), "Peak urban surface heat zones"],
-      ["Maximum Surface Temp", fmtT(maxLst), "ROI thermal maximum"],
-      ["Minimum Surface Temp", fmtT(minLst), "Coolest canopy / water pixels"],
+      ["平均地表温度（LST）", fmtT(meanLst), `基于 ${sceneCount} 景 Landsat 8/9 影像中位数合成`],
+      ["90分位高温热点温度", fmtT(p90Lst ?? maxLst), "城市地表高温核心区"],
+      ["最高地表温度", fmtT(maxLst), "研究区（ROI）地表温度极高值"],
+      ["最低地表温度", fmtT(minLst), "低温林木/树冠与水体像元"],
       ...(typeof urbanMean === "number"
-        ? [["Built-Up Surface Mean LST", fmtT(urbanMean), "Dynamic World Built class"]]
+        ? [["建成区平均地表温度", fmtT(urbanMean), "Dynamic World 建成区类别"]]
         : []),
       ...(typeof nonUrbanMean === "number"
-        ? [["Non-Built Surface Mean LST", fmtT(nonUrbanMean), "Vegetation / water / open land"]]
+        ? [["非建成区平均地表温度", fmtT(nonUrbanMean), "植被 / 水体 / 开敞地表"]]
         : []),
       ...(suhii !== null
         ? [
             [
-              "Surface UHI Intensity (SUHII)",
+              "地表城市热岛强度（SUHII）",
               `${toDisplayDelta(suhii) >= 0 ? "+" : ""}${toDisplayDelta(suhii).toFixed(2)} ${tempUnit}`,
-              "Built minus Non-Built LST",
+              "建成区与非建成区平均地表温度差值",
             ],
           ]
         : []),
@@ -1056,14 +1058,14 @@ async function runGeeLandsatUhi(
   };
 
   const barsRaw = [
-    { label: "Peak LST", rawC: maxLst, color: "#DC2626", highlighted: true },
-    { label: "P90 Hotspots", rawC: p90Lst ?? maxLst, color: "#EA580C" },
+    { label: "峰值地表温度", rawC: maxLst, color: "#DC2626", highlighted: true },
+    { label: "P90 高温热点", rawC: p90Lst ?? maxLst, color: "#EA580C" },
     ...(typeof urbanMean === "number"
-      ? [{ label: "Built-Up Mean", rawC: urbanMean, color: "#F59E0B" }]
+      ? [{ label: "建成区均温", rawC: urbanMean, color: "#F59E0B" }]
       : []),
-    { label: "ROI Mean LST", rawC: meanLst, color: "#10B981" },
+    { label: "研究区均温", rawC: meanLst, color: "#10B981" },
     ...(typeof nonUrbanMean === "number"
-      ? [{ label: "Non-Built Mean", rawC: nonUrbanMean, color: "#2563EB" }]
+      ? [{ label: "非建成区均温", rawC: nonUrbanMean, color: "#2563EB" }]
       : []),
   ];
   const barDisplayVals = barsRaw.map((b) => Number(toDisplayTemp(b.rawC).toFixed(1)));
@@ -1075,9 +1077,9 @@ async function runGeeLandsatUhi(
 
   const chart: InlineChartBlock = {
     id: `chart-gee-uhi-${Date.now()}`,
-    title: `Landsat 8/9 Land Surface Temperature — ${ctx.regionName} (${periodLabel})`,
+    title: `Landsat 8/9 地表温度分布 — ${ctx.regionName}（${periodLabel}）`,
     chartType: "bar",
-    xAxisLabel: `Surface Temperature (${tempUnit})`,
+    xAxisLabel: `地表温度 (${tempUnit})`,
     unitSuffix: tempUnit,
     minValue: chartMin,
     maxValue: chartMax,
@@ -1097,20 +1099,20 @@ async function runGeeLandsatUhi(
       color: b.color,
       highlighted: b.highlighted,
     })),
-    footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud/snow-masked Landsat 8/9 Collection 2 Level-2 thermal scenes (30 m).`,
+    footnote: `基于 Google Earth Engine 实时计算，汇总 ${sceneCount} 景去云及去雪掩膜后的 Landsat 8/9 Collection 2 Level-2 热红外卫星影像（30 m 分辨率）。`,
   };
 
   const legend: LayerLegendEntry[] = [
-    { label: `Cool (${toDisplayTemp(visMin).toFixed(0)}${tempUnit})`, color: "#2563EB" },
-    { label: "Moderate", color: "#10B981" },
-    { label: "Warm", color: "#F59E0B" },
-    { label: "Hot", color: "#EA580C" },
-    { label: `Extreme (${toDisplayTemp(visMax).toFixed(0)}${tempUnit}+)`, color: "#DC2626" },
+    { label: `偏凉 (${toDisplayTemp(visMin).toFixed(0)}${tempUnit})`, color: "#2563EB" },
+    { label: "温和", color: "#10B981" },
+    { label: "偏暖", color: "#F59E0B" },
+    { label: "高温", color: "#EA580C" },
+    { label: `极端高温 (${toDisplayTemp(visMax).toFixed(0)}${tempUnit}+)`, color: "#DC2626" },
   ];
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-uhi-${Date.now()}`,
-    name: `Landsat 8/9 LST Urban Heat Island - ${ctx.regionName} (${periodLabel})`,
+    name: `Landsat 8/9 地表温度与城市热岛 - ${ctx.regionName}（${periodLabel}）`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -1125,68 +1127,69 @@ async function runGeeLandsatUhi(
   const suhiiDisplay = suhii !== null ? toDisplayDelta(suhii) : null;
   const kpis: ReportKpiCard[] = [
     {
-      label: "MEAN LST",
+      label: "平均地表温度",
       value: `${toDisplayTemp(meanLst).toFixed(1)}${tempUnit}`,
-      unit: "Landsat 30m",
-      description: `${sceneCount} cloud-masked scenes`,
+      unit: "Landsat 30 m",
+      description: `${sceneCount} 景去云影像`,
       accentColor: "#EA580C",
     },
     {
-      label: "P90 HOTSPOTS",
+      label: "P90 高温热点",
       value: `${toDisplayTemp(p90Lst ?? maxLst).toFixed(1)}${tempUnit}`,
-      unit: `Max ${toDisplayTemp(maxLst).toFixed(1)}${tempUnit}`,
-      description: "Peak thermal loading",
+      unit: `峰值 ${toDisplayTemp(maxLst).toFixed(1)}${tempUnit}`,
+      description: "高温热负荷核心区",
       accentColor: "#DC2626",
     },
     {
-      label: "SUHII INDEX",
+      label: "城市热岛强度",
       value:
         suhiiDisplay !== null
           ? `${suhiiDisplay >= 0 ? "+" : ""}${suhiiDisplay.toFixed(2)}${tempUnit}`
-          : "N/A",
-      unit: "Built vs Non-Built",
-      description: canUseDynamicWorld ? "Dynamic World stratified" : "Pre-2016 thermal window",
+          : "暂无数据",
+      unit: "建成区 vs 非建成区",
+      description: canUseDynamicWorld ? "基于 Dynamic World 分层计算" : "2016年前热红外时段",
       accentColor: "#F59E0B",
     },
     {
-      label: "ROI AREA",
+      label: "研究区面积",
       value: formatGeeAreaVal(ctx.areaSqKm, ctx.unitSystem, 1),
       unit: geeAreaUnit(ctx.unitSystem),
-      description: "Thermal footprint",
+      description: "热环境评估范围",
       accentColor: "#2563EB",
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine thermal analysis (Landsat 8/9 Collection 2 Level-2 ST_B10, ${sceneCount} cloud-masked scenes, ${periodLabel}) over ${ctx.regionName} measured a mean Land Surface Temperature (LST) of ${fmtT(meanLst)}, with 90th-percentile urban hotspots reaching ${fmtT(p90Lst ?? maxLst)} (peak ${fmtT(maxLst)})${suhiiDisplay !== null ? ` and a Surface Urban Heat Island Intensity (SUHII) of ${suhiiDisplay >= 0 ? "+" : ""}${suhiiDisplay.toFixed(2)} ${tempUnit} between built-up and vegetated/water pixels` : ""}.`;
+  const summaryParagraph = `基于 Google Earth Engine 实时热红外遥感分析（Landsat 8/9 Collection 2 Level-2 ST_B10，${sceneCount} 景去云卫星影像，${periodLabel}），${ctx.regionName}研究区（ROI）的平均地表温度（LST）为 ${fmtT(meanLst)}，90分位城市高温热点达 ${fmtT(p90Lst ?? maxLst)}（最高峰值 ${fmtT(maxLst)}）${suhiiDisplay !== null ? `；建成区与植被/水体像元之间的地表城市热岛强度（SUHII）为 ${suhiiDisplay >= 0 ? "+" : ""}${suhiiDisplay.toFixed(2)} ${tempUnit}` : ""}。`;
 
   const contextBullets = [
     {
-      bold: "Satellite Thermal Derivation:",
-      text: `Derived from 30 m Landsat 8/9 Band ST_B10 calibrated to ${isImperial ? "Fahrenheit" : "Celsius"} with QA_PIXEL cloud, cloud-shadow, and snow masking.`,
+      bold: "卫星热红外反演方法：",
+      text: `基于 30 m 分辨率 Landsat 8/9 ST_B10 热红外波段定标换算为${isImperial ? "华氏度" : "摄氏度"}，并结合 QA_PIXEL 波段完成云层、云影与积雪掩膜处理。`,
     },
     {
-      bold: "Urban vs. Vegetated Contrast:",
+      bold: "建成区与绿地水体温差对比：",
       text:
         typeof urbanMean === "number" && typeof nonUrbanMean === "number"
-          ? `Built-up areas averaged ${fmtT(urbanMean)} compared to ${fmtT(nonUrbanMean)} across non-built surfaces.`
-          : `Surface temperatures ranged from ${fmtT(minLst)} (coolest water/canopy) to ${fmtT(maxLst)} (peak impervious surfaces).`,
+          ? `建成区平均地表温度为 ${fmtT(urbanMean)}，非建成区地表平均温度为 ${fmtT(nonUrbanMean)}。`
+          : `研究区地表温度分布范围为 ${fmtT(minLst)}（低温水体/树冠区）至 ${fmtT(maxLst)}（高热不透水面峰值）。`,
     },
   ];
 
-  const closingParagraph = `Inspect the live 30 m Landsat thermal mosaic directly in the Insights Viewer map to pinpoint street-level heat hotspots for tree-canopy or cool-roof mitigation.`;
+  const closingParagraph =
+    "可在洞察地图视图中直接查看 30 m 实时 Landsat 地表温度热力图，精准定位街道级高温热点，为增绿扩冠或冷屋顶降温改造提供依据。";
   const attributions = [
     "Google Earth Engine (USGS Landsat 8/9 Collection 2 L2 ST_B10)",
-    ...(canUseDynamicWorld ? ["Google Dynamic World V1 (Urban Mask)"] : []),
+    ...(canUseDynamicWorld ? ["Google Dynamic World V1（建成区掩膜）"] : []),
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Urban Heat Island Assessment — ${ctx.regionName}`,
-    category: "CLIMATE & HEAT RISK · GEE",
-    subtitle: `Live 30 m Landsat 8/9 Land Surface Temperature & SUHII (${periodLabel})`,
+    title: `城市热岛效应评估 — ${ctx.regionName}`,
+    category: "气候与城市热风险 · GEE",
+    subtitle: `30 m Landsat 8/9 实时地表温度与城市热岛强度分析（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: `30 m · ${sceneCount} Landsat 8/9 scenes`,
-    primarySource: "Google Earth Engine (Landsat 8/9 LST)",
+    resolutionLabel: `30 m · ${sceneCount} 景 Landsat 8/9 影像`,
+    primarySource: "Google Earth Engine（Landsat 8/9 地表温度）",
     kpis,
     summaryParagraph,
     contextBullets,
@@ -1199,7 +1202,7 @@ async function runGeeLandsatUhi(
   return {
     analysisType: "urban_heat_island",
     engine: "gee",
-    title: `Landsat 8/9 Urban Heat Island — ${ctx.regionName}`,
+    title: `Landsat 8/9 城市热岛分析 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -1208,9 +1211,9 @@ async function runGeeLandsatUhi(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Landsat 8/9 Surface Temperature Metrics (${periodLabel}):`,
+    tableLead: `Landsat 8/9 地表温度核心指标（${periodLabel}）：`,
     table,
-    contextHeading: "Thermal derivation & urban heat drivers",
+    contextHeading: "热红外反演说明与城市热岛驱动因素",
     contextBullets,
     chart,
     closingParagraph,
@@ -1301,42 +1304,42 @@ async function runGeeSentinel5pAirPollution(
       : meanNo2;
 
   const severity =
-    meanNo2 < 50 ? "Low" : meanNo2 < 120 ? "Moderate" : meanNo2 < 200 ? "Elevated" : "High";
-  const periodLabel = `${start} to ${end}`;
+    meanNo2 < 50 ? "低" : meanNo2 < 120 ? "中等" : meanNo2 < 200 ? "偏高" : "高";
+  const periodLabel = `${start} 至 ${end}`;
 
   const table: DataTableBlock = {
-    headers: ["TROPOMI Atmospheric Column", "Measured Value", "Unit / Interpretation"],
+    headers: ["TROPOMI 大气柱浓度指标", "监测数值", "单位与解读"],
     rows: [
-      ["Mean Tropospheric NO₂", `${meanNo2.toFixed(1)} µmol/m²`, `${severity} urban/traffic signal`],
-      ["Peak Tropospheric NO₂", `${maxNo2.toFixed(1)} µmol/m²`, "Hotspot maximum inside ROI"],
-      ["Minimum Tropospheric NO₂", `${minNo2.toFixed(1)} µmol/m²`, "Background minimum inside ROI"],
+      ["对流层平均 NO₂ 柱浓度", `${meanNo2.toFixed(1)} µmol/m²`, `城市/交通排放信号：${severity}`],
+      ["对流层峰值 NO₂ 柱浓度", `${maxNo2.toFixed(1)} µmol/m²`, "研究区（ROI）内热点极大值"],
+      ["对流层最低 NO₂ 柱浓度", `${minNo2.toFixed(1)} µmol/m²`, "研究区（ROI）内背景极小值"],
       ...(typeof coMean === "number"
-        ? [["Mean Carbon Monoxide (CO)", `${coMean.toFixed(1)} mmol/m²`, "Total column density"]]
+        ? [["平均一氧化碳（CO）柱浓度", `${coMean.toFixed(1)} mmol/m²`, "大气总柱浓度"]]
         : []),
-      ["Satellite Swaths Composite", `${no2Count} passes`, "Copernicus Sentinel-5P TROPOMI"],
+      ["合成卫星过境条带", `${no2Count} 次过境`, "Copernicus Sentinel-5P TROPOMI"],
     ],
   };
 
   const chartMax = Math.max(100, Math.ceil(maxNo2 / 25) * 25);
   const chart: InlineChartBlock = {
     id: `chart-gee-s5p-${Date.now()}`,
-    title: `Sentinel-5P TROPOMI Tropospheric NO₂ — ${ctx.regionName} (${periodLabel})`,
+    title: `Sentinel-5P TROPOMI 对流层 NO₂ 柱浓度 — ${ctx.regionName}（${periodLabel}）`,
     chartType: "bar",
-    xAxisLabel: "Column Density (µmol/m²)",
+    xAxisLabel: "柱浓度 (µmol/m²)",
     unitSuffix: "",
     maxValue: chartMax,
     ticks: [0, Math.round(chartMax * 0.25), Math.round(chartMax * 0.5), Math.round(chartMax * 0.75), chartMax],
     bars: [
-      { label: "Peak NO₂", value: Number(maxNo2.toFixed(1)), displayValue: `${maxNo2.toFixed(1)} µmol/m²`, color: "#DC2626", highlighted: true },
-      { label: "Mean NO₂", value: Number(meanNo2.toFixed(1)), displayValue: `${meanNo2.toFixed(1)} µmol/m²`, color: "#F97316" },
-      { label: "Min NO₂", value: Number(minNo2.toFixed(1)), displayValue: `${minNo2.toFixed(1)} µmol/m²`, color: "#16A34A" },
+      { label: "峰值 NO₂", value: Number(maxNo2.toFixed(1)), displayValue: `${maxNo2.toFixed(1)} µmol/m²`, color: "#DC2626", highlighted: true },
+      { label: "平均 NO₂", value: Number(meanNo2.toFixed(1)), displayValue: `${meanNo2.toFixed(1)} µmol/m²`, color: "#F97316" },
+      { label: "最低 NO₂", value: Number(minNo2.toFixed(1)), displayValue: `${minNo2.toFixed(1)} µmol/m²`, color: "#16A34A" },
     ],
-    footnote: `Live Google Earth Engine Copernicus Sentinel-5P TROPOMI (${no2Count} orbital passes, 1.1 km resolution).`,
+    footnote: `基于 Google Earth Engine Copernicus Sentinel-5P TROPOMI 实时观测（${no2Count} 次卫星轨道过境，1.1 km 分辨率）。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-s5p-${Date.now()}`,
-    name: `Sentinel-5P TROPOMI NO₂ - ${ctx.regionName} (${periodLabel})`,
+    name: `Sentinel-5P TROPOMI NO₂ 空气质量 - ${ctx.regionName}（${periodLabel}）`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.78,
@@ -1345,39 +1348,39 @@ async function runGeeSentinel5pAirPollution(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: [
-      { label: "Low (<50 µmol/m²)", color: "#16A34A" },
-      { label: "Moderate (50–120)", color: "#EAB308" },
-      { label: "Elevated (120–180)", color: "#F97316" },
-      { label: "High (180–220)", color: "#DC2626" },
-      { label: "Severe (>220)", color: "#7E22CE" },
+      { label: "低 (<50 µmol/m²)", color: "#16A34A" },
+      { label: "中等 (50–120)", color: "#EAB308" },
+      { label: "偏高 (120–180)", color: "#F97316" },
+      { label: "高 (180–220)", color: "#DC2626" },
+      { label: "严重 (>220)", color: "#7E22CE" },
     ],
     tileUrl: mapMeta.urlFormat,
   };
 
   const kpis: ReportKpiCard[] = [
     {
-      label: "MEAN NO₂",
+      label: "平均 NO₂ 柱浓度",
       value: `${meanNo2.toFixed(1)}`,
       unit: "µmol/m²",
-      description: `${severity} tropospheric burden`,
+      description: `对流层负荷等级：${severity}`,
       accentColor: "#F97316",
     },
     {
-      label: "PEAK NO₂",
+      label: "峰值 NO₂ 柱浓度",
       value: `${maxNo2.toFixed(1)}`,
       unit: "µmol/m²",
-      description: "Spatial hotspot peak",
+      description: "空间热点极值",
       accentColor: "#DC2626",
     },
     {
-      label: "MEAN CO",
-      value: typeof coMean === "number" ? `${coMean.toFixed(1)}` : "N/A",
+      label: "平均 CO 柱浓度",
+      value: typeof coMean === "number" ? `${coMean.toFixed(1)}` : "暂无数据",
       unit: "mmol/m²",
-      description: "TROPOMI CO column",
+      description: "TROPOMI CO 总柱浓度",
       accentColor: "#8B5CF6",
     },
     {
-      label: "S5P PASSES",
+      label: "S5P 过境次数",
       value: String(no2Count),
       unit: "1.1 km",
       description: "Sentinel-5P TROPOMI",
@@ -1385,33 +1388,34 @@ async function runGeeSentinel5pAirPollution(
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine Sentinel-5P TROPOMI monitoring over ${ctx.regionName} (${periodLabel}, ${no2Count} orbital passes) measured a mean tropospheric NO₂ column density of ${meanNo2.toFixed(1)} µmol/m² (${severity}), peaking at ${maxNo2.toFixed(1)} µmol/m²${typeof coMean === "number" ? `, with mean carbon monoxide (CO) column density at ${coMean.toFixed(1)} mmol/m²` : ""}.`;
+  const summaryParagraph = `基于 Google Earth Engine Sentinel-5P TROPOMI 实时大气遥感监测，${ctx.regionName}研究区（ROI）在 ${periodLabel} 期间（共 ${no2Count} 次卫星过境）测得对流层平均 NO₂ 柱浓度为 ${meanNo2.toFixed(1)} µmol/m²（负荷等级：${severity}），空间热点峰值达 ${maxNo2.toFixed(1)} µmol/m²${typeof coMean === "number" ? `；同期一氧化碳（CO）平均柱浓度为 ${coMean.toFixed(1)} mmol/m²` : ""}。`;
 
   const contextBullets = [
     {
-      bold: "Satellite Trace-Gas Observation:",
-      text: "Derived directly from Copernicus Sentinel-5P OFFL L3 NO₂ and CO collections at ~1.1 km resolution in Google Earth Engine.",
+      bold: "卫星痕量气体观测：",
+      text: "直接调用 Google Earth Engine 平台 Copernicus Sentinel-5P OFFL L3 NO₂ 与 CO 数据集，空间分辨率约 1.1 km。",
     },
     {
-      bold: "Emission Plume Screening:",
-      text: "Live TROPOMI raster tiles are streamed into the Insights Viewer map to inspect combustion, transport, and industrial NO₂ gradients.",
+      bold: "排放羽流空间筛查：",
+      text: "实时 TROPOMI 栅格瓦片已推送至洞察地图视图，可用于排查燃烧源、交通干道与工业区 NO₂ 浓度梯度分布。",
     },
   ];
 
-  const closingParagraph = `Inspect the live Sentinel-5P TROPOMI NO₂ plume map in the Insights Viewer or schedule weekly monitoring under Tasks.`;
+  const closingParagraph =
+    "可在洞察地图视图中查看实时 Sentinel-5P TROPOMI NO₂ 羽流分布图，或在任务中心配置按周自动执行的空气质量周期监测。";
   const attributions = [
     "Google Earth Engine (COPERNICUS/S5P/OFFL/L3_NO2 & L3_CO)",
     "ESA Copernicus Sentinel-5P TROPOMI",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Sentinel-5P Atmospheric Air Quality — ${ctx.regionName}`,
-    category: "ATMOSPHERIC MONITORING · GEE",
-    subtitle: `Live Copernicus Sentinel-5P TROPOMI NO₂ & CO Assessment (${periodLabel})`,
+    title: `Sentinel-5P 大气空气质量评估 — ${ctx.regionName}`,
+    category: "大气环境监测 · GEE",
+    subtitle: `Copernicus Sentinel-5P TROPOMI NO₂ 与 CO 实时遥感评估（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: `1.1 km · ${no2Count} S5P passes`,
-    primarySource: "Google Earth Engine (Sentinel-5P TROPOMI)",
+    resolutionLabel: `1.1 km · ${no2Count} 次 S5P 过境`,
+    primarySource: "Google Earth Engine（Sentinel-5P TROPOMI）",
     kpis,
     summaryParagraph,
     contextBullets,
@@ -1424,7 +1428,7 @@ async function runGeeSentinel5pAirPollution(
   return {
     analysisType: "air_pollution",
     engine: "gee",
-    title: `Sentinel-5P Air Quality — ${ctx.regionName}`,
+    title: `Sentinel-5P 空气质量监测 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -1433,9 +1437,9 @@ async function runGeeSentinel5pAirPollution(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Copernicus Sentinel-5P TROPOMI Column Metrics (${periodLabel}):`,
+    tableLead: `Copernicus Sentinel-5P TROPOMI 大气柱浓度核心指标（${periodLabel}）：`,
     table,
-    contextHeading: "Atmospheric remote sensing context",
+    contextHeading: "大气遥感监测说明",
     contextBullets,
     chart,
     closingParagraph,

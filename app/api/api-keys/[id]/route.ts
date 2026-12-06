@@ -10,11 +10,11 @@ export async function DELETE(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!isSessionAuth(ctx)) {
     return NextResponse.json(
-      { error: "API keys cannot be revoked using an API key" },
+      { error: "不能使用 API 密钥吊销 API 密钥，请通过已登录的用户会话操作。" },
       { status: 403 }
     );
   }
@@ -24,7 +24,7 @@ export async function DELETE(
   const { id } = await context.params;
   const revoked = revokeApiKey(ctx.userId, id);
   if (!revoked) {
-    return NextResponse.json({ error: "API key not found" }, { status: 404 });
+    return NextResponse.json({ error: "未找到指定的 API 密钥。" }, { status: 404 });
   }
   await flushSupabaseSyncs();
   return NextResponse.json({

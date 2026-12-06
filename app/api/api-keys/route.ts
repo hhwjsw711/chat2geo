@@ -13,11 +13,11 @@ import { ALLOWED_API_KEY_SCOPES } from "@/lib/backend/types";
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!isSessionAuth(ctx)) {
     return NextResponse.json(
-      { error: "API key management requires an interactive user session" },
+      { error: "管理 API 密钥需要通过已登录的用户会话进行操作。" },
       { status: 403 }
     );
   }
@@ -59,11 +59,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!isSessionAuth(ctx)) {
     return NextResponse.json(
-      { error: "API keys cannot be created using another API key" },
+      { error: "不能使用 API 密钥创建新的 API 密钥，请通过已登录的用户会话操作。" },
       { status: 403 }
     );
   }
@@ -88,11 +88,11 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
   if (!body.name?.trim()) {
     return NextResponse.json(
-      { error: "API key name is required" },
+      { error: "请填写 API 密钥名称。" },
       { status: 400 }
     );
   }
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
     const parsed = Date.parse(body.expiresAt);
     if (!Number.isFinite(parsed) || parsed <= Date.now()) {
       return NextResponse.json(
-        { error: "expiresAt must be a valid future ISO timestamp" },
+        { error: "过期时间（expiresAt）必须是有效的未来 ISO 时间戳。" },
         { status: 400 }
       );
     }

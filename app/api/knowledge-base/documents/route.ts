@@ -45,7 +45,7 @@ async function extractTextFromUploadedFile(
       const text = String(parsed?.text || "").trim();
       if (!text) {
         throw new DocumentParseError(
-          `Could not extract readable text from PDF "${file.name}". Scanned/image-only PDFs are not supported without OCR.`
+          `无法从 PDF 文件「${file.name}」中提取可读文本。暂不支持未经 OCR 处理的扫描件或纯图片 PDF。`
         );
       }
       return {
@@ -56,7 +56,7 @@ async function extractTextFromUploadedFile(
     } catch (err) {
       if (err instanceof DocumentParseError) throw err;
       throw new DocumentParseError(
-        `Failed to parse PDF "${file.name}". The file may be encrypted, corrupted, or malformed.`
+        `解析 PDF 文件「${file.name}」失败，文件可能已加密、损坏或格式异常。`
       );
     }
   }
@@ -68,7 +68,7 @@ async function extractTextFromUploadedFile(
       const text = (extracted.value || "").trim();
       if (!text) {
         throw new DocumentParseError(
-          `Could not extract readable text from DOCX "${file.name}".`
+          `无法从 DOCX 文件「${file.name}」中提取可读文本。`
         );
       }
       return {
@@ -79,7 +79,7 @@ async function extractTextFromUploadedFile(
     } catch (err) {
       if (err instanceof DocumentParseError) throw err;
       throw new DocumentParseError(
-        `Failed to parse DOCX "${file.name}". Ensure it is a valid Word (.docx) document.`
+        `解析 DOCX 文件「${file.name}」失败，请确认该文件为有效的 Word（.docx）文档。`
       );
     }
   }
@@ -87,7 +87,7 @@ async function extractTextFromUploadedFile(
   const text = buffer.toString("utf8").replace(/\u0000/g, "").trim();
   if (!text) {
     throw new DocumentParseError(
-      `Uploaded file "${file.name}" does not contain readable UTF-8 text.`
+      `上传的文件「${file.name}」不包含可读的 UTF-8 文本内容。`
     );
   }
   const typeLabel = ext.toUpperCase();
@@ -101,10 +101,10 @@ async function extractTextFromUploadedFile(
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "read")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -133,10 +133,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!hasScope(ctx, "write")) {
-    return NextResponse.json({ error: "Insufficient scope" }, { status: 403 });
+    return NextResponse.json({ error: "当前 API 密钥权限不足" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
   ) {
     return NextResponse.json(
       {
-        error: `Knowledge Base document limit reached (${usage.knowledgeBaseDocsLimit} documents).`,
+        error: `知识库文档数量已达上限（最多 ${usage.knowledgeBaseDocsLimit} 份文档）。`,
       },
       { status: 402 }
     );
@@ -164,7 +164,7 @@ export async function POST(request: Request) {
       formData = await request.formData();
     } catch {
       return NextResponse.json(
-        { error: "Malformed multipart/form-data payload" },
+        { error: "无效的 multipart/form-data 表单数据。" },
         { status: 400 }
       );
     }
@@ -172,12 +172,12 @@ export async function POST(request: Request) {
     const file = formData.get("file");
     const rawGroupId = formData.get("groupId");
     if (!(file instanceof File)) {
-      return NextResponse.json({ error: "File is required" }, { status: 400 });
+      return NextResponse.json({ error: "请上传文件。" }, { status: 400 });
     }
 
     if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
       return NextResponse.json(
-        { error: "File size must be between 1 byte and 10 MB" },
+        { error: "文件大小必须在 1 字节至 10 MB 之间。" },
         { status: 413 }
       );
     }
@@ -187,7 +187,7 @@ export async function POST(request: Request) {
       usage.storageBytesUsed + file.size > usage.storageLimitBytes
     ) {
       return NextResponse.json(
-        { error: "Uploading this file would exceed your workspace storage quota." },
+        { error: "上传此文件将超出您的工作区存储空间配额。" },
         { status: 402 }
       );
     }
@@ -196,7 +196,7 @@ export async function POST(request: Request) {
     if (!ALLOWED_EXTENSIONS.has(ext)) {
       return NextResponse.json(
         {
-          error: `Unsupported file type ".${ext}". Allowed: PDF, DOCX, TXT, MD, CSV, JSON, GeoJSON.`,
+          error: `不支持的文件类型「.${ext}」。支持的格式：PDF、DOCX、TXT、MD、CSV、JSON、GeoJSON。`,
         },
         { status: 415 }
       );
@@ -208,7 +208,7 @@ export async function POST(request: Request) {
         : null;
     if (groupId && !userOwnsDocumentGroup(ctx.userId, groupId)) {
       return NextResponse.json(
-        { error: "Target document group not found" },
+        { error: "未找到目标文档分组。" },
         { status: 404 }
       );
     }
@@ -221,7 +221,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: err.message }, { status: 422 });
       }
       return NextResponse.json(
-        { error: `Failed to process "${file.name}".` },
+        { error: `处理文件「${file.name}」失败。` },
         { status: 422 }
       );
     }
@@ -277,14 +277,14 @@ export async function POST(request: Request) {
     body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json(
-      { error: "Invalid request payload" },
+      { error: "请求参数格式无效" },
       { status: 400 }
     );
   }
 
   if (!body.name?.trim() || !body.content?.trim()) {
     return NextResponse.json(
-      { error: "Document name and content are required" },
+      { error: "请填写文档名称和内容" },
       { status: 400 }
     );
   }
@@ -292,7 +292,7 @@ export async function POST(request: Request) {
   const contentBytes = Buffer.byteLength(body.content, "utf8");
   if (contentBytes > MAX_JSON_CONTENT_BYTES) {
     return NextResponse.json(
-      { error: "Document content exceeds 2 MB limit" },
+      { error: "文档内容超过 2 MB 上限" },
       { status: 413 }
     );
   }
@@ -301,7 +301,7 @@ export async function POST(request: Request) {
     usage.storageBytesUsed + contentBytes > usage.storageLimitBytes
   ) {
     return NextResponse.json(
-      { error: "Saving this document would exceed your workspace storage quota." },
+      { error: "保存此文档将超出工作区存储空间配额。" },
       { status: 402 }
     );
   }
@@ -309,7 +309,7 @@ export async function POST(request: Request) {
   const groupId = body.groupId?.trim() || null;
   if (groupId && !userOwnsDocumentGroup(ctx.userId, groupId)) {
     return NextResponse.json(
-      { error: "Target document group not found" },
+      { error: "未找到目标文档分组" },
       { status: 404 }
     );
   }

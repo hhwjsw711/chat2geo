@@ -10,10 +10,10 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "projects:read") && !hasScope(ctx, "chats:read") && !hasScope(ctx, "read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks required projects:read scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少必需的 projects:read 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -50,10 +50,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "projects:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks required projects:write scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少必需的 projects:write 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -69,11 +69,11 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body.", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效。", 400, { rateKey: ctx.userId });
   }
 
   if (!body.name?.trim()) {
-    return apiV1Error("INVALID_INPUT", "Project name is required.", 400, {
+    return apiV1Error("INVALID_INPUT", "请填写项目名称。", 400, {
       rateKey: ctx.userId,
     });
   }

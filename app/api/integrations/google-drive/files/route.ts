@@ -41,7 +41,7 @@ function applyTokenCookies(
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -51,8 +51,8 @@ export async function GET(request: Request) {
     existingAccessToken: cookieStore.get("google_drive_access_token")?.value,
     refreshToken: cookieStore.get("google_drive_refresh_token")?.value,
     config: getGoogleDriveOAuthConfig(new URL(request.url).origin),
-    notConnectedMessage: "Google Drive is not connected for this session.",
-    fallbackErrorMessage: "Failed to list Google Drive files",
+    notConnectedMessage: "当前会话尚未连接 Google Drive。",
+    fallbackErrorMessage: "获取 Google Drive 文件列表失败，请稍后重试。",
     run: (token) => listGoogleDriveFiles(token),
   });
 
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     content?: string;
   } | null;
   if (!body || typeof body.name !== "string" || !body.name.trim() || typeof body.content !== "string") {
-    return NextResponse.json({ error: "name and content are required" }, { status: 400 });
+    return NextResponse.json({ error: "请提供文件名称（name）和文件内容（content）。" }, { status: 400 });
   }
 
   const filePayload = {
@@ -100,8 +100,8 @@ export async function POST(request: Request) {
     existingAccessToken: cookieStore.get("google_drive_access_token")?.value,
     refreshToken: cookieStore.get("google_drive_refresh_token")?.value,
     config: getGoogleDriveOAuthConfig(new URL(request.url).origin),
-    notConnectedMessage: "Google Drive is not connected for this session.",
-    fallbackErrorMessage: "Failed to export file to Google Drive",
+    notConnectedMessage: "当前会话尚未连接 Google Drive。",
+    fallbackErrorMessage: "导出文件到 Google Drive 失败，请稍后重试。",
     run: (token) => uploadFileToGoogleDrive(token, filePayload),
   });
 

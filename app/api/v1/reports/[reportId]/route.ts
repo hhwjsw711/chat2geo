@@ -14,10 +14,10 @@ export async function GET(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "analyses:read")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:read required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 analyses:read 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -27,7 +27,7 @@ export async function GET(
   const { reportId } = await context.params;
   const found = getReportById(ctx.userId, reportId);
   if (!found) {
-    return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到该报告", 404, { rateKey: ctx.userId });
   }
   return apiV1Json(
     {
@@ -51,10 +51,10 @@ export async function PATCH(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return apiV1Error("FORBIDDEN", "Insufficient scope: analyses:write required", 403, {
+    return apiV1Error("FORBIDDEN", "权限范围不足：需要 analyses:write 权限", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -65,7 +65,7 @@ export async function PATCH(
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Invalid JSON body", 400, { rateKey: ctx.userId });
+    return apiV1Error("INVALID_JSON", "请求体 JSON 格式无效", 400, { rateKey: ctx.userId });
   }
 
   const isPublic =
@@ -76,7 +76,7 @@ export async function PATCH(
         : undefined;
 
   if (typeof isPublic !== "boolean") {
-    return apiV1Error("BAD_REQUEST", "is_public boolean is required", 400, {
+    return apiV1Error("BAD_REQUEST", "请提供布尔类型的 is_public 参数", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -84,7 +84,7 @@ export async function PATCH(
   const { reportId } = await context.params;
   const existing = getReportById(ctx.userId, reportId);
   if (!existing) {
-    return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到该报告", 404, { rateKey: ctx.userId });
   }
 
   if (isPublic && !existing.isPublic && ctx.role !== "ADMIN") {
@@ -109,7 +109,7 @@ export async function PATCH(
 
   const updated = updateReportVisibility(ctx.userId, reportId, isPublic);
   if (!updated) {
-    return apiV1Error("NOT_FOUND", "Report not found", 404, { rateKey: ctx.userId });
+    return apiV1Error("NOT_FOUND", "未找到该报告", 404, { rateKey: ctx.userId });
   }
   await flushSupabaseSyncs();
 

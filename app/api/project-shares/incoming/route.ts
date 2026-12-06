@@ -9,7 +9,7 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -31,11 +31,11 @@ export async function PATCH(request: Request) {
   } | null;
   if (!body?.id || (body.status !== "accepted" && body.status !== "revoked")) {
     return NextResponse.json(
-      { error: "id and status ('accepted' | 'revoked') are required" },
+      { error: "请提供 id 以及有效的 status（'accepted' 或 'revoked'）" },
       { status: 400 }
     );
   }
   const updated = updateProjectShareStatus(body.id, body.status, ctx.userId, ctx.email);
-  if (!updated) return NextResponse.json({ error: "Share not found" }, { status: 404 });
+  if (!updated) return NextResponse.json({ error: "未找到该分享记录" }, { status: 404 });
   return NextResponse.json({ share: updated });
 }

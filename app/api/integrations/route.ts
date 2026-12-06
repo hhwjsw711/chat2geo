@@ -46,10 +46,10 @@ const OAUTH_AUTHORIZE_PATHS: Record<BackendIntegrationRecord["provider"], string
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Session authentication required" }, { status: 403 });
+    return NextResponse.json({ error: "需要通过已登录的用户会话进行认证。" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -165,10 +165,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "未授权，请先登录。" }, { status: 401 });
   }
   if (!isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Session authentication required" }, { status: 403 });
+    return NextResponse.json({ error: "需要通过已登录的用户会话进行认证。" }, { status: 403 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -181,13 +181,13 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "无效的 JSON 请求体。" }, { status: 400 });
   }
 
   const provider = body.provider as BackendIntegrationRecord["provider"];
   if (!VALID_PROVIDERS.has(provider)) {
     return NextResponse.json(
-      { error: "Invalid integration provider" },
+      { error: "无效的集成服务提供商。" },
       { status: 400 }
     );
   }

@@ -13,10 +13,10 @@ export async function POST(
 ) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "vectors:write") && !hasScope(ctx, "chats:write") && !hasScope(ctx, "write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'vectors:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'vectors:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -26,7 +26,7 @@ export async function POST(
   const { uploadId } = await context.params;
   const grant = getUploadGrant(ctx.userId, uploadId);
   if (!grant) {
-    return apiV1Error("UPLOAD_NOT_FOUND", `Upload grant '${uploadId}' was not found.`, 404, {
+    return apiV1Error("UPLOAD_NOT_FOUND", `未找到上传授权 '${uploadId}'。`, 404, {
       rateKey: ctx.userId,
     });
   }
@@ -34,7 +34,7 @@ export async function POST(
   const finalized = finalizeUploadGrant(ctx.userId, uploadId);
   const contentText =
     grant.contentText ||
-    `[Uploaded asset: ${grant.fileName} (${grant.contentType}, ${grant.sizeBytes} bytes)]`;
+    `[已上传文件：${grant.fileName}（${grant.contentType}，${grant.sizeBytes} 字节）]`;
   const ext = grant.fileName.includes(".")
     ? grant.fileName.split(".").pop()!.toLowerCase()
     : "txt";
@@ -47,7 +47,7 @@ export async function POST(
     name: grant.fileName,
     type: ext,
     mimeType: grant.contentType,
-    ownerName: ctx.email || "Chat2Geo User",
+    ownerName: ctx.email || "Chat2Geo 用户",
     sizeBytes: grant.sizeBytes,
     contentText,
     pages: 1,

@@ -24,10 +24,10 @@ const VALID_TYPES = new Set<string>(ANALYSIS_CATALOG.map((c) => c.id));
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "analyses:read")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'analyses:read' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'analyses:read' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -41,10 +41,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx) {
-    return apiV1Error("UNAUTHORIZED", "Valid session or API key is required.", 401);
+    return apiV1Error("UNAUTHORIZED", "需要有效的登录会话或 API 密钥。", 401);
   }
   if (!hasScope(ctx, "analyses:write")) {
-    return apiV1Error("FORBIDDEN", "API key lacks 'analyses:write' scope.", 403, {
+    return apiV1Error("FORBIDDEN", "API 密钥缺少 'analyses:write' 权限范围。", 403, {
       rateKey: ctx.userId,
     });
   }
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as typeof body;
   } catch {
-    return apiV1Error("INVALID_JSON", "Request body must be valid JSON.", 400, {
+    return apiV1Error("INVALID_JSON", "请求体必须是有效的 JSON 格式。", 400, {
       rateKey: ctx.userId,
     });
   }
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   if (!VALID_TYPES.has(rawType)) {
     return apiV1Error(
       "INVALID_ANALYSIS_TYPE",
-      `Unsupported analysis_type '${rawType}'. Check GET /api/v1/analyses/catalog for valid IDs.`,
+      `不支持的 analysis_type '${rawType}'。请通过 GET /api/v1/analyses/catalog 查看有效的分析类型 ID。`,
       400,
       { rateKey: ctx.userId }
     );
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
   ) {
     return apiV1Error(
       "QUOTA_EXCEEDED",
-      `Analysis credit quota exceeded (${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}).`,
+      `分析额度已用尽（${usage.analysisCreditsUsed}/${usage.analysisCreditsLimit}）。`,
       402,
       { rateKey: ctx.userId }
     );
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
       { status: 201, rateKey: ctx.userId }
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Analysis failed";
+    const msg = err instanceof Error ? err.message : "分析执行失败";
     updateAnalysisJob(jobId, {
       status: "failed",
       progress: 100,

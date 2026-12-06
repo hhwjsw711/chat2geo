@@ -9,7 +9,7 @@ import {
 export async function GET(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Interactive session required" }, { status: 401 });
+    return NextResponse.json({ error: "需要交互式用户登录会话" }, { status: 401 });
   }
 
   const origin = new URL(request.url).origin;

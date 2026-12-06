@@ -10,6 +10,7 @@ import {
 } from "@/components/chat/chat-message-blocks";
 import { CloseIcon, MaximizeMapIcon } from "@/components/icons/georetina-icons";
 import useToastMessageStore from "@/stores/use-toast-message-store";
+import { formatReportCategoryZh } from "@/lib/utils/report-labels";
 
 const BlockNoteReportEditor = dynamic(
   () => import("@/components/workspace/blocknote-report-editor"),
@@ -310,7 +311,7 @@ export default function ReportViewer({
 <body>
   <div class="wrap">
     <div class="card">
-      <div class="eyebrow">${escapeHtml(report.category)}</div>
+      <div class="eyebrow">${escapeHtml(formatReportCategoryZh(report.category))}</div>
       <h1>${escapeHtml(report.title)}</h1>
       <p class="sub">${escapeHtml(report.subtitle)}</p>
       <div class="meta">
@@ -516,7 +517,7 @@ export default function ReportViewer({
             }}
           >
             <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-emerald-600 dark:text-[#4ade80]">
-              {report.category}
+              {formatReportCategoryZh(report.category)}
             </div>
             <h1 className="mt-2.5 report-hero-title font-bold tracking-[-0.02em] text-foreground">
               {report.title}

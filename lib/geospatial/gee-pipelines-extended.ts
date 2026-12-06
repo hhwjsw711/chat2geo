@@ -137,7 +137,7 @@ export async function runGeeForestLoss(
   const recent5YrLossHa = Number(
     annualLoss.slice(-5).reduce((s, r) => s + r.ha, 0).toFixed(1)
   );
-  const periodLabel = "2001 to 2024";
+  const periodLabel = "2001 至 2024";
 
   const recentRows = annualLoss
     .filter((r) => r.ha > 0)
@@ -149,37 +149,37 @@ export async function runGeeForestLoss(
   const haScale = ctx.unitSystem === "imperial" ? 2.47105 : 1;
 
   const table: DataTableBlock = {
-    headers: ["Forest Metric / Year", `Area (${smallUnit})`, `Area (${areaUnit})`, "Share / Context"],
+    headers: ["森林指标 / 年份", `面积 (${smallUnit})`, `面积 (${areaUnit})`, "占比 / 说明"],
     rows: [
       [
-        "Baseline Tree Canopy (2000, ≥30%)",
+        "基准树冠覆盖 (2000年，≥30%)",
         formatGeeSmallArea(forestArea2000 * 100, ctx.unitSystem, 1),
         formatGeeArea(forestArea2000, ctx.unitSystem, 2),
-        `${((forestArea2000 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(1)}% of ROI`,
+        `占研究区 ${((forestArea2000 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(1)}%`,
       ],
       [
-        "Cumulative Tree Cover Loss (2001–2024)",
+        "累计树冠损失 (2001–2024)",
         formatGeeSmallArea(totalLossHa, ctx.unitSystem, 1),
         formatGeeArea(totalLossKm2, ctx.unitSystem, 3),
-        `${lossPctOfForest.toFixed(2)}% of 2000 canopy`,
+        `占 2000 年树冠 ${lossPctOfForest.toFixed(2)}%`,
       ],
       [
-        "Recent 5-Year Loss (2020–2024)",
+        "近 5 年树冠损失 (2020–2024)",
         formatGeeSmallArea(recent5YrLossHa, ctx.unitSystem, 1),
         formatGeeArea(recent5YrLossHa / 100, ctx.unitSystem, 3),
-        "Recent deforestation pressure",
+        "近期森林砍伐压力",
       ],
       [
-        "Tree Cover Gain (2000–2012)",
+        "树冠增益 (2000–2012)",
         formatGeeSmallArea(gainArea * 100, ctx.unitSystem, 1),
         formatGeeArea(gainArea, ctx.unitSystem, 3),
-        "Hansen confirmed canopy regrowth",
+        "Hansen 确认的树冠再生",
       ],
       ...recentRows.map((r) => [
-        `Annual Loss — ${r.year}`,
+        `年度损失 — ${r.year}年`,
         formatGeeSmallArea(r.ha, ctx.unitSystem, 1),
         formatGeeArea(r.km2, ctx.unitSystem, 4),
-        r.year === peakYearEntry.year ? "Peak loss year" : "Annual clearance",
+        r.year === peakYearEntry.year ? "损失峰值年份" : "年度林地清除",
       ]),
     ],
   };
@@ -189,10 +189,10 @@ export async function runGeeForestLoss(
   const chartMax = Math.max(5, Math.ceil(maxAnnualSmall / 5) * 5);
   const chart: InlineChartBlock = {
     id: `chart-gee-forest-${Date.now()}`,
-    title: `Annual Tree Cover Loss Trajectory (2010–2024) — ${ctx.regionName}`,
+    title: `年度树冠覆盖损失趋势 (2010–2024) — ${ctx.regionName}`,
     chartType: "line",
-    xAxisLabel: "Observation Year (Hansen GFC v1.12, ≥30% Canopy)",
-    yAxisLabel: `Tree Cover Loss (${smallUnit})`,
+    xAxisLabel: "观测年份（Hansen GFC v1.12，≥30% 树冠覆盖）",
+    yAxisLabel: `树冠损失面积 (${smallUnit})`,
     unitSuffix: ` ${smallUnit}`,
     minValue: 0,
     maxValue: chartMax,
@@ -209,31 +209,31 @@ export async function runGeeForestLoss(
     }),
     series: [
       {
-        label: `Annual Tree Loss (${smallUnit})`,
+        label: `年度树冠损失 (${smallUnit})`,
         color: "#DC2626",
         points: chartSeriesSlice.map((r) => {
           const dispVal = Number((r.ha * haScale).toFixed(1));
           return {
             x: String(r.year),
             y: dispVal,
-            displayValue: `${r.year}: ${dispVal.toFixed(1)} ${smallUnit}`,
+            displayValue: `${r.year}年：${dispVal.toFixed(1)} ${smallUnit}`,
           };
         }),
       },
     ],
-    footnote: `Computed live on Google Earth Engine from UMD/hansen/global_forest_change_2024_v1_12 (${scale} m geodesic pixelArea, ≥30% baseline canopy).`,
+    footnote: `由 Google Earth Engine 基于 UMD/hansen/global_forest_change_2024_v1_12 实时计算（${scale} m 测地像素面积，≥30% 基准树冠覆盖）。`,
   };
 
   const legend: LayerLegendEntry[] = [
-    { label: "Early Loss (2001–2008)", color: "#FDE047" },
-    { label: "Mid Loss (2009–2016)", color: "#F97316" },
-    { label: "Recent Loss (2017–2021)", color: "#EF4444" },
-    { label: "Latest Loss (2022–2024)", color: "#7F1D1D" },
+    { label: "早期损失 (2001–2008)", color: "#FDE047" },
+    { label: "中期损失 (2009–2016)", color: "#F97316" },
+    { label: "近期损失 (2017–2021)", color: "#EF4444" },
+    { label: "最新损失 (2022–2024)", color: "#7F1D1D" },
   ];
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-forest-${Date.now()}`,
-    name: `Hansen Forest Cover Loss (2001–2024) - ${ctx.regionName}`,
+    name: `Hansen 森林覆盖损失 (2001–2024) - ${ctx.regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.85,
@@ -247,58 +247,58 @@ export async function runGeeForestLoss(
 
   const kpis: ReportKpiCard[] = [
     {
-      label: "TOTAL FOREST LOSS",
+      label: "累计森林损失",
       value: formatGeeSmallAreaVal(totalLossHa, ctx.unitSystem, 1),
       unit: smallUnit,
-      description: `${lossPctOfForest.toFixed(2)}% of 2000 canopy`,
+      description: `占 2000 年树冠 ${lossPctOfForest.toFixed(2)}%`,
       accentColor: "#DC2626",
     },
     {
-      label: "2000 BASELINE CANOPY",
+      label: "2000 年基准树冠",
       value: formatGeeAreaVal(forestArea2000, ctx.unitSystem, 2),
       unit: areaUnit,
-      description: "Canopy density ≥ 30%",
+      description: "树冠覆盖度 ≥ 30%",
       accentColor: "#397D49",
     },
     {
-      label: "PEAK LOSS YEAR",
-      value: peakYearEntry.ha > 0 ? String(peakYearEntry.year) : "None",
+      label: "损失峰值年份",
+      value: peakYearEntry.ha > 0 ? String(peakYearEntry.year) : "无",
       unit: peakYearEntry.ha > 0 ? formatGeeSmallArea(peakYearEntry.ha, ctx.unitSystem, 1) : `0 ${smallUnit}`,
-      description: "Highest single-year clearance",
+      description: "单年最高林地清除量",
       accentColor: "#EA580C",
     },
     {
-      label: "RECENT 5-YR LOSS",
+      label: "近 5 年累计损失",
       value: formatGeeSmallAreaVal(recent5YrLossHa, ctx.unitSystem, 1),
       unit: smallUnit,
-      description: "2020–2024 cumulative",
+      description: "2020–2024 年累计",
       accentColor: "#B91C1C",
     },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine deforestation analysis (UMD Hansen Global Forest Change v1.12, 2001–2024) across ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) identified ${formatGeeArea(forestArea2000, ctx.unitSystem, 2)} of year-2000 baseline tree canopy (≥30% cover) and ${formatGeeSmallArea(totalLossHa, ctx.unitSystem, 1)} (${formatGeeArea(totalLossKm2, ctx.unitSystem, 3)}, ${lossPctOfForest.toFixed(2)}% of baseline canopy) of cumulative tree cover loss${peakYearEntry.ha > 0 ? `, peaking in ${peakYearEntry.year} (${formatGeeSmallArea(peakYearEntry.ha, ctx.unitSystem, 1)})` : ""}.`;
+  const summaryParagraph = `基于 Google Earth Engine 对 ${ctx.regionName}（${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}）开展的实时森林砍伐分析（UMD Hansen Global Forest Change v1.12，2001–2024）显示：2000 年基准树冠覆盖面积（覆盖度 ≥30%）为 ${formatGeeArea(forestArea2000, ctx.unitSystem, 2)}，累计树冠覆盖损失达 ${formatGeeSmallArea(totalLossHa, ctx.unitSystem, 1)}（${formatGeeArea(totalLossKm2, ctx.unitSystem, 3)}，占基准树冠的 ${lossPctOfForest.toFixed(2)}%）${peakYearEntry.ha > 0 ? `，其中 ${peakYearEntry.year} 年达到损失峰值（${formatGeeSmallArea(peakYearEntry.ha, ctx.unitSystem, 1)}）` : ""}。`;
 
   const contextBullets = [
     {
-      bold: "Satellite Deforestation Dataset:",
-      text: `Evaluated 30 m Landsat-derived UMD/hansen/global_forest_change_2024_v1_12 across ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} using latitude-true ee.Image.pixelArea() aggregation masked to ≥30% baseline canopy.`,
+      bold: "卫星森林砍伐数据集：",
+      text: `在 ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} 研究区内评估了 30 m Landsat 衍生的 UMD/hansen/global_forest_change_2024_v1_12 数据，采用经纬度真面积 ee.Image.pixelArea() 聚合，并限定于 ≥30% 基准树冠覆盖像元。`,
     },
     {
-      bold: "Recent Pressure & Regrowth:",
-      text: `Recent 5-year loss (2020–2024) totaled ${formatGeeSmallArea(recent5YrLossHa, ctx.unitSystem, 1)} alongside ${formatGeeSmallArea(gainArea * 100, ctx.unitSystem, 1)} of confirmed canopy regrowth (2000–2012).`,
+      bold: "近期砍伐压力与再生：",
+      text: `近 5 年（2020–2024）累计树冠损失达 ${formatGeeSmallArea(recent5YrLossHa, ctx.unitSystem, 1)}，同时 2000–2012 年确认的树冠再生面积为 ${formatGeeSmallArea(gainArea * 100, ctx.unitSystem, 1)}。`,
     },
   ];
 
-  const closingParagraph = `Inspect the annual color-coded forest loss tiles in the Insights Viewer map (yellow = earlier loss, dark crimson = 2022–2024 clearance) or run /compose_insights to generate an EUDR/conservation report.`;
+  const closingParagraph = `可在洞察视图地图中查看按年份着色的森林损失栅格图层（黄色代表早期损失，深红色代表 2022–2024 年最新清除区域），或运行 /compose_insights 生成 EUDR/生态保护分析报告。`;
   const attributions = [
     "Google Earth Engine (UMD/hansen/global_forest_change_2024_v1_12)",
-    "Hansen/UMD/Google/USGS/NASA Global Forest Change (30 m)",
+    "Hansen/UMD/Google/USGS/NASA 全球森林变化数据集（30 m）",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Forest Cover Loss & Deforestation — ${ctx.regionName}`,
-    category: "FOREST & CONSERVATION · GEE",
-    subtitle: `Live 30 m Hansen Global Forest Change v1.12 Assessment (${periodLabel})`,
+    title: `森林覆盖损失与砍伐分析 — ${ctx.regionName}`,
+    category: "森林与生态保护 · GEE",
+    subtitle: `实时 30 m Hansen Global Forest Change v1.12 评估（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
     resolutionLabel: `${scale} m · Landsat 2001–2024`,
@@ -315,7 +315,7 @@ export async function runGeeForestLoss(
   return {
     analysisType: "forest_loss",
     engine: "gee",
-    title: `Forest Cover Loss — ${ctx.regionName}`,
+    title: `森林覆盖损失 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -324,9 +324,9 @@ export async function runGeeForestLoss(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Hansen Global Forest Change Breakdown (${periodLabel}):`,
+    tableLead: `Hansen 全球森林变化明细（${periodLabel}）：`,
     table,
-    contextHeading: "Deforestation drivers & satellite methodology",
+    contextHeading: "森林砍伐驱动因素与卫星监测方法",
     contextBullets,
     chart,
     closingParagraph,
@@ -405,13 +405,13 @@ export async function runGeeRemoteSensingFlood(
   const areaFactor = ctx.unitSystem === "imperial" ? 0.386102 : 1;
 
   const table: DataTableBlock = {
-    headers: ["Surface Water / Flood Zone", `Area (${areaUnit})`, "Share of ROI (%)", "Hydrological Regime"],
+    headers: ["地表水 / 洪水区域", `面积 (${areaUnit})`, "研究区占比 (%)", "水文特征"],
     rows: [
-      ["Permanent Surface Water (≥75% occ.)", formatGeeArea(permKm2, ctx.unitSystem, 3), `${((permKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Rivers, lakes & reservoirs"],
-      ["Seasonal Inundation (10–74% occ.)", formatGeeArea(seasonalKm2, ctx.unitSystem, 3), `${((seasonalKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Recurring floodplains & wetlands"],
-      ["Episodic Flood Extent (<10% occ.)", formatGeeArea(episodicKm2, ctx.unitSystem, 3), `${((episodicKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "Historic extreme inundation"],
-      ["Total Historical Water Footprint", formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 3), `${floodSharePct.toFixed(2)}%`, "JRC maximum observed water extent"],
-      ["Terrain Elevation (Min / P15 / Mean)", formatGeeElevation(minElev, ctx.unitSystem, 1), `${formatGeeElevation(p15Elev, ctx.unitSystem, 1)} (P15)`, `Mean ${formatGeeElevation(meanElev, ctx.unitSystem, 1)} ASL (GLO-30)`],
+      ["永久地表水（出现频率 ≥75%）", formatGeeArea(permKm2, ctx.unitSystem, 3), `${((permKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "河流、湖泊与水库"],
+      ["季节性淹没区（出现频率 10–74%）", formatGeeArea(seasonalKm2, ctx.unitSystem, 3), `${((seasonalKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "周期性洪泛平原与湿地"],
+      ["偶发性洪水范围（出现频率 <10%）", formatGeeArea(episodicKm2, ctx.unitSystem, 3), `${((episodicKm2 / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%`, "历史极端淹没区"],
+      ["历史最大水域总范围", formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 3), `${floodSharePct.toFixed(2)}%`, "JRC 观测到的历史最大水域范围"],
+      ["地形高程（最低 / P15 / 均值）", formatGeeElevation(minElev, ctx.unitSystem, 1), `${formatGeeElevation(p15Elev, ctx.unitSystem, 1)}（P15）`, `平均海拔 ${formatGeeElevation(meanElev, ctx.unitSystem, 1)}（GLO-30）`],
     ],
   };
 
@@ -425,25 +425,25 @@ export async function runGeeRemoteSensingFlood(
   );
   const chart: InlineChartBlock = {
     id: `chart-gee-rsflood-${Date.now()}`,
-    title: `Satellite Surface Water & Flood Extent — ${ctx.regionName}`,
+    title: `卫星地表水与洪水范围分析 — ${ctx.regionName}`,
     chartType: "histogram",
-    xAxisLabel: "Inundation Zone Classification",
-    yAxisLabel: `Area (${areaUnit})`,
+    xAxisLabel: "淹没区分类",
+    yAxisLabel: `面积 (${areaUnit})`,
     unitSuffix: ` ${areaUnit}`,
     maxValue: chartMax,
     ticks: computeTicks(chartMax, 4),
     bars: [
-      { label: "Permanent", value: permDisp, displayValue: formatGeeArea(permKm2, ctx.unitSystem, 2), color: "#1E3A8A" },
-      { label: "Seasonal", value: seasDisp, displayValue: formatGeeArea(seasonalKm2, ctx.unitSystem, 2), color: "#0284C7", highlighted: true },
-      { label: "Episodic Flood", value: episDisp, displayValue: formatGeeArea(episodicKm2, ctx.unitSystem, 2), color: "#38BDF8" },
-      { label: "Max Extent", value: totalDisp, displayValue: formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 2), color: "#6366F1" },
+      { label: "永久水体", value: permDisp, displayValue: formatGeeArea(permKm2, ctx.unitSystem, 2), color: "#1E3A8A" },
+      { label: "季节性淹没", value: seasDisp, displayValue: formatGeeArea(seasonalKm2, ctx.unitSystem, 2), color: "#0284C7", highlighted: true },
+      { label: "偶发洪水", value: episDisp, displayValue: formatGeeArea(episodicKm2, ctx.unitSystem, 2), color: "#38BDF8" },
+      { label: "最大范围", value: totalDisp, displayValue: formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 2), color: "#6366F1" },
     ],
-    footnote: `Computed live on Google Earth Engine from JRC Global Surface Water v1.4 (30 m) & Copernicus GLO-30 DEM.`,
+    footnote: `由 Google Earth Engine 基于 JRC Global Surface Water v1.4（30 m）与 Copernicus GLO-30 DEM 实时计算。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-rsflood-${Date.now()}`,
-    name: `Satellite Flood & Surface Water (JRC) - ${ctx.regionName}`,
+    name: `卫星洪水与地表水范围 (JRC) - ${ctx.regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -452,38 +452,38 @@ export async function runGeeRemoteSensingFlood(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: [
-      { label: "Episodic Flood (<10%)", color: "#93C5FD" },
-      { label: "Seasonal Inundation (10–40%)", color: "#38BDF8" },
-      { label: "Frequent Water (40–75%)", color: "#0284C7" },
-      { label: "Permanent Water (≥75%)", color: "#1E3A8A" },
+      { label: "偶发洪水 (<10%)", color: "#93C5FD" },
+      { label: "季节性淹没 (10–40%)", color: "#38BDF8" },
+      { label: "高频水体 (40–75%)", color: "#0284C7" },
+      { label: "永久水体 (≥75%)", color: "#1E3A8A" },
     ],
     tileUrl: mapMeta.urlFormat,
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "MAX FLOOD EXTENT", value: formatGeeAreaVal(totalFloodExtentKm2, ctx.unitSystem, 2), unit: areaUnit, description: `${floodSharePct.toFixed(2)}% of ROI`, accentColor: "#0284C7" },
-    { label: "SEASONAL + EPISODIC", value: formatGeeAreaVal(seasonalKm2 + episodicKm2, ctx.unitSystem, 2), unit: areaUnit, description: "Dynamic flood zone", accentColor: "#38BDF8" },
-    { label: "PERMANENT WATER", value: formatGeeAreaVal(permKm2, ctx.unitSystem, 2), unit: areaUnit, description: "≥75% occurrence", accentColor: "#1E3A8A" },
-    { label: "MIN / MEAN ELEV", value: formatGeeElevation(minElev, ctx.unitSystem, 0), unit: `avg ${formatGeeElevation(meanElev, ctx.unitSystem, 0)}`, description: "Copernicus GLO-30 terrain", accentColor: "#6366F1" },
+    { label: "最大洪水范围", value: formatGeeAreaVal(totalFloodExtentKm2, ctx.unitSystem, 2), unit: areaUnit, description: `占研究区 ${floodSharePct.toFixed(2)}%`, accentColor: "#0284C7" },
+    { label: "季节性 + 偶发洪水", value: formatGeeAreaVal(seasonalKm2 + episodicKm2, ctx.unitSystem, 2), unit: areaUnit, description: "动态淹没风险区", accentColor: "#38BDF8" },
+    { label: "永久水体", value: formatGeeAreaVal(permKm2, ctx.unitSystem, 2), unit: areaUnit, description: "出现频率 ≥75%", accentColor: "#1E3A8A" },
+    { label: "最低 / 平均海拔", value: formatGeeElevation(minElev, ctx.unitSystem, 0), unit: `均值 ${formatGeeElevation(meanElev, ctx.unitSystem, 0)}`, description: "Copernicus GLO-30 地形", accentColor: "#6366F1" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine remote sensing flood screening (JRC Global Surface Water v1.4 + Copernicus GLO-30 DEM) over ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) mapped ${formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 3)} (${floodSharePct.toFixed(2)}% of ROI) of historical surface water extent, including ${formatGeeArea(seasonalKm2, ctx.unitSystem, 3)} of seasonal floodplain and ${formatGeeArea(episodicKm2, ctx.unitSystem, 3)} of episodic extreme inundation, with terrain elevation ranging from ${formatGeeElevation(minElev, ctx.unitSystem, 1)} to mean ${formatGeeElevation(meanElev, ctx.unitSystem, 1)} ASL.`;
+  const summaryParagraph = `基于 Google Earth Engine 对 ${ctx.regionName}（${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}）开展的实时遥感洪水筛查（JRC Global Surface Water v1.4 + Copernicus GLO-30 DEM）共识别出 ${formatGeeArea(totalFloodExtentKm2, ctx.unitSystem, 3)}（占研究区的 ${floodSharePct.toFixed(2)}%）的历史地表水范围，其中包括 ${formatGeeArea(seasonalKm2, ctx.unitSystem, 3)} 季节性洪泛区与 ${formatGeeArea(episodicKm2, ctx.unitSystem, 3)} 偶发性极端淹没区；区内地形海拔最低 ${formatGeeElevation(minElev, ctx.unitSystem, 1)}，平均海拔 ${formatGeeElevation(meanElev, ctx.unitSystem, 1)}。`;
 
   const contextBullets = [
-    { bold: "Multi-Decade Satellite Archive:", text: "Derived from 38 years of Landsat observations in JRC/GSW1_4/GlobalSurfaceWater at 30 m resolution." },
-    { bold: "Topographic Basin Floor:", text: `Lowest 15% of ROI terrain lies at or below ${formatGeeElevation(p15Elev, ctx.unitSystem, 1)} ASL (minimum ${formatGeeElevation(minElev, ctx.unitSystem, 1)}, global Copernicus GLO-30 DEM), defining preferential flood accumulation corridors.` },
+    { bold: "数十年卫星观测档案：", text: "基于 JRC/GSW1_4/GlobalSurfaceWater 30 m 分辨率数据集，融合了 38 年 Landsat 连续观测记录。" },
+    { bold: "低洼汇水地形特征：", text: `研究区海拔最低的 15% 区域位于 ${formatGeeElevation(p15Elev, ctx.unitSystem, 1)} 及以下（最低 ${formatGeeElevation(minElev, ctx.unitSystem, 1)}，源自全球 Copernicus GLO-30 DEM），构成了洪水优先积聚廊道。` },
   ];
 
-  const closingParagraph = `Inspect the live JRC inundation occurrence raster in Insights Viewer or switch to 3D Terrain view to visualize flood zones against real topography.`;
+  const closingParagraph = `可在洞察视图中查看实时 JRC 水体出现频率栅格，或切换至 3D 地形模式结合真实地貌直观审视洪水淹没区。`;
   const attributions = [
     "Google Earth Engine (JRC/GSW1_4/GlobalSurfaceWater)",
-    "ESA Copernicus Global Digital Elevation Model 30 m (COPERNICUS/DEM/GLO30)",
+    "ESA Copernicus 全球 30 m 数字高程模型 (COPERNICUS/DEM/GLO30)",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Remote Sensing Flood Extent — ${ctx.regionName}`,
-    category: "FLOOD & HYDROLOGY · GEE",
-    subtitle: `Live 30 m JRC Global Surface Water & Copernicus GLO-30 Topographic Screening`,
+    title: `遥感洪水范围分析 — ${ctx.regionName}`,
+    category: "洪水与水文分析 · GEE",
+    subtitle: `实时 30 m JRC 全球地表水与 Copernicus GLO-30 地形筛查`,
     regionName: ctx.regionName,
     periodLabel,
     resolutionLabel: `${scale} m · JRC v1.4 + GLO-30`,
@@ -500,7 +500,7 @@ export async function runGeeRemoteSensingFlood(
   return {
     analysisType: "remote_sensing_flood",
     engine: "gee",
-    title: `Remote Sensing Flood Extent — ${ctx.regionName}`,
+    title: `遥感洪水范围 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -509,9 +509,9 @@ export async function runGeeRemoteSensingFlood(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `JRC Surface Water & Episodic Flood Breakdown for ${ctx.regionName}:`,
+    tableLead: `${ctx.regionName} JRC 地表水与偶发洪水明细：`,
     table,
-    contextHeading: "Hydrological remote sensing context",
+    contextHeading: "水文遥感监测背景",
     contextBullets,
     chart,
     closingParagraph,
@@ -584,21 +584,21 @@ export async function runGeePhysicsFloodExposure(
   const builtExp = Number((zoneStats?.builtExp || 0).toFixed(3));
   const totalZone = Math.max(0.01, zExtreme + zHigh + zMod + zLow);
   const highRiskPct = Number((((zExtreme + zHigh) / totalZone) * 100).toFixed(1));
-  const periodLabel = "MERIT Hydro HAND 90m + DW 2024";
+  const periodLabel = "MERIT Hydro HAND 90m + Dynamic World 2024";
   const areaUnit = geeAreaUnit(ctx.unitSystem);
 
   const table: DataTableBlock = {
-    headers: ["HAND Flood Depth Proxy Band", `Area (${areaUnit})`, "Share (%)", "Risk Tier"],
+    headers: ["HAND 洪深代理分级", `面积 (${areaUnit})`, "占比 (%)", "风险等级说明"],
     rows: [
-      ["HAND 0–2 m (Extreme Depth Proxy)", formatGeeArea(zExtreme, ctx.unitSystem, 3), `${((zExtreme / totalZone) * 100).toFixed(1)}%`, "Severe fluvial/pluvial inundation"],
-      ["HAND 2–5 m (High Depth Proxy)", formatGeeArea(zHigh, ctx.unitSystem, 3), `${((zHigh / totalZone) * 100).toFixed(1)}%`, "100-yr floodplain corridor"],
-      ["HAND 5–10 m (Moderate)", formatGeeArea(zMod, ctx.unitSystem, 3), `${((zMod / totalZone) * 100).toFixed(1)}%`, "Low-lying terrace / secondary runoff"],
-      ["HAND ≥10 m (Low / Upland)", formatGeeArea(zLow, ctx.unitSystem, 3), `${((zLow / totalZone) * 100).toFixed(1)}%`, "Elevated / minimal fluvial risk"],
+      ["HAND 0–2 m（极高水深代理）", formatGeeArea(zExtreme, ctx.unitSystem, 3), `${((zExtreme / totalZone) * 100).toFixed(1)}%`, "严重河道/内涝淹没风险"],
+      ["HAND 2–5 m（高水深代理）", formatGeeArea(zHigh, ctx.unitSystem, 3), `${((zHigh / totalZone) * 100).toFixed(1)}%`, "百年一遇洪泛廊道"],
+      ["HAND 5–10 m（中度风险）", formatGeeArea(zMod, ctx.unitSystem, 3), `${((zMod / totalZone) * 100).toFixed(1)}%`, "低洼阶地 / 次级径流区"],
+      ["HAND ≥10 m（低风险 / 高地）", formatGeeArea(zLow, ctx.unitSystem, 3), `${((zLow / totalZone) * 100).toFixed(1)}%`, "地势较高 / 河洪风险极低"],
       [
-        "Exposed Built-Up Assets (HAND <5 m)",
-        dwCount ? formatGeeArea(builtExp, ctx.unitSystem, 3) : "No DW coverage",
-        dwCount ? `${((builtExp / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}% of ROI` : "—",
-        "Dynamic World Built intersecting high flood zone",
+        "高风险区暴露建成资产 (HAND <5 m)",
+        dwCount ? formatGeeArea(builtExp, ctx.unitSystem, 3) : "无 Dynamic World 覆盖",
+        dwCount ? `占研究区 ${((builtExp / Math.max(0.01, ctx.areaSqKm)) * 100).toFixed(2)}%` : "—",
+        "Dynamic World 建成区与高洪水风险区重叠面积",
       ],
     ],
   };
@@ -606,25 +606,25 @@ export async function runGeePhysicsFloodExposure(
   const chartMax = Math.max(20, Math.ceil((Math.max(zExtreme, zHigh, zMod, zLow) / totalZone) * 100 / 10) * 10);
   const chart: InlineChartBlock = {
     id: `chart-gee-hand-${Date.now()}`,
-    title: `Hydrological Flood Susceptibility (HAND Zones) — ${ctx.regionName}`,
+    title: `水文洪水易发性分布（HAND 分级） — ${ctx.regionName}`,
     chartType: "histogram",
-    xAxisLabel: "Height Above Nearest Drainage (HAND)",
-    yAxisLabel: "ROI Share (%)",
+    xAxisLabel: "距最近排水河道高差 (HAND)",
+    yAxisLabel: "研究区占比 (%)",
     unitSuffix: "%",
     maxValue: chartMax,
     ticks: computeTicks(chartMax, 4),
     bars: [
-      { label: "0–2m Extreme", value: Number(((zExtreme / totalZone) * 100).toFixed(1)), displayValue: `${((zExtreme / totalZone) * 100).toFixed(1)}%`, color: "#7C3AED", highlighted: true },
-      { label: "2–5m High", value: Number(((zHigh / totalZone) * 100).toFixed(1)), displayValue: `${((zHigh / totalZone) * 100).toFixed(1)}%`, color: "#DC2626" },
-      { label: "5–10m Mod.", value: Number(((zMod / totalZone) * 100).toFixed(1)), displayValue: `${((zMod / totalZone) * 100).toFixed(1)}%`, color: "#F97316" },
-      { label: "≥10m Low", value: Number(((zLow / totalZone) * 100).toFixed(1)), displayValue: `${((zLow / totalZone) * 100).toFixed(1)}%`, color: "#22C55E" },
+      { label: "0–2m 极高", value: Number(((zExtreme / totalZone) * 100).toFixed(1)), displayValue: `${((zExtreme / totalZone) * 100).toFixed(1)}%`, color: "#7C3AED", highlighted: true },
+      { label: "2–5m 高风险", value: Number(((zHigh / totalZone) * 100).toFixed(1)), displayValue: `${((zHigh / totalZone) * 100).toFixed(1)}%`, color: "#DC2626" },
+      { label: "5–10m 中风险", value: Number(((zMod / totalZone) * 100).toFixed(1)), displayValue: `${((zMod / totalZone) * 100).toFixed(1)}%`, color: "#F97316" },
+      { label: "≥10m 低风险", value: Number(((zLow / totalZone) * 100).toFixed(1)), displayValue: `${((zLow / totalZone) * 100).toFixed(1)}%`, color: "#22C55E" },
     ],
-    footnote: `Computed live on Google Earth Engine using MERIT/Hydro/v1_0_1 (90 m HAND) + Google Dynamic World V1 urban exposure.`,
+    footnote: `由 Google Earth Engine 基于 MERIT/Hydro/v1_0_1（90 m HAND）与 Google Dynamic World V1 城市暴露度实时计算。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-hand-${Date.now()}`,
-    name: `Hydrological Flood Exposure (MERIT HAND) - ${ctx.regionName}`,
+    name: `水文洪水暴露度 (MERIT HAND) - ${ctx.regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.8,
@@ -633,41 +633,41 @@ export async function runGeePhysicsFloodExposure(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: [
-      { label: "Extreme (HAND 0–2 m)", color: "#7C3AED" },
-      { label: "High (2–5 m)", color: "#DC2626" },
-      { label: "Moderate (5–10 m)", color: "#F97316" },
-      { label: "Low (>10 m)", color: "#22C55E" },
+      { label: "极高风险 (HAND 0–2 m)", color: "#7C3AED" },
+      { label: "高风险 (2–5 m)", color: "#DC2626" },
+      { label: "中风险 (5–10 m)", color: "#F97316" },
+      { label: "低风险 (>10 m)", color: "#22C55E" },
     ],
     tileUrl: mapMeta.urlFormat,
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "HIGH FLOOD ZONE", value: `${highRiskPct.toFixed(1)}%`, unit: formatGeeArea(zExtreme + zHigh, ctx.unitSystem, 2), description: "HAND < 5 m terrain", accentColor: "#DC2626" },
-    { label: "EXPOSED BUILT AREA", value: dwCount ? formatGeeAreaVal(builtExp, ctx.unitSystem, 2) : "N/A", unit: areaUnit, description: "Urban footprint in HAND < 5 m", accentColor: "#7C3AED" },
-    { label: "EXTREME ZONE (<2m)", value: formatGeeAreaVal(zExtreme, ctx.unitSystem, 2), unit: areaUnit, description: "Immediate drainage floor", accentColor: "#9333EA" },
-    { label: "MODEL SCALE", value: "90 m", unit: "MERIT Hydro", description: "Hydrologically conditioned DEM", accentColor: "#2563EB" },
+    { label: "高洪水风险区", value: `${highRiskPct.toFixed(1)}%`, unit: formatGeeArea(zExtreme + zHigh, ctx.unitSystem, 2), description: "HAND < 5 m 低洼地形", accentColor: "#DC2626" },
+    { label: "暴露建成区面积", value: dwCount ? formatGeeAreaVal(builtExp, ctx.unitSystem, 2) : "无数据", unit: areaUnit, description: "位于 HAND < 5 m 内的建成区", accentColor: "#7C3AED" },
+    { label: "极高风险区 (<2m)", value: formatGeeAreaVal(zExtreme, ctx.unitSystem, 2), unit: areaUnit, description: "紧邻河道排洪谷底", accentColor: "#9333EA" },
+    { label: "模型分辨率", value: "90 m", unit: "MERIT Hydro", description: "水文校正数字高程模型", accentColor: "#2563EB" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine hydrological flood exposure modeling (MERIT Hydro v1.0.1 HAND + Dynamic World 2024 urban mask) across ${ctx.regionName} (${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}) shows ${highRiskPct.toFixed(1)}% of terrain (${formatGeeArea(zExtreme + zHigh, ctx.unitSystem, 2)}) lies within 5 meters of nearest drainage channels (HAND < 5 m)${dwCount ? `, intersecting ${formatGeeArea(builtExp, ctx.unitSystem, 3)} of built-up urban infrastructure` : ""}.`;
+  const summaryParagraph = `基于 Google Earth Engine 对 ${ctx.regionName}（${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)}）开展的实时水文洪水暴露度建模（MERIT Hydro v1.0.1 HAND + Dynamic World 2024 建成区掩膜）表明：研究区有 ${highRiskPct.toFixed(1)}% 的地形（${formatGeeArea(zExtreme + zHigh, ctx.unitSystem, 2)}）位于距最近排水河道 5 m 高差以内（HAND < 5 m）${dwCount ? `，与 ${formatGeeArea(builtExp, ctx.unitSystem, 3)} 的城市建成基础设施重叠` : ""}。`;
 
   const contextBullets = [
-    { bold: "Physics-Based HAND Proxy:", text: "Height Above Nearest Drainage (MERIT Hydro v1.0.1) normalizes terrain elevation relative to local river networks to delineate flood depth hazard zones without artificial radial grids." },
-    { bold: "Built-Up Asset Exposure:", text: dwCount ? `Cross-tabulating HAND < 5 m against 2024 Dynamic World Built Area identifies ${formatGeeArea(builtExp, ctx.unitSystem, 3)} of potentially exposed urban structures and transport corridors.` : "Dynamic World 2024 coverage was unavailable for this high-latitude/cloud-obscured ROI; terrain HAND zones remain fully computed." },
+    { bold: "基于物理地形的 HAND 代理指标：", text: "距最近排水河道高差（MERIT Hydro v1.0.1）将地表高程相对于局部河网进行归一化，无需人为规则网格即可刻画洪水淹没深度风险区。" },
+    { bold: "建成资产暴露度评估：", text: dwCount ? `将 HAND < 5 m 高风险区与 2024 年 Dynamic World 建成区叠加分析，共识别出 ${formatGeeArea(builtExp, ctx.unitSystem, 3)} 潜在受洪水威胁的城市建筑与交通廊道。` : "当前高纬度或云层遮挡研究区暂无 Dynamic World 2024 覆盖数据，地形 HAND 分区已完成完整计算。" },
   ];
 
-  const closingParagraph = `Overlay the MERIT Hydro HAND raster with 3D Terrain mode in Insights Viewer to inspect vulnerable valley floors and built-up corridors.`;
+  const closingParagraph = `可在洞察视图中将 MERIT Hydro HAND 栅格与 3D 地形模式叠加，直观排查脆弱河谷低地与沿河建成廊道。`;
   const attributions = [
-    "Google Earth Engine (MERIT/Hydro/v1_0_1 Height Above Nearest Drainage)",
-    "Google Dynamic World V1 (2024 Built-Up Exposure Mask)",
+    "Google Earth Engine (MERIT/Hydro/v1_0_1 距最近排水高差 HAND)",
+    "Google Dynamic World V1（2024 年建成区暴露度掩膜）",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Hydrological Flood Depth & Asset Exposure — ${ctx.regionName}`,
-    category: "FLOOD EXPOSURE & INFRASTRUCTURE · GEE",
-    subtitle: `Live MERIT Hydro HAND Flood Hazard Zones & Built-Up Exposure`,
+    title: `水文洪水深度与资产暴露度分析 — ${ctx.regionName}`,
+    category: "洪水暴露度与基础设施 · GEE",
+    subtitle: `实时 MERIT Hydro HAND 洪水风险分区与建成区暴露度评估`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: "90 m MERIT Hydro + 10 m DW Built",
+    resolutionLabel: "90 m MERIT Hydro + 10 m Dynamic World 建成区",
     primarySource: attributions[0],
     kpis,
     summaryParagraph,
@@ -681,7 +681,7 @@ export async function runGeePhysicsFloodExposure(
   return {
     analysisType: "physics_flood_exposure",
     engine: "gee",
-    title: `Flood Depth & Exposure — ${ctx.regionName}`,
+    title: `洪水深度与资产暴露度 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -690,9 +690,9 @@ export async function runGeePhysicsFloodExposure(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `MERIT Hydro HAND Flood Depth Proxy & Exposure for ${ctx.regionName}:`,
+    tableLead: `${ctx.regionName} MERIT Hydro HAND 洪深代理与建成区暴露度明细：`,
     table,
-    contextHeading: "Hydrological modeling methodology",
+    contextHeading: "水文建模与暴露度评估方法",
     contextBullets,
     chart,
     closingParagraph,
@@ -762,10 +762,10 @@ export async function runGeeRestorationTrajectory(
   const slopePerYear = Number((num / den).toFixed(4));
   const trendLabel =
     slopePerYear >= 0.005
-      ? "Positive Greening / Recovery"
+      ? "显著绿化与生态恢复"
       : slopePerYear <= -0.005
-      ? "Declining / Browning"
-      : "Stable Canopy Trajectory";
+      ? "植被退化与褐变"
+      : "冠层趋势基本稳定";
 
   // Delta map aligned to the exact first and last valid observation years
   const deltaImg = annualImages[last.idx].subtract(annualImages[first.idx]).clip(geometry);
@@ -775,17 +775,17 @@ export async function runGeeRestorationTrajectory(
     20000
   );
 
-  const periodLabel = `${first.year} to ${last.year}`;
+  const periodLabel = `${first.year} 至 ${last.year}`;
 
   const table: DataTableBlock = {
-    headers: ["Observation Year", "Mean MODIS NDVI", "Δ vs Baseline", "Ecological Signal"],
+    headers: ["观测年份", "MODIS 平均 NDVI", "较基期变化 (Δ)", "生态状态信号"],
     rows: validSeries.map((pt) => {
       const diff = pt.ndvi - first.ndvi;
       return [
         String(pt.year),
         pt.ndvi.toFixed(3),
         `${diff >= 0 ? "+" : ""}${diff.toFixed(3)}`,
-        pt.ndvi >= 0.6 ? "Dense healthy canopy" : pt.ndvi >= 0.35 ? "Moderate vegetation" : "Sparse / urban cover",
+        pt.ndvi >= 0.6 ? "茂密健康冠层" : pt.ndvi >= 0.35 ? "中等植被覆盖" : "稀疏植被 / 城镇地表",
       ];
     }),
   };
@@ -806,10 +806,10 @@ export async function runGeeRestorationTrajectory(
 
   const chart: InlineChartBlock = {
     id: `chart-gee-restore-${Date.now()}`,
-    title: `Multi-Year Ecosystem NDVI Trajectory (${periodLabel}) — ${ctx.regionName}`,
+    title: `多年生态系统 NDVI 演替轨迹（${periodLabel}）— ${ctx.regionName}`,
     chartType: "line",
-    xAxisLabel: "Year (MODIS MOD13Q1 250 m, QA-Filtered)",
-    yAxisLabel: "Mean NDVI",
+    xAxisLabel: "年份（MODIS MOD13Q1 250 m，QA 质控过滤）",
+    yAxisLabel: "平均 NDVI",
     unitSuffix: "",
     minValue: chartMin,
     maxValue: chartMax,
@@ -822,21 +822,21 @@ export async function runGeeRestorationTrajectory(
     })),
     series: [
       {
-        label: "Mean Annual NDVI",
+        label: "年均 NDVI",
         color: "#15803D",
         points: validSeries.map((pt) => ({
           x: String(pt.year),
           y: Number(pt.ndvi.toFixed(3)),
-          displayValue: `${pt.year}: ${pt.ndvi.toFixed(3)}`,
+          displayValue: `${pt.year}年：${pt.ndvi.toFixed(3)}`,
         })),
       },
     ],
-    footnote: `Computed live on Google Earth Engine from SummaryQA-filtered MODIS/061/MOD13Q1 (250 m 16-day NDVI). Linear slope: ${slopePerYear >= 0 ? "+" : ""}${slopePerYear.toFixed(4)} NDVI/yr.`,
+    footnote: `基于 Google Earth Engine 实时计算（SummaryQA 质控过滤的 MODIS/061/MOD13Q1 250 m 16 天 NDVI 合成）。线性斜率：${slopePerYear >= 0 ? "+" : ""}${slopePerYear.toFixed(4)} NDVI/年。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-restore-${Date.now()}`,
-    name: `Restoration NDVI Change (${first.year}→${last.year}) - ${ctx.regionName}`,
+    name: `生态修复 NDVI 变化（${first.year}→${last.year}）— ${ctx.regionName}`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -845,39 +845,39 @@ export async function runGeeRestorationTrajectory(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: [
-      { label: "Degradation (-0.15 ΔNDVI)", color: "#991B1B" },
-      { label: "Slight Decline (-0.05)", color: "#F97316" },
-      { label: "Stable (0.00)", color: "#FEF08A" },
-      { label: "Recovery (+0.05)", color: "#4ADE80" },
-      { label: "Strong Greening (+0.15)", color: "#15803D" },
+      { label: "明显退化 (-0.15 ΔNDVI)", color: "#991B1B" },
+      { label: "轻度下降 (-0.05)", color: "#F97316" },
+      { label: "基本稳定 (0.00)", color: "#FEF08A" },
+      { label: "逐步恢复 (+0.05)", color: "#4ADE80" },
+      { label: "显著绿化 (+0.15)", color: "#15803D" },
     ],
     tileUrl: mapMeta.urlFormat,
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "TREND CLASSIFICATION", value: slopePerYear >= 0 ? `+${(slopePerYear * 100).toFixed(2)}` : `${(slopePerYear * 100).toFixed(2)}`, unit: "×10⁻² / yr", description: trendLabel, accentColor: slopePerYear >= 0 ? "#15803D" : "#DC2626" },
-    { label: `NET ΔNDVI (${first.year}→${last.year})`, value: `${netDelta >= 0 ? "+" : ""}${netDelta.toFixed(3)}`, description: `${first.ndvi.toFixed(3)} → ${last.ndvi.toFixed(3)}`, accentColor: "#16A34A" },
-    { label: `${last.year} MEAN NDVI`, value: last.ndvi.toFixed(3), unit: "MODIS 250m", description: "Latest annual greenness", accentColor: "#397D49" },
-    { label: "YEARS ANALYZED", value: String(validSeries.length), unit: periodLabel, description: "MODIS/061/MOD13Q1", accentColor: "#0284C7" },
+    { label: "演替趋势分级", value: slopePerYear >= 0 ? `+${(slopePerYear * 100).toFixed(2)}` : `${(slopePerYear * 100).toFixed(2)}`, unit: "×10⁻² / 年", description: trendLabel, accentColor: slopePerYear >= 0 ? "#15803D" : "#DC2626" },
+    { label: `净 ΔNDVI（${first.year}→${last.year}）`, value: `${netDelta >= 0 ? "+" : ""}${netDelta.toFixed(3)}`, description: `${first.ndvi.toFixed(3)} → ${last.ndvi.toFixed(3)}`, accentColor: "#16A34A" },
+    { label: `${last.year} 年平均 NDVI`, value: last.ndvi.toFixed(3), unit: "MODIS 250 m", description: "最新年度绿度水平", accentColor: "#397D49" },
+    { label: "分析跨度年数", value: String(validSeries.length), unit: periodLabel, description: "MODIS/061/MOD13Q1", accentColor: "#0284C7" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine ecosystem restoration trajectory analysis (SummaryQA-filtered MODIS MOD13Q1 250 m NDVI, ${periodLabel}) across ${ctx.regionName} shows a ${trendLabel.toLowerCase()} with mean NDVI moving from ${first.ndvi.toFixed(3)} in ${first.year} to ${last.ndvi.toFixed(3)} in ${last.year} (net change ${netDelta >= 0 ? "+" : ""}${netDelta.toFixed(3)}, OLS slope ${slopePerYear >= 0 ? "+" : ""}${slopePerYear.toFixed(4)} NDVI/yr).`;
+  const summaryParagraph = `基于 Google Earth Engine 对${ctx.regionName}开展多年生态修复轨迹分析（SummaryQA 质控过滤的 MODIS MOD13Q1 250 m NDVI，${periodLabel}），结果显示该区域整体呈「${trendLabel}」态势：年均 NDVI 从 ${first.year} 年的 ${first.ndvi.toFixed(3)} 变化至 ${last.year} 年的 ${last.ndvi.toFixed(3)}（净变化 ${netDelta >= 0 ? "+" : ""}${netDelta.toFixed(3)}，线性回归斜率 ${slopePerYear >= 0 ? "+" : ""}${slopePerYear.toFixed(4)} NDVI/年）。`;
 
   const contextBullets = [
-    { bold: "Multi-Year Satellite Time-Series:", text: `Aggregated cloud/snow-filtered 16-day MODIS/061/MOD13Q1 vegetation composites (SummaryQA ≤ 1) across ${validSeries.length} full years (${periodLabel}) at 250 m resolution.` },
-    { bold: "Spatial Greening vs. Browning Map:", text: "Green raster zones highlight measurable canopy recovery or reforestation gains; orange-red pixels flag localized clearing or moisture stress." },
+    { bold: "多年卫星时间序列：", text: `汇总 ${validSeries.length} 个完整年份（${periodLabel}）经云雪掩膜过滤的 16 天 MODIS/061/MOD13Q1 植被合成影像（SummaryQA ≤ 1），空间分辨率 250 m。` },
+    { bold: "绿化与退化空间分布：", text: "绿色像元指示显著的树冠恢复或造林修复成效；橙红色像元提示局部植被清除或水分胁迫区域。" },
   ];
 
-  const closingParagraph = `Inspect the ΔNDVI restoration raster in Insights Viewer to verify intervention plots and export the multi-year trajectory chart via /compose_insights.`;
+  const closingParagraph = `您可以在右侧洞察视图（Insights Viewer）中查看 ΔNDVI 修复栅格以核验重点干预地块，或使用 /compose_insights 导出多年演替轨迹报告。`;
   const attributions = [
-    "Google Earth Engine (MODIS/061/MOD13Q1 Terra Vegetation Indices 250 m)",
+    "Google Earth Engine（MODIS/061/MOD13Q1 Terra 250 m 植被指数）",
     "NASA LP DAAC MODIS Collection 6.1",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Ecosystem Restoration Trajectory — ${ctx.regionName}`,
-    category: "RESTORATION & BIODIVERSITY · GEE",
-    subtitle: `Live MODIS 250 m Multi-Year NDVI Recovery & Trend Analysis (${periodLabel})`,
+    title: `生态系统修复轨迹分析 — ${ctx.regionName}`,
+    category: "生态修复与生物多样性 · GEE",
+    subtitle: `实时 MODIS 250 m 多年 NDVI 恢复与趋势评估（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
     resolutionLabel: "250 m · MODIS MOD13Q1",
@@ -894,7 +894,7 @@ export async function runGeeRestorationTrajectory(
   return {
     analysisType: "restoration_trajectory",
     engine: "gee",
-    title: `Restoration Trajectory — ${ctx.regionName}`,
+    title: `生态修复轨迹 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -903,9 +903,9 @@ export async function runGeeRestorationTrajectory(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Annual MODIS NDVI Trajectory for ${ctx.regionName} (${periodLabel}):`,
+    tableLead: `${ctx.regionName} 逐年 MODIS NDVI 演替轨迹（${periodLabel}）：`,
     table,
-    contextHeading: "Restoration monitoring methodology",
+    contextHeading: "生态修复遥感监测方法说明",
     contextBullets,
     chart,
     closingParagraph,
@@ -1004,20 +1004,20 @@ export async function runGeeVegetationMonitoring(
   const totalPx = Object.values(tierHist ?? {}).reduce((s, n) => s + Number(n || 0), 0) || 1;
   const pctFor = (k: string) => Number((((Number(tierHist?.[k] || 0)) / totalPx) * 100).toFixed(1));
   const tiers = [
-    { label: "Dense Healthy (≥0.6)", pct: pctFor("3"), color: "#14532D" },
-    { label: "Moderate (0.4–0.6)", pct: pctFor("2"), color: "#22C55E" },
-    { label: "Sparse / Stressed (0.2–0.4)", pct: pctFor("1"), color: "#EAB308" },
-    { label: "Non-Vegetated (<0.2)", pct: pctFor("0"), color: "#94A3B8" },
+    { label: "茂密健康植被 (≥0.6)", pct: pctFor("3"), color: "#14532D" },
+    { label: "中等长势植被 (0.4–0.6)", pct: pctFor("2"), color: "#22C55E" },
+    { label: "稀疏 / 胁迫植被 (0.2–0.4)", pct: pctFor("1"), color: "#EAB308" },
+    { label: "非植被区 (<0.2)", pct: pctFor("0"), color: "#94A3B8" },
   ];
-  const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
+  const periodLabel = `${ctx.startDate} 至 ${ctx.endDate}`;
 
   const table: DataTableBlock = {
-    headers: ["Vegetation Health Metric", "Measured Value", "Interpretation"],
+    headers: ["植被健康指标", "实测值", "生态解译"],
     rows: [
-      ["Mean Sentinel-2 NDVI", meanNdvi.toFixed(3), meanNdvi >= 0.5 ? "Vigorous green canopy" : meanNdvi >= 0.3 ? "Moderate mixed vegetation" : "Sparse / urban dominated"],
-      ["Canopy P10 / P90 NDVI", `${p10Ndvi.toFixed(3)} / ${p90Ndvi.toFixed(3)}`, "Spatial vigor spread across ROI"],
+      ["Sentinel-2 平均 NDVI", meanNdvi.toFixed(3), meanNdvi >= 0.5 ? "绿色冠层长势旺盛" : meanNdvi >= 0.3 ? "中等混合植被覆盖" : "稀疏植被或城镇主导"],
+      ["冠层 NDVI P10 / P90", `${p10Ndvi.toFixed(3)} / ${p90Ndvi.toFixed(3)}`, "研究区内植被长势空间离散范围"],
       ...(meanNdmi !== null
-        ? [["Mean Canopy Moisture (NDMI)", meanNdmi.toFixed(3), meanNdmi < 0 ? "Dry / water-stressed foliage" : "Adequate foliar moisture"]]
+        ? [["冠层平均水分指数 (NDMI)", meanNdmi.toFixed(3), meanNdmi < 0 ? "叶片偏干，存在水分胁迫" : "叶片含水状态良好"]]
         : []),
       ...tiers.map((t) => [t.label, `${t.pct.toFixed(1)}%`, formatGeeArea((t.pct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)]),
     ],
@@ -1026,25 +1026,25 @@ export async function runGeeVegetationMonitoring(
   const chartMax = Math.max(40, Math.ceil(Math.max(...tiers.map((t) => t.pct)) / 10) * 10);
   const chart: InlineChartBlock = {
     id: `chart-gee-veg-${Date.now()}`,
-    title: `Sentinel-2 Canopy Vigor Distribution — ${ctx.regionName} (${periodLabel})`,
+    title: `Sentinel-2 冠层长势分级分布 — ${ctx.regionName}（${periodLabel}）`,
     chartType: "histogram",
-    xAxisLabel: "NDVI Vigor Class",
-    yAxisLabel: "Share of ROI (%)",
+    xAxisLabel: "NDVI 长势等级",
+    yAxisLabel: "占研究区比例 (%)",
     unitSuffix: "%",
     maxValue: chartMax,
     ticks: computeTicks(chartMax, 4),
     bars: [
-      { label: "Non-Veg <0.2", value: tiers[3].pct, displayValue: `${tiers[3].pct}%`, color: "#94A3B8" },
-      { label: "Stressed 0.2–.4", value: tiers[2].pct, displayValue: `${tiers[2].pct}%`, color: "#EAB308" },
-      { label: "Moderate .4–.6", value: tiers[1].pct, displayValue: `${tiers[1].pct}%`, color: "#22C55E" },
-      { label: "Dense ≥0.6", value: tiers[0].pct, displayValue: `${tiers[0].pct}%`, color: "#14532D", highlighted: true },
+      { label: "非植被 <0.2", value: tiers[3].pct, displayValue: `${tiers[3].pct}%`, color: "#94A3B8" },
+      { label: "胁迫 0.2–0.4", value: tiers[2].pct, displayValue: `${tiers[2].pct}%`, color: "#EAB308" },
+      { label: "中等 0.4–0.6", value: tiers[1].pct, displayValue: `${tiers[1].pct}%`, color: "#22C55E" },
+      { label: "茂密 ≥0.6", value: tiers[0].pct, displayValue: `${tiers[0].pct}%`, color: "#14532D", highlighted: true },
     ],
-    footnote: `Computed live on Google Earth Engine from ${sceneCount} cloud/snow-masked Copernicus Sentinel-2 SR scenes (${scale} m).`,
+    footnote: `基于 Google Earth Engine 实时计算，融合 ${sceneCount} 景经云雪掩膜处理的 Copernicus Sentinel-2 SR 影像（${scale} m）。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-veg-${Date.now()}`,
-    name: `Sentinel-2 NDVI Vegetation Health - ${ctx.regionName} (${periodLabel})`,
+    name: `Sentinel-2 NDVI 植被健康 — ${ctx.regionName}（${periodLabel}）`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -1057,32 +1057,32 @@ export async function runGeeVegetationMonitoring(
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "MEAN NDVI", value: meanNdvi.toFixed(3), unit: "Sentinel-2", description: `${sceneCount} clear scenes`, accentColor: "#22C55E" },
-    { label: "DENSE CANOPY", value: `${tiers[0].pct.toFixed(1)}%`, unit: "NDVI ≥ 0.6", description: formatGeeArea((tiers[0].pct / 100) * ctx.areaSqKm, ctx.unitSystem, 2), accentColor: "#14532D" },
-    { label: "MEAN NDMI", value: meanNdmi !== null ? meanNdmi.toFixed(3) : "N/A", unit: "Moisture", description: meanNdmi !== null && meanNdmi < 0 ? "Dry stress signal" : "Healthy water status", accentColor: "#0284C7" },
-    { label: "STRESSED SHARE", value: `${tiers[2].pct.toFixed(1)}%`, unit: "0.2–0.4 NDVI", description: "Priority monitoring area", accentColor: "#EAB308" },
+    { label: "平均 NDVI", value: meanNdvi.toFixed(3), unit: "Sentinel-2", description: `${sceneCount} 景无云影像`, accentColor: "#22C55E" },
+    { label: "茂密冠层占比", value: `${tiers[0].pct.toFixed(1)}%`, unit: "NDVI ≥ 0.6", description: formatGeeArea((tiers[0].pct / 100) * ctx.areaSqKm, ctx.unitSystem, 2), accentColor: "#14532D" },
+    { label: "平均水分指数 NDMI", value: meanNdmi !== null ? meanNdmi.toFixed(3) : "暂无", unit: "冠层水分", description: meanNdmi !== null && meanNdmi < 0 ? "存在干旱胁迫信号" : "冠层含水状态健康", accentColor: "#0284C7" },
+    { label: "胁迫植被占比", value: `${tiers[2].pct.toFixed(1)}%`, unit: "0.2–0.4 NDVI", description: "建议重点监测区域", accentColor: "#EAB308" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine vegetation monitoring (Copernicus Sentinel-2 SR, ${sceneCount} cloud/snow-masked scenes, ${periodLabel}) over ${ctx.regionName} measured a mean NDVI of ${meanNdvi.toFixed(3)}${meanNdmi !== null ? ` and canopy moisture index (NDMI) of ${meanNdmi.toFixed(3)}` : ""}, with ${tiers[0].pct.toFixed(1)}% dense healthy canopy (NDVI ≥ 0.6) and ${tiers[2].pct.toFixed(1)}% sparse or potentially stressed vegetation (0.2–0.4).`;
+  const summaryParagraph = `基于 Google Earth Engine 对${ctx.regionName}开展植被健康监测（Copernicus Sentinel-2 SR，${sceneCount} 景经云雪掩膜影像，${periodLabel}），测得区域平均 NDVI 为 ${meanNdvi.toFixed(3)}${meanNdmi !== null ? `、平均冠层水分指数（NDMI）为 ${meanNdmi.toFixed(3)}` : ""}；其中茂密健康冠层（NDVI ≥ 0.6）占比 ${tiers[0].pct.toFixed(1)}%，稀疏或潜在胁迫植被（0.2–0.4）占比 ${tiers[2].pct.toFixed(1)}%。`;
 
   const contextBullets = [
-    { bold: "SCL Cloud-Masked Optical Composite:", text: `Evaluated ${sceneCount} Sentinel-2 L2A scenes with Scene Classification Layer masking for no-data, saturated pixels, cloud shadows, cirrus, clouds, and snow/ice.` },
-    { bold: "Canopy Moisture Coupling:", text: meanNdmi !== null ? `Normalized Difference Moisture Index (B8/B11) averaged ${meanNdmi.toFixed(3)}, enabling early drought and foliar stress detection.` : `NDVI spans from ${p10Ndvi.toFixed(3)} (10th percentile) to ${p90Ndvi.toFixed(3)} (90th percentile).` },
+    { bold: "SCL 云掩膜光学合成：", text: `处理 ${sceneCount} 景 Sentinel-2 L2A 影像，通过场景分类层（SCL）自动剔除无数据、过饱和像元、云影、卷云、中高云及冰雪干扰。` },
+    { bold: "冠层水分耦合评估：", text: meanNdmi !== null ? `归一化水分指数（NDMI，B8/B11）均值为 ${meanNdmi.toFixed(3)}，可用于早期干旱与叶片水分胁迫预警。` : `研究区内 NDVI 分布跨度从第 10 百分位 ${p10Ndvi.toFixed(3)} 至第 90 百分位 ${p90Ndvi.toFixed(3)}。` },
   ];
 
-  const closingParagraph = `Inspect the high-resolution Sentinel-2 NDVI surface in Insights Viewer or schedule monthly vegetation monitoring via Tasks.`;
+  const closingParagraph = `可在洞察视图（Insights Viewer）中查看高分辨率 Sentinel-2 NDVI 空间分布，或在「定时任务」中配置按月自动植被监测计划。`;
   const attributions = [
-    "Google Earth Engine (COPERNICUS/S2_SR_HARMONIZED 10–20 m)",
-    "ESA Copernicus Sentinel-2 L2A Surface Reflectance",
+    "Google Earth Engine（COPERNICUS/S2_SR_HARMONIZED 10–20 m）",
+    "ESA Copernicus Sentinel-2 L2A 地表反射率产品",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Vegetation Health & Canopy Monitoring — ${ctx.regionName}`,
-    category: "VEGETATION & AGRICULTURE · GEE",
-    subtitle: `Live Sentinel-2 NDVI & NDMI Foliar Condition Assessment (${periodLabel})`,
+    title: `植被健康与冠层长势监测 — ${ctx.regionName}`,
+    category: "植被与农业监测 · GEE",
+    subtitle: `实时 Sentinel-2 NDVI 与 NDMI 叶片长势评估（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: `${scale} m · ${sceneCount} Sentinel-2 scenes`,
+    resolutionLabel: `${scale} m · ${sceneCount} 景 Sentinel-2 影像`,
     primarySource: attributions[0],
     kpis,
     summaryParagraph,
@@ -1096,7 +1096,7 @@ export async function runGeeVegetationMonitoring(
   return {
     analysisType: "vegetation_monitoring",
     engine: "gee",
-    title: `Vegetation Monitoring — ${ctx.regionName}`,
+    title: `植被健康监测 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -1105,9 +1105,9 @@ export async function runGeeVegetationMonitoring(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Sentinel-2 Vegetation Health & Moisture Indicators (${periodLabel}):`,
+    tableLead: `Sentinel-2 植被健康与冠层水分指标（${periodLabel}）：`,
     table,
-    contextHeading: "Optical remote sensing methodology",
+    contextHeading: "光学遥感监测方法说明",
     contextBullets,
     chart,
     closingParagraph,
@@ -1259,43 +1259,43 @@ export async function runGeeWildfireSusceptibility(
   const extPct = pctFor("3");
   const highPlusExtPct = Number((highPct + extPct).toFixed(1));
   const severity =
-    meanRisk >= 65 ? "High" : meanRisk >= 45 ? "Elevated" : meanRisk >= 28 ? "Moderate" : "Low";
-  const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
+    meanRisk >= 65 ? "高风险" : meanRisk >= 45 ? "偏高风险" : meanRisk >= 28 ? "中等风险" : "低风险";
+  const periodLabel = `${ctx.startDate} 至 ${ctx.endDate}`;
 
   const table: DataTableBlock = {
-    headers: ["Wildfire Susceptibility Metric", "Value", "Assessment"],
+    headers: ["野火易发性指标", "数值", "风险评估"],
     rows: [
-      ["Mean Susceptibility Index (0–100)", `${meanRisk.toFixed(1)} / 100`, `${severity} composite fire hazard`],
-      ["90th Percentile Hotspot Index", `${p90Risk.toFixed(1)} / 100`, `Peak ${maxRisk.toFixed(1)} / 100`],
-      ["High + Extreme Risk Area (≥55)", `${highPlusExtPct.toFixed(1)}%`, formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
-      ["Moderate Risk Area (30–55)", `${modPct.toFixed(1)}%`, formatGeeArea((modPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
-      ["Low Risk Area (<30)", `${lowPct.toFixed(1)}%`, formatGeeArea((lowPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
-      [`NASA FIRMS Hotspot Detections (1 km, ${firmsWindowLabel})`, `${activeFireCells} cells`, activeFireCells > 0 ? "Historical thermal anomalies inside ROI" : "No active thermal anomalies >300 K in ROI"],
+      ["综合野火易发性指数 (0–100)", `${meanRisk.toFixed(1)} / 100`, `${severity}综合火险等级`],
+      ["第 90 百分位高风险热点指数", `${p90Risk.toFixed(1)} / 100`, `峰值 ${maxRisk.toFixed(1)} / 100`],
+      ["高风险与极高风险面积 (≥55)", `${highPlusExtPct.toFixed(1)}%`, formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
+      ["中等风险面积 (30–55)", `${modPct.toFixed(1)}%`, formatGeeArea((modPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
+      ["低风险面积 (<30)", `${lowPct.toFixed(1)}%`, formatGeeArea((lowPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)],
+      [`NASA FIRMS 火点热异常（1 km，${firmsWindowLabel}）`, `${activeFireCells} 个像元`, activeFireCells > 0 ? "研究区内存在历史热异常监测记录" : "研究区内未检出 >300 K 活跃热异常"],
     ],
   };
 
   const chartMax = Math.max(40, Math.ceil(Math.max(lowPct, modPct, highPct, extPct) / 10) * 10);
   const chart: InlineChartBlock = {
     id: `chart-gee-fire-${Date.now()}`,
-    title: `Wildfire Susceptibility Distribution — ${ctx.regionName} (${periodLabel})`,
+    title: `野火易发性等级分布 — ${ctx.regionName}（${periodLabel}）`,
     chartType: "histogram",
-    xAxisLabel: "Composite Wildfire Risk Band",
-    yAxisLabel: "Share of ROI (%)",
+    xAxisLabel: "综合野火风险等级",
+    yAxisLabel: "占研究区比例 (%)",
     unitSuffix: "%",
     maxValue: chartMax,
     ticks: computeTicks(chartMax, 4),
     bars: [
-      { label: "Low (<30)", value: lowPct, displayValue: `${lowPct}%`, color: "#22C55E" },
-      { label: "Moderate", value: modPct, displayValue: `${modPct}%`, color: "#FACC15" },
-      { label: "High (55–75)", value: highPct, displayValue: `${highPct}%`, color: "#F97316", highlighted: highPct >= extPct },
-      { label: "Extreme (≥75)", value: extPct, displayValue: `${extPct}%`, color: "#DC2626", highlighted: extPct > highPct },
+      { label: "低风险 (<30)", value: lowPct, displayValue: `${lowPct}%`, color: "#22C55E" },
+      { label: "中等风险", value: modPct, displayValue: `${modPct}%`, color: "#FACC15" },
+      { label: "高风险 (55–75)", value: highPct, displayValue: `${highPct}%`, color: "#F97316", highlighted: highPct >= extPct },
+      { label: "极高风险 (≥75)", value: extPct, displayValue: `${extPct}%`, color: "#DC2626", highlighted: extPct > highPct },
     ],
-    footnote: `Live Google Earth Engine model combining SCL cloud/snow-masked Sentinel-2 fuel load & NDMI dryness (${s2Count} scenes) + Copernicus GLO-30 slope + NASA FIRMS.`,
+    footnote: `基于 Google Earth Engine 实时模型，综合 SCL 云雪掩膜 Sentinel-2 可燃物载量与 NDMI 干燥度（${s2Count} 景）、Copernicus GLO-30 坡度及 NASA FIRMS 火点数据。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-fire-${Date.now()}`,
-    name: `Wildfire Susceptibility Index - ${ctx.regionName} (${periodLabel})`,
+    name: `野火易发性指数 — ${ctx.regionName}（${periodLabel}）`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.82,
@@ -1304,38 +1304,38 @@ export async function runGeeWildfireSusceptibility(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: [
-      { label: `Low (${lowPct}%)`, color: "#22C55E" },
-      { label: `Moderate (${modPct}%)`, color: "#FACC15" },
-      { label: `High (${highPct}%)`, color: "#F97316" },
-      { label: `Extreme (${extPct}%)`, color: "#DC2626" },
+      { label: `低风险 (${lowPct}%)`, color: "#22C55E" },
+      { label: `中等风险 (${modPct}%)`, color: "#FACC15" },
+      { label: `高风险 (${highPct}%)`, color: "#F97316" },
+      { label: `极高风险 (${extPct}%)`, color: "#DC2626" },
     ],
     tileUrl: mapMeta.urlFormat,
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "MEAN FIRE INDEX", value: `${meanRisk.toFixed(1)}`, unit: "/ 100", description: `${severity} risk tier`, accentColor: "#F97316" },
-    { label: "HIGH / EXTREME SHARE", value: `${highPlusExtPct.toFixed(1)}%`, unit: formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2), description: "Priority fuel-break zones", accentColor: "#DC2626" },
-    { label: "P90 HOTSPOTS", value: `${p90Risk.toFixed(1)}`, unit: "/ 100", description: "Steepest / driest fuels", accentColor: "#B91C1C" },
-    { label: "FIRMS HOTSPOTS", value: String(activeFireCells), unit: "1 km cells", description: `T21 > 300 K detections (${firmsWindowLabel})`, accentColor: "#22C55E" },
+    { label: "平均火险指数", value: `${meanRisk.toFixed(1)}`, unit: "/ 100", description: `${severity}等级`, accentColor: "#F97316" },
+    { label: "高 / 极高风险占比", value: `${highPlusExtPct.toFixed(1)}%`, unit: formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2), description: "优先布设防火隔离带区域", accentColor: "#DC2626" },
+    { label: "P90 热点指数", value: `${p90Risk.toFixed(1)}`, unit: "/ 100", description: "最陡峭且最干燥可燃区", accentColor: "#B91C1C" },
+    { label: "FIRMS 火点像元", value: String(activeFireCells), unit: "1 km 像元", description: `T21 > 300 K 监测（${firmsWindowLabel}）`, accentColor: "#22C55E" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine wildfire susceptibility screening (SCL cloud/snow-masked Sentinel-2 fuel load & NDVI-gated NDMI dryness + Copernicus GLO-30 slope + NASA FIRMS, ${periodLabel}) across ${ctx.regionName} computed a mean susceptibility index of ${meanRisk.toFixed(1)}/100 (${severity}), with ${highPlusExtPct.toFixed(1)}% of the ROI (${formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)}) classified in High or Extreme risk bands (P90 index ${p90Risk.toFixed(1)}/100; ${activeFireCells} historical FIRMS 1 km hotspot cells).`;
+  const summaryParagraph = `基于 Google Earth Engine 对${ctx.regionName}开展野火易发性筛查（融合 SCL 云雪掩膜 Sentinel-2 可燃物载量与植被掩膜 NDMI 干燥度、Copernicus GLO-30 地形坡度及 NASA FIRMS，${periodLabel}），区域平均易发性指数为 ${meanRisk.toFixed(1)}/100（${severity}）；其中高风险与极高风险区占研究区总面积的 ${highPlusExtPct.toFixed(1)}%（${formatGeeArea((highPlusExtPct / 100) * ctx.areaSqKm, ctx.unitSystem, 2)}），第 90 百分位热点指数达 ${p90Risk.toFixed(1)}/100，历史 FIRMS 1 km 火点异常像元为 ${activeFireCells} 个。`;
 
   const contextBullets = [
-    { bold: "Multi-Factor Satellite Model:", text: "Combines SCL cloud-masked Sentinel-2 vegetation fuel density (NDVI), fuel-gated foliar moisture deficit (NDMI where NDVI > 0.15), and Copernicus GLO-30 terrain slope at 30–60 m resolution." },
-    { bold: "Actionable Fuel Management:", text: "Red and crimson cells mark steep, moisture-stressed biomass corridors suitable for targeted defensible-space or prescribed-burn planning." },
+    { bold: "多因子卫星风险模型：", text: "在 30–60 m 分辨率下综合 SCL 云掩膜 Sentinel-2 植被可燃物密度（NDVI）、有植被区叶片水分亏缺（NDMI，NDVI > 0.15）与 Copernicus GLO-30 地形坡度。" },
+    { bold: "可燃物防控建议：", text: "红色与深红色像元代表坡度陡峭、含水率偏低的生物量廊道，适合作为防火隔离带与计划烧除的优先布控区域。" },
   ];
 
-  const closingParagraph = `Explore the wildfire susceptibility layer in 3D Terrain mode in Insights Viewer to visualize fuel dryness along ridgelines and slopes.`;
+  const closingParagraph = `可在洞察视图（Insights Viewer）中切换至 3D 地形模式查看野火易发性图层，直观识别山脊线与陡坡带的高燥可燃区域。`;
   const attributions = [
-    "Google Earth Engine (COPERNICUS/S2_SR_HARMONIZED Fuel & Moisture)",
-    "ESA Copernicus GLO-30 Slope (COPERNICUS/DEM/GLO30) & NASA FIRMS",
+    "Google Earth Engine（COPERNICUS/S2_SR_HARMONIZED 可燃物与水分）",
+    "ESA Copernicus GLO-30 坡度（COPERNICUS/DEM/GLO30）与 NASA FIRMS",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Wildfire Susceptibility Assessment — ${ctx.regionName}`,
-    category: "WILDFIRE & HAZARD RISK · GEE",
-    subtitle: `Live Satellite Fuel Dryness, Slope & Thermal Anomaly Screening (${periodLabel})`,
+    title: `野火易发性综合评估 — ${ctx.regionName}`,
+    category: "野火与灾害风险 · GEE",
+    subtitle: `实时卫星可燃物干燥度、坡度与热异常筛查（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
     resolutionLabel: `${scale} m · Sentinel-2 + GLO-30 + FIRMS`,
@@ -1352,7 +1352,7 @@ export async function runGeeWildfireSusceptibility(
   return {
     analysisType: "wildfire_susceptibility",
     engine: "gee",
-    title: `Wildfire Susceptibility — ${ctx.regionName}`,
+    title: `野火易发性评估 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -1361,9 +1361,9 @@ export async function runGeeWildfireSusceptibility(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Satellite Wildfire Susceptibility Indicators (${periodLabel}):`,
+    tableLead: `卫星野火易发性评估指标（${periodLabel}）：`,
     table,
-    contextHeading: "Wildfire hazard drivers & satellite inputs",
+    contextHeading: "野火致灾因子与卫星数据源说明",
     contextBullets,
     chart,
     closingParagraph,
@@ -1460,40 +1460,40 @@ export async function runGeePhysicalRiskScreening(
   const floodScore = Number(floodMeanRaw.toFixed(1));
   const heatScore = Number(heatMeanRaw.toFixed(1));
   const terrainScore = Number(terrainMeanRaw.toFixed(1));
-  const tier = meanComp >= 60 ? "High" : meanComp >= 40 ? "Elevated" : meanComp >= 25 ? "Moderate" : "Low";
-  const periodLabel = `${ctx.startDate} to ${ctx.endDate}`;
+  const tier = meanComp >= 60 ? "高风险" : meanComp >= 40 ? "偏高风险" : meanComp >= 25 ? "中等风险" : "低风险";
+  const periodLabel = `${ctx.startDate} 至 ${ctx.endDate}`;
 
   const table: DataTableBlock = {
-    headers: ["Physical Hazard Pillar", "Score (0–100)", "Satellite Source"],
+    headers: ["物理灾害维度", "风险评分 (0–100)", "卫星数据源"],
     rows: [
-      ["Composite Multi-Hazard Score", `${meanComp.toFixed(1)} / 100`, `${tier} overall physical risk (P90: ${p90Comp.toFixed(1)})`],
-      ["Flood & Hydrological Exposure", `${floodScore.toFixed(1)} / 100`, "MERIT Hydro HAND + JRC Surface Water"],
-      ["Surface Thermal Heat Stress", `${heatScore.toFixed(1)} / 100`, `MODIS Terra 8-Day Day LST (${modisCount} composites, QC-filtered)`],
-      ["Topographic / Slope Instability", `${terrainScore.toFixed(1)} / 100`, "ESA Copernicus GLO-30 Digital Elevation Model"],
+      ["多灾种综合风险评分", `${meanComp.toFixed(1)} / 100`, `整体呈${tier}（P90 热点：${p90Comp.toFixed(1)}）`],
+      ["洪水与水文暴露度", `${floodScore.toFixed(1)} / 100`, "MERIT Hydro HAND + JRC 地表水"],
+      ["地表高温热胁迫", `${heatScore.toFixed(1)} / 100`, `MODIS Terra 8 天白天地表温度（${modisCount} 期合成，QC 质控）`],
+      ["地形坡度稳定性风险", `${terrainScore.toFixed(1)} / 100`, "ESA Copernicus GLO-30 数字高程模型"],
     ],
   };
 
   const chart: InlineChartBlock = {
     id: `chart-gee-physrisk-${Date.now()}`,
-    title: `Multi-Hazard Physical Risk Scorecard — ${ctx.regionName}`,
+    title: `多灾种物理气候风险评分卡 — ${ctx.regionName}`,
     chartType: "histogram",
-    xAxisLabel: "Physical Risk Pillar",
-    yAxisLabel: "Risk Score (0–100)",
+    xAxisLabel: "物理风险维度",
+    yAxisLabel: "风险评分 (0–100)",
     unitSuffix: "",
     maxValue: 100,
     ticks: [0, 25, 50, 75, 100],
     bars: [
-      { label: "Composite", value: Number(meanComp.toFixed(1)), displayValue: `${meanComp.toFixed(1)}`, color: "#DC2626", highlighted: true },
-      { label: "Flood", value: floodScore, displayValue: `${floodScore}`, color: "#2563EB" },
-      { label: "Heat Stress", value: heatScore, displayValue: `${heatScore}`, color: "#F97316" },
-      { label: "Slope/Terrain", value: terrainScore, displayValue: `${terrainScore}`, color: "#8B5CF6" },
+      { label: "综合评分", value: Number(meanComp.toFixed(1)), displayValue: `${meanComp.toFixed(1)}`, color: "#DC2626", highlighted: true },
+      { label: "洪水暴露", value: floodScore, displayValue: `${floodScore}`, color: "#2563EB" },
+      { label: "高温胁迫", value: heatScore, displayValue: `${heatScore}`, color: "#F97316" },
+      { label: "坡度地形", value: terrainScore, displayValue: `${terrainScore}`, color: "#8B5CF6" },
     ],
-    footnote: `Computed live on Google Earth Engine fusing MERIT Hydro, JRC Surface Water, QC-filtered MODIS LST, and Copernicus GLO-30.`,
+    footnote: `基于 Google Earth Engine 实时融合 MERIT Hydro、JRC 地表水、QC 质控 MODIS 地表温度及 Copernicus GLO-30 地形数据计算。`,
   };
 
   const layer: AnalysisMapLayer = {
     id: `layer-gee-physrisk-${Date.now()}`,
-    name: `Multi-Hazard Physical Risk - ${ctx.regionName} (${periodLabel})`,
+    name: `多灾种物理风险 — ${ctx.regionName}（${periodLabel}）`,
     createdAt: formatNowShort(),
     visible: true,
     opacity: 0.8,
@@ -1502,41 +1502,41 @@ export async function runGeePhysicalRiskScreening(
     zoom: ctx.zoom,
     bounds: ctx.bounds,
     legend: [
-      { label: "Low Risk (<25)", color: "#22C55E" },
-      { label: "Moderate (25–45)", color: "#FACC15" },
-      { label: "Elevated (45–65)", color: "#F97316" },
-      { label: "High Risk (≥65)", color: "#DC2626" },
+      { label: "低风险 (<25)", color: "#22C55E" },
+      { label: "中等风险 (25–45)", color: "#FACC15" },
+      { label: "偏高风险 (45–65)", color: "#F97316" },
+      { label: "高风险 (≥65)", color: "#DC2626" },
     ],
     tileUrl: mapMeta.urlFormat,
   };
 
   const kpis: ReportKpiCard[] = [
-    { label: "COMPOSITE RISK", value: `${meanComp.toFixed(1)}`, unit: "/ 100", description: `${tier} multi-hazard tier`, accentColor: "#DC2626" },
-    { label: "FLOOD PILLAR", value: `${floodScore.toFixed(1)}`, unit: "/ 100", description: "MERIT HAND + JRC", accentColor: "#2563EB" },
-    { label: "HEAT PILLAR", value: `${heatScore.toFixed(1)}`, unit: "/ 100", description: "MODIS LST anomaly", accentColor: "#F97316" },
-    { label: "P90 HOTSPOTS", value: `${p90Comp.toFixed(1)}`, unit: "/ 100", description: "Worst 10% of ROI", accentColor: "#7C3AED" },
+    { label: "综合物理风险", value: `${meanComp.toFixed(1)}`, unit: "/ 100", description: `多灾种${tier}等级`, accentColor: "#DC2626" },
+    { label: "洪水暴露维度", value: `${floodScore.toFixed(1)}`, unit: "/ 100", description: "MERIT HAND + JRC", accentColor: "#2563EB" },
+    { label: "高温胁迫维度", value: `${heatScore.toFixed(1)}`, unit: "/ 100", description: "MODIS 地表温度异常", accentColor: "#F97316" },
+    { label: "P90 风险热点", value: `${p90Comp.toFixed(1)}`, unit: "/ 100", description: "研究区最严峻 10% 区域", accentColor: "#7C3AED" },
   ];
 
-  const summaryParagraph = `Live Google Earth Engine multi-hazard physical risk screening (MERIT Hydro HAND + JRC Surface Water + QC-filtered MODIS LST + Copernicus GLO-30 Slope, ${periodLabel}) across ${ctx.regionName} produced a composite score of ${meanComp.toFixed(1)}/100 (${tier}), driven by Flood Exposure (${floodScore.toFixed(1)}/100), Surface Heat Stress (${heatScore.toFixed(1)}/100), and Topographic Slope (${terrainScore.toFixed(1)}/100).`;
+  const summaryParagraph = `基于 Google Earth Engine 对${ctx.regionName}开展多灾种物理风险筛查（融合 MERIT Hydro HAND、JRC 地表水、QC 质控 MODIS 地表温度与 Copernicus GLO-30 坡度，${periodLabel}），综合风险评分为 ${meanComp.toFixed(1)}/100（${tier}）；其中洪水暴露度 ${floodScore.toFixed(1)}/100、地表高温热胁迫 ${heatScore.toFixed(1)}/100、地形坡度风险 ${terrainScore.toFixed(1)}/100。`;
 
   const contextBullets = [
-    { bold: "TCFD / Physical Climate Screening:", text: "Integrates hydrological inundation proximity, QC-filtered thermal loading, and global Copernicus GLO-30 terrain steepness into a spatially explicit 0–100 physical hazard raster." },
-    { bold: "Hotspot Localization:", text: `90th-percentile compound hazard pockets reach ${p90Comp.toFixed(1)}/100 inside the ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} study boundary.` },
+    { bold: "TCFD / 物理气候风险筛查框架：", text: "将水文淹没邻近度、QC 质控地表热负荷与全球 Copernicus GLO-30 地形陡峭度综合为空间显式的 0–100 物理灾害栅格。" },
+    { bold: "复合风险热点定位：", text: `在 ${formatGeeArea(ctx.areaSqKm, ctx.unitSystem, 2)} 研究区范围内，第 90 百分位复合灾害热点评分达 ${p90Comp.toFixed(1)}/100。` },
   ];
 
-  const closingParagraph = `Review the composite multi-hazard raster in Insights Viewer or drill down into individual flood, heat, or wildfire layers for asset-level due diligence.`;
+  const closingParagraph = `可在洞察视图（Insights Viewer）中查看综合多灾种风险栅格，或进一步下钻至洪水、热岛、野火等单项图层开展资产级尽职调查。`;
   const attributions = [
-    "Google Earth Engine (MERIT Hydro + JRC GSW + MODIS MOD11A2 + Copernicus GLO-30)",
-    "ESA Copernicus / NASA / European Commission JRC",
+    "Google Earth Engine（MERIT Hydro + JRC GSW + MODIS MOD11A2 + Copernicus GLO-30）",
+    "ESA Copernicus / NASA / 欧盟委员会 JRC",
   ];
 
   const report = composeGeoRetinaReport({
-    title: `Multi-Hazard Physical Risk Screening — ${ctx.regionName}`,
-    category: "PHYSICAL CLIMATE RISK · GEE",
-    subtitle: `Live Composite Flood, Heat & Topographic Risk Screening (${periodLabel})`,
+    title: `多灾种物理气候风险筛查 — ${ctx.regionName}`,
+    category: "物理气候风险评估 · GEE",
+    subtitle: `实时洪水、高温与地形复合风险筛查（${periodLabel}）`,
     regionName: ctx.regionName,
     periodLabel,
-    resolutionLabel: "250 m Multi-Sensor Composite",
+    resolutionLabel: "250 m 多传感器融合",
     primarySource: attributions[0],
     kpis,
     summaryParagraph,
@@ -1550,7 +1550,7 @@ export async function runGeePhysicalRiskScreening(
   return {
     analysisType: "physical_risk_screening",
     engine: "gee",
-    title: `Physical Risk Screening — ${ctx.regionName}`,
+    title: `物理气候风险筛查 — ${ctx.regionName}`,
     regionName: ctx.regionName,
     periodLabel,
     roiPolygon: ctx.roiPolygon,
@@ -1559,9 +1559,9 @@ export async function runGeePhysicalRiskScreening(
     areaSqKm: ctx.areaSqKm,
     perimeterKm: ctx.perimeterKm,
     summaryParagraph,
-    tableLead: `Multi-Hazard Physical Risk Pillars for ${ctx.regionName}:`,
+    tableLead: `${ctx.regionName} 多灾种物理风险分项评分：`,
     table,
-    contextHeading: "Physical risk screening framework",
+    contextHeading: "物理风险筛查评估框架",
     contextBullets,
     chart,
     closingParagraph,

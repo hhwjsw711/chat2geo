@@ -11,7 +11,7 @@ import {
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
   if (!ctx || !isSessionAuth(ctx)) {
-    return NextResponse.json({ error: "Interactive session required." }, { status: 401 });
+    return NextResponse.json({ error: "需要通过已登录的用户会话进行操作。" }, { status: 401 });
   }
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const config = getPaddleConfig();
   if (!config) {
     return NextResponse.json(
-      { error: "Paddle Billing is not configured.", code: "PADDLE_NOT_CONFIGURED" },
+      { error: "尚未配置 Paddle 计费服务。", code: "PADDLE_NOT_CONFIGURED" },
       { status: 501 }
     );
   }
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   }
   if (!customerId) {
     return NextResponse.json(
-      { error: "No active Paddle customer profile found for this account." },
+      { error: "当前账号尚未找到有效的 Paddle 客户资料。" },
       { status: 404 }
     );
   }
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     return NextResponse.json(portal);
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to open Paddle portal." },
+      { error: err instanceof Error ? err.message : "打开 Paddle 账单门户失败，请稍后重试。" },
       { status: 502 }
     );
   }
