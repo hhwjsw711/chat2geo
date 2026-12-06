@@ -4,20 +4,19 @@ import { NextResponse } from "next/server";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
 
-const API_KEY = process.env.MAILGUN_API_KEY || "";
-const DOMAIN = process.env.MAILGUN_DOMAIN || "";
-const ALLOWED_ORIGIN =
-  process.env.NEXT_PUBLIC_APP_URL ||
-  process.env.BASE_URL ||
-  "http://localhost:3000";
-const RECIPIENT_EMAIL = process.env.RECIPIENT_EMAIL;
-const SENDER_EMAIL = process.env.SENDER_EMAIL;
+function getAllowedOrigin(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    process.env.BASE_URL?.trim() ||
+    "http://localhost:3000"
+  );
+}
 
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 200,
     headers: {
-      "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+      "Access-Control-Allow-Origin": getAllowedOrigin(),
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
     },
@@ -61,14 +60,22 @@ export async function POST(req: Request) {
     );
   }
 
+  const apiKey = process.env.MAILGUN_API_KEY?.trim() || "";
+  const domain = process.env.MAILGUN_DOMAIN?.trim() || "";
+  const recipientEmail = process.env.RECIPIENT_EMAIL?.trim() || "";
+  const senderEmail = process.env.SENDER_EMAIL?.trim() || "";
+
   // If Mailgun is configured, dispatch email; otherwise record cleanly in server log
-  if (API_KEY && DOMAIN && RECIPIENT_EMAIL && SENDER_EMAIL) {
+  if (apiKey && domain && recipientEmail && senderEmail) {
     try {
       const mailgun = new Mailgun(FormData);
-      const client = mailgun.client({ username: "api", key: API_KEY });
-      await client.messages.create(DOMAIN, {
-        from: `GeoRetina AI ${SENDER_EMAIL}`,
-        to: RECIPIENT_EMAIL,
+      const client = mailgun.client({ username: "api", key: apiKey });
+      const fromHeader = senderEmail.includes("<")
+        ? senderEmail
+        : `GeoRetina AI <${senderEmail}>`;
+      await client.messages.create(domain, {
+        from: fromHeader,
+        to: recipientEmail,
         subject: `New Feedback (${body.category || "General"}) for GeoRetina AI`,
         text: `From: ${ctx.email} (${ctx.name})\n\n${message}`,
       });

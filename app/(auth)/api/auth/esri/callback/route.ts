@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveRequestContext } from "@/lib/backend/auth";
 import { flushSupabaseSyncs, upsertUserIntegration } from "@/lib/backend/store";
+import { computeAccessTokenCookieMaxAge } from "@/lib/integrations/oauth";
 
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
@@ -58,8 +59,6 @@ export async function GET(req: NextRequest) {
   params.append("redirect_uri", redirectUri);
   params.append("f", "json");
 
-  const baseUrl = (process.env.BASE_URL || origin).replace(/\/+$/, "");
-
   try {
     const tokenResponse = await fetch(
       "https://www.arcgis.com/sharing/rest/oauth2/token",
@@ -84,7 +83,7 @@ export async function GET(req: NextRequest) {
     await flushSupabaseSyncs();
 
     const response = NextResponse.redirect(
-      `${baseUrl}/integrations?connected=arcgis_online`
+      `${origin}/integrations?connected=arcgis_online`
     );
 
     response.cookies.delete("arcgis_oauth_state");
@@ -92,7 +91,7 @@ export async function GET(req: NextRequest) {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: Number(tokenData.expires_in) || 1800,
+      maxAge: computeAccessTokenCookieMaxAge(Number(tokenData.expires_in) || 1800),
       path: "/",
     });
 
