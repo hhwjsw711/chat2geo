@@ -560,7 +560,7 @@ export default function TasksPage() {
                   当前套餐暂不支持定时任务
                 </h2>
                 <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                  升级至 Essentials 或 Pro 套餐，通过自定义 Cron 表达式自动执行周期性地理空间监测。
+                  升级至入门版或专业版套餐，通过自定义 Cron 表达式自动执行周期性地理空间监测。
                 </p>
                 <Link
                   href="/billing/renew"

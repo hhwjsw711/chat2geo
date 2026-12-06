@@ -57,6 +57,15 @@ function localizeSignupError(message: string): string {
   if (lower.includes("too many requests") || lower.includes("rate limit")) {
     return "请求过于频繁，请稍后再试。";
   }
+  if (lower.includes("signup is disabled") || lower.includes("signups not allowed")) {
+    return "当前暂未开放自助注册，请联系管理员。";
+  }
+  if (lower.includes("weak password") || lower.includes("password should be")) {
+    return "密码强度不足，请使用至少 8 位并包含大小写字母、数字和特殊字符的密码。";
+  }
+  if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
+    return "邮箱地址格式无效，请检查后重试。";
+  }
   return message;
 }
 
@@ -114,6 +123,6 @@ export async function signup(formData: FormData) {
 
   return {
     success: true,
-    message: "账号创建成功！请前往您的组织邮箱查收验证邮件以激活账号。",
+    message: "账号创建成功！请前往您的组织或企业邮箱查收验证邮件以激活账号。",
   };
 }

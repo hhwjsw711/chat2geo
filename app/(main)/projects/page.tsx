@@ -564,6 +564,7 @@ function ProjectsPageContent() {
                       key={id}
                       type="button"
                       title={label}
+                      aria-label={label}
                       onClick={() => setNewIcon(id)}
                       className={`flex h-9 cursor-pointer items-center justify-center rounded-md border transition-colors ${
                         newIcon === id

@@ -100,7 +100,7 @@ export async function GET(request: Request) {
       name: "ArcGIS Online",
       shortName: "ArcGIS",
       description:
-        "Import ArcGIS layers and export Chat2Geo layers to ArcGIS Online.",
+        "导入 ArcGIS 图层，并将 Chat2Geo 图层导出至 ArcGIS Online。",
       category: "gis",
       icon: "/vendors-logos/arcgis-online.svg",
       capabilities: ["vector:import", "vector:export", "raster:export"],
@@ -110,7 +110,7 @@ export async function GET(request: Request) {
       name: "Google Drive",
       shortName: "Drive",
       description:
-        "Import selected geospatial files and export layers, drafted reports or analysis files to Drive.",
+        "导入选定的地理空间文件，并将图层、分析报告草稿或结果文件导出至 Google Drive。",
       category: "storage",
       icon: "/vendors-logos/google-drive.svg",
       capabilities: [
@@ -126,7 +126,7 @@ export async function GET(request: Request) {
       name: "Microsoft OneDrive",
       shortName: "OneDrive",
       description:
-        "Import geospatial files and export layers, reports or analysis files to OneDrive and SharePoint.",
+        "导入地理空间文件，并将图层、报告或分析文件导出至 OneDrive 与 SharePoint。",
       category: "storage",
       icon: "/vendors-logos/microsoft-onedrive.svg",
       capabilities: [
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
       const authorizePath = OAUTH_AUTHORIZE_PATHS[provider];
       return NextResponse.json(
         {
-          error: `Connections must be established through the OAuth flow (${authorizePath}).`,
+          error: `连接必须通过 OAuth 授权流程完成（${authorizePath}）。`,
           code: "OAUTH_FLOW_REQUIRED",
           authorizeUrl: authorizePath,
         },
@@ -207,7 +207,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json(
       {
-        error: `OAuth connector for ${provider} is not configured on this server.`,
+        error: `当前服务端尚未配置 ${provider} 的 OAuth 连接器。`,
         code: "OAUTH_NOT_CONFIGURED",
       },
       { status: 501 }

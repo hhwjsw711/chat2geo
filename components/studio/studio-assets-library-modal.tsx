@@ -78,15 +78,37 @@ const SOURCE_TABS: Array<{
   },
   {
     id: "regions",
-    label: "兴趣区",
-    emptyText: "暂无已保存的兴趣区。请先在地图上绘制兴趣区。",
+    label: "研究区（ROI）",
+    emptyText: "暂无已保存的研究区（ROI）。请先在地图上绘制研究区（ROI）。",
   },
   {
     id: "connected",
     label: "已关联账户",
-    emptyText: "请在「集成」页面关联 ArcGIS Online、Google Drive 或 OneDrive。",
+    emptyText:
+      "请在「集成」页面关联 ArcGIS Online、Google Drive 或 Microsoft OneDrive。",
   },
 ];
+
+function formatGeometryTypeLabel(type?: string): string {
+  switch (type) {
+    case "Polygon":
+      return "多边形";
+    case "MultiPolygon":
+      return "复合多边形";
+    case "Point":
+      return "点";
+    case "MultiPoint":
+      return "多点";
+    case "LineString":
+      return "折线";
+    case "MultiLineString":
+      return "多折线";
+    case "GeometryCollection":
+      return "几何集合";
+    default:
+      return type || "几何要素";
+  }
+}
 
 function roiGeometryToStudioLayer(
   id: string,
@@ -376,7 +398,9 @@ export default function StudioAssetsLibraryModal({
           id: `out-${layer.id}`,
           source: "outputs",
           name: layer.name,
-          subtitle: `${session.projectName} · ${layer.kind.toUpperCase()} · ${layer.createdAt}`,
+          subtitle: `${session.projectName} · ${
+            layer.kind === "vector" ? "矢量图层" : "栅格图层"
+          } · ${layer.createdAt}`,
           badge: layer.geojson ? "矢量" : "栅格",
           projectId: session.projectId,
           projectName: session.projectName,
@@ -406,7 +430,7 @@ export default function StudioAssetsLibraryModal({
         id: `upl-roi-${roi.id}`,
         source: "uploads",
         name: roi.name,
-        subtitle: `已上传 GeoJSON · ${geom.type}`,
+        subtitle: `已上传 GeoJSON · ${formatGeometryTypeLabel(geom.type)}`,
         badge: "GeoJSON",
         toStudioLayer: (count) =>
           roiGeometryToStudioLayer(roi.id, roi.name, geom, "已上传文件", count),
@@ -474,10 +498,18 @@ export default function StudioAssetsLibraryModal({
         id: `roi-${roi.id}`,
         source: "regions",
         name: roi.name,
-        subtitle: `已保存兴趣区（${roiSourceLabel}）· ${roi.geometry.type}`,
-        badge: "兴趣区",
+        subtitle: `已保存研究区（${roiSourceLabel}）· ${formatGeometryTypeLabel(
+          roi.geometry.type
+        )}`,
+        badge: "研究区（ROI）",
         toStudioLayer: (count) =>
-          roiGeometryToStudioLayer(roi.id, roi.name, roi.geometry, "已保存兴趣区", count),
+          roiGeometryToStudioLayer(
+            roi.id,
+            roi.name,
+            roi.geometry,
+            "已保存研究区（ROI）",
+            count
+          ),
       });
     });
 
@@ -634,7 +666,7 @@ export default function StudioAssetsLibraryModal({
             id="studio-assets-library-desc"
             className="text-sm text-muted-foreground"
           >
-            将分析结果、上传文件、兴趣区及已关联账户中的文件作为图层添加到地图。数据仅加载至当前浏览器，原始文件保持不变。
+            将分析结果、上传文件、研究区（ROI）及已关联账户中的文件作为图层添加到地图。数据仅加载至当前浏览器，原始文件保持不变。
           </p>
         </div>
 

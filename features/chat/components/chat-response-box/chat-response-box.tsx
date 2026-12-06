@@ -384,8 +384,10 @@ const ChatResponseBox = ({
   const handleExportArtifact = useCallback(
     (artifact: ResultArtifact, target: ArtifactExportDestination) => {
       const slugify = (s: string) =>
-        s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") ||
-        "artifact";
+        s
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, "-")
+          .replace(/^-|-$/g, "") || "artifact";
 
       if (target !== "Download") {
         const providerId: "arcgis_online" | "google_drive" | "onedrive" =
@@ -721,7 +723,7 @@ const ChatResponseBox = ({
       });
 
       const isReportRequest =
-        /\/compose_insights|\bcompose\b.*\breport\b|\bgenerate\b.*\breport\b|\bdraft\b.*\breport\b|summary\s+report|生成报告|撰写报告|分析报告/i.test(
+        /\/compose_insights|\bcompose\b.*\breport\b|\bgenerate\b.*\breport\b|\bdraft\b.*\breport\b|summary\s+report|生成报告|撰写报告|分析报告|总结报告|洞察报告/i.test(
           promptText
         );
 
@@ -1182,8 +1184,17 @@ const ChatResponseBox = ({
     >
       {/* Floating Top-Left Chat Overview Card (visible on full-width active chats) */}
       <ChatOverviewCard
-        title={richSession?.title || "新分析"}
-        projectName={richSession?.projectName || "个人工作区"}
+        title={
+          richSession?.title && richSession.title !== "New Analysis"
+            ? richSession.title
+            : "新分析"
+        }
+        projectName={
+          richSession?.projectName &&
+          richSession.projectName !== "Personal Workspace"
+            ? richSession.projectName
+            : "个人工作区"
+        }
         messageCount={richMessages.length}
         layers={richSession?.layers ?? []}
         visible={!isWelcomeState && !isArtifactsSidebarOpen}

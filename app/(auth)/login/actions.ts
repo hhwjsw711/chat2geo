@@ -22,7 +22,45 @@ function localizeLoginError(message: string): string {
   if (lower.includes("too many requests") || lower.includes("rate limit")) {
     return "请求过于频繁，请稍后再试。";
   }
+  if (lower.includes("user banned") || lower.includes("banned")) {
+    return "该账号已被停用，请联系技术支持。";
+  }
+  if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
+    return "邮箱地址格式无效，请检查后重试。";
+  }
   return message;
+}
+
+function localizeMfaError(message?: string, fallback = "验证码无效或已过期，请重新输入。"): string {
+  if (!message) return fallback;
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("invalid totp") ||
+    lower.includes("invalid code") ||
+    lower.includes("invalid verification") ||
+    lower.includes("expired")
+  ) {
+    return "验证码无效或已过期，请重新输入。";
+  }
+  if (lower.includes("too many requests") || lower.includes("rate limit")) {
+    return "验证尝试过于频繁，请稍后再试。";
+  }
+  if (lower.includes("factor not found")) {
+    return "未找到有效的双重身份验证配置，请重新登录。";
+  }
+  return fallback;
+}
+
+function localizeGoogleOAuthError(message?: string): string {
+  if (!message) return "Google 登录失败，请稍后重试。";
+  const lower = message.toLowerCase();
+  if (lower.includes("provider is not enabled") || lower.includes("unsupported provider")) {
+    return "Google 登录暂未启用，请使用邮箱和密码登录。";
+  }
+  if (lower.includes("too many requests") || lower.includes("rate limit")) {
+    return "请求过于频繁，请稍后再试。";
+  }
+  return "Google 登录失败，请稍后重试。";
 }
 
 export async function login(formData: FormData) {
@@ -35,8 +73,11 @@ export async function login(formData: FormData) {
 
   const validation = loginSchema.safeParse(formDataObject);
   if (!validation.success) {
+    const joined = validation.error.errors
+      .map((err) => err.message.replace(/。$/, ""))
+      .join("；");
     return {
-      error: validation.error.errors.map((err) => err.message).join("；"),
+      error: `${joined}。`,
     };
   }
 
@@ -165,7 +206,9 @@ export async function verifyLoginMfa(factorId: string, code: string) {
   const { data: challenge, error: challengeErr } =
     await supabase.auth.mfa.challenge({ factorId });
   if (challengeErr || !challenge?.id) {
-    return { error: challengeErr?.message || "发起 MFA 验证失败，请重试。" };
+    return {
+      error: localizeMfaError(challengeErr?.message, "发起 MFA 验证失败，请重试。"),
+    };
   }
   const { error: verifyErr } = await supabase.auth.mfa.verify({
     factorId,
@@ -173,7 +216,9 @@ export async function verifyLoginMfa(factorId: string, code: string) {
     code: cleanCode,
   });
   if (verifyErr) {
-    return { error: verifyErr.message || "验证码无效或已过期，请重新输入。" };
+    return {
+      error: localizeMfaError(verifyErr.message, "验证码无效或已过期，请重新输入。"),
+    };
   }
   return { success: true };
 }
@@ -194,7 +239,7 @@ export async function signInWithGoogle() {
   });
 
   if (error || !data.url) {
-    redirect(`/login?error=${encodeURIComponent(error?.message || "Google 登录失败")}`);
+    redirect(`/login?error=${encodeURIComponent(localizeGoogleOAuthError(error?.message))}`);
   }
 
   redirect(data.url);

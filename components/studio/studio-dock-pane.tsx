@@ -13,7 +13,10 @@ import {
   StudioToolDef,
 } from "@/lib/studio-tools-data";
 import { StudioLayer, useStudioStore } from "@/stores/use-studio-store";
-import { runClientGeoprocessing } from "@/lib/studio-geoprocessing";
+import {
+  getDefaultOutputLayerName,
+  runClientGeoprocessing,
+} from "@/lib/studio-geoprocessing";
 import type { StudioMapActions } from "./studio-ribbon";
 
 interface StudioDockPaneProps {
@@ -170,7 +173,8 @@ function ToolDetailView({
         value,
         expression,
         reclassRules,
-        outputName: outputName || `${selectedInput.name}_${tool.id}`,
+        outputName:
+          outputName || getDefaultOutputLayerName(selectedInput.name, tool.id),
         existingCount: layers.length,
       });
       addLayer(output);
@@ -279,7 +283,7 @@ function ToolDetailView({
             </select>
             {selectedInput?.kind === "raster" && selectedInput.raster && (
               <p className="text-[11px] text-muted-foreground tabular-nums">
-                {selectedInput.raster.width}×{selectedInput.raster.height} 像素 ·
+                {selectedInput.raster.width}×{selectedInput.raster.height} 像元 ·
                 值域 {selectedInput.raster.min.toFixed(2)} –{" "}
                 {selectedInput.raster.max.toFixed(2)}
               </p>
@@ -663,7 +667,10 @@ function ToolDetailView({
               type="text"
               value={outputName}
               onChange={(e) => setOutputName(e.target.value)}
-              placeholder={`${selectedInput?.name ?? "output"}_${tool.id}`}
+              placeholder={getDefaultOutputLayerName(
+                selectedInput?.name ?? "图层",
+                tool.id
+              )}
               className="flex h-8 w-full rounded-md border border-input bg-input-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>

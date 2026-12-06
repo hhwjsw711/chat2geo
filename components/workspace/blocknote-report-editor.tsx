@@ -2,6 +2,7 @@
 
 import React, { useMemo } from "react";
 import type { PartialBlock } from "@blocknote/core";
+import { zh } from "@blocknote/core/locales";
 import "@blocknote/core/style.css";
 import { BlockNoteViewRaw, useCreateBlockNote } from "@blocknote/react";
 import { useTheme } from "next-themes";
@@ -60,6 +61,7 @@ export default function BlockNoteReportEditor({
   const editor = useCreateBlockNote(
     {
       initialContent,
+      dictionary: zh,
     },
     [report.id]
   );

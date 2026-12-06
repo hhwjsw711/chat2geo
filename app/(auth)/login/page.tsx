@@ -54,6 +54,10 @@ export default function Login() {
         setError("身份验证回调失败，请重新尝试登录。");
       } else if (urlError === "email_verification_failed") {
         setError("邮箱验证链接无效或已过期。");
+      } else if (urlError === "access_denied") {
+        setError("已取消登录授权，请重试。");
+      } else if (urlError === "server_error") {
+        setError("身份验证服务暂时不可用，请稍后重试。");
       } else {
         setError(urlError);
       }
@@ -73,7 +77,7 @@ export default function Login() {
               userName:
                 (userData?.user?.user_metadata?.name as string | undefined) ||
                 userData?.user?.email?.split("@")[0] ||
-                "账户",
+                "用户",
               userEmail: userData?.user?.email || "",
               userRole: "USER",
               userOrganization: "",
@@ -218,7 +222,7 @@ export default function Login() {
 
               {error && (
                 <p className="text-destructive text-sm">
-                  <strong>错误：</strong> {error}
+                  <strong>错误：</strong>{error}
                 </p>
               )}
 
@@ -293,7 +297,7 @@ export default function Login() {
 
               {error && (
                 <p className="text-destructive text-sm">
-                  <strong>错误：</strong> {error}
+                  <strong>错误：</strong>{error}
                 </p>
               )}
 
@@ -307,7 +311,7 @@ export default function Login() {
               </Button>
 
               <div className="text-center text-sm">
-                还没有账号？{" "}
+                还没有账号？
                 <Link href="/signup" className="underline hover:text-primary">
                   注册
                 </Link>
@@ -392,7 +396,7 @@ export default function Login() {
           )}
 
           <p className="px-8 text-center text-sm text-muted-foreground">
-            登录即表示您同意我们的{" "}
+            登录即表示您同意我们的
             <a
               href="https://chat2geo.com/terms-and-conditions"
               className="rounded-md underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -400,8 +404,8 @@ export default function Login() {
               rel="noopener noreferrer"
             >
               服务条款
-            </a>{" "}
-            与{" "}
+            </a>
+            与
             <a
               href="https://chat2geo.com/privacy-policy"
               className="rounded-md underline underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"

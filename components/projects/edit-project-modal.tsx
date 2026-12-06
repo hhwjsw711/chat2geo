@@ -22,21 +22,6 @@ import {
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 import useToastMessageStore from "@/stores/use-toast-message-store";
 
-const PROJECT_ICON_LABELS_ZH: Record<string, string> = {
-  folder: "文件夹",
-  globe: "全球",
-  trees: "林业",
-  leaf: "生态保护",
-  droplets: "水文",
-  flame: "林火",
-  building: "城市",
-  mountain: "地形",
-  map: "制图",
-  satellite: "遥感",
-  layers: "GIS 图层",
-  shield: "气候风险",
-};
-
 export default function EditProjectModal() {
   const editingProjectId = useWorkspaceStore((s) => s.editingProjectId);
   const setEditingProjectId = useWorkspaceStore((s) => s.setEditingProjectId);
@@ -70,8 +55,6 @@ export default function EditProjectModal() {
   const selectedIconOption =
     PROJECT_ICON_OPTIONS.find((opt) => opt.id === icon) ??
     PROJECT_ICON_OPTIONS[0];
-  const selectedIconLabel =
-    PROJECT_ICON_LABELS_ZH[selectedIconOption.id] ?? selectedIconOption.label;
 
   const handleSave = async () => {
     if (!project || !isDirty || saving) return;
@@ -154,7 +137,7 @@ export default function EditProjectModal() {
                       strokeWidth={1.5}
                       className="shrink-0 text-foreground"
                     />
-                    <span>{selectedIconLabel}</span>
+                    <span>{selectedIconOption.label}</span>
                     <ChevronDownIcon
                       size={16}
                       strokeWidth={1.5}
@@ -170,13 +153,11 @@ export default function EditProjectModal() {
                     {PROJECT_ICON_OPTIONS.map((opt) => {
                       const IconComp = opt.Icon;
                       const active = icon === opt.id;
-                      const iconLabel =
-                        PROJECT_ICON_LABELS_ZH[opt.id] ?? opt.label;
                       return (
                         <button
                           key={opt.id}
                           type="button"
-                          title={iconLabel}
+                          title={opt.label}
                           onClick={() => {
                             setIcon(opt.id);
                             setIconPickerOpen(false);
@@ -189,7 +170,7 @@ export default function EditProjectModal() {
                         >
                           <IconComp size={18} strokeWidth={1.5} />
                           <span className="truncate w-full text-center">
-                            {iconLabel}
+                            {opt.label}
                           </span>
                         </button>
                       );

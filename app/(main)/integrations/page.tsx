@@ -11,6 +11,7 @@ import {
   type IntegrationStatusItem,
   useWorkspaceStore,
 } from "@/stores/use-workspace-store";
+import { formatShortDateUtc } from "@/lib/utils/date-format";
 
 interface IntegrationProvider {
   id: IntegrationStatusItem["provider"];
@@ -423,7 +424,7 @@ export default function IntegrationsPage() {
                         <p className="text-xs text-muted-foreground">
                           {file.mimeType || "文件"}
                           {updatedAt
-                            ? ` · 更新于 ${new Date(updatedAt).toLocaleDateString("zh-CN")}`
+                            ? ` · 更新于 ${formatShortDateUtc(updatedAt)}`
                             : ""}
                         </p>
                       </div>

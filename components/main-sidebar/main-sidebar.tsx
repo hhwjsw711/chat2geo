@@ -56,6 +56,7 @@ import { resetChatStores } from "@/utils/reset-chat-stores";
 
 const PLAN_LABELS_ZH: Record<string, string> = {
   Trial: "免费试用",
+  Essentials: "入门版",
   Free: "免费版",
   Starter: "入门版",
   Pro: "专业版",

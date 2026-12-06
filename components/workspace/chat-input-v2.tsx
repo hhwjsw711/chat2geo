@@ -85,7 +85,8 @@ const SLASH_ACTIONS: SlashActionItem[] = [
 ];
 
 function formatRoiSourceLabel(source?: string): string {
-  switch (source) {
+  const normalized = source?.trim().toLowerCase();
+  switch (normalized) {
     case "drawn":
       return "手动绘制";
     case "attached":
@@ -94,26 +95,54 @@ function formatRoiSourceLabel(source?: string): string {
       return "本地上传";
     case "arcgis":
       return "ArcGIS";
+    case "google_drive":
+      return "Google Drive";
+    case "onedrive":
+      return "Microsoft OneDrive";
     case "saved":
       return "已保存";
     case "generated":
-    default:
+    case undefined:
+    case "":
       return "系统生成";
+    default:
+      return source!.trim();
   }
 }
 
 function formatGeometryTypeLabel(type?: string): string {
-  switch (type) {
+  switch (type?.trim()) {
     case "Polygon":
       return "多边形";
     case "MultiPolygon":
       return "复合多边形";
     case "Point":
       return "点";
+    case "MultiPoint":
+      return "多点";
     case "LineString":
       return "折线";
+    case "MultiLineString":
+      return "复合折线";
+    case "GeometryCollection":
+      return "几何集合";
     default:
-      return type || "多边形";
+      return type?.trim() || "多边形";
+  }
+}
+
+function formatAttachmentKindLabel(kind: AttachedFileContext["kind"]): string {
+  switch (kind) {
+    case "geojson":
+      return "GeoJSON";
+    case "csv":
+      return "CSV";
+    case "text":
+      return "文本";
+    case "document":
+      return "文档";
+    default:
+      return kind;
   }
 }
 
@@ -313,7 +342,7 @@ export default function ChatInputV2({
         list.push({
           id: `roi-${roi.id}`,
           name,
-          badge: "研究区（ROI）· 多边形",
+          badge: `研究区（ROI）· ${formatGeometryTypeLabel(roi.geometry?.type)}`,
           category: "roi",
           roiName: name,
         });
@@ -334,7 +363,7 @@ export default function ChatInputV2({
         list.push({
           id: `file-${file.id}`,
           name: file.name,
-          badge: file.kind.toUpperCase(),
+          badge: formatAttachmentKindLabel(file.kind),
           category: "file",
         });
       }
@@ -1203,7 +1232,7 @@ export default function ChatInputV2({
                                     </button>
                                     <button
                                       type="button"
-                                      aria-label={`移除 ${g.name}`}
+                                      aria-label={`移除 ${g.name || `研究区（ROI）${idx + 1}`}`}
                                       onClick={() => {
                                         removeRoiGeometry(g.id);
                                         if (g.id && !g.id.startsWith("roi-upload-")) {
@@ -1271,7 +1300,7 @@ export default function ChatInputV2({
                                       </p>
                                       {att.sizeBytes != null && (
                                         <p className="text-[11px] text-muted-foreground">
-                                          {att.kind.toUpperCase()} ·{" "}
+                                          {formatAttachmentKindLabel(att.kind)} ·{" "}
                                           {formatBytes(att.sizeBytes)}
                                         </p>
                                       )}
@@ -1468,11 +1497,11 @@ export default function ChatInputV2({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="集成"
+                  aria-label="外部集成"
                   className="cursor-pointer flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground/75 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
                 >
                   <IntegrationsIcon size={14} strokeWidth={1} />
-                  <span className="cq-420-inline">集成</span>
+                  <span className="cq-420-inline">外部集成</span>
                   <ChevronDownIcon size={12} strokeWidth={1} className="opacity-70" />
                 </button>
               </DropdownMenuTrigger>

@@ -277,7 +277,7 @@ export default function AgentPlanTimeline({
                   data-testid="narrative-between-tools-thinking"
                 >
                   <span className="block text-sm font-medium text-shimmer-loading">
-                    正在思考...
+                    正在思考…
                   </span>
                 </div>
               )}

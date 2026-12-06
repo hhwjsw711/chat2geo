@@ -17,18 +17,18 @@ import {
 } from "lucide-react";
 
 export const PROJECT_ICON_OPTIONS = [
-  { id: "folder", label: "Folder", Icon: Folder },
-  { id: "globe", label: "Globe", Icon: Globe },
-  { id: "trees", label: "Forestry", Icon: Trees },
-  { id: "leaf", label: "Conservation", Icon: Leaf },
-  { id: "droplets", label: "Hydrology", Icon: Droplets },
-  { id: "flame", label: "Wildfire", Icon: Flame },
-  { id: "building", label: "Urban", Icon: Building2 },
-  { id: "mountain", label: "Terrain", Icon: Mountain },
-  { id: "map", label: "Mapping", Icon: Map },
-  { id: "satellite", label: "Remote Sensing", Icon: Satellite },
-  { id: "layers", label: "GIS Layers", Icon: Layers },
-  { id: "shield", label: "Climate Risk", Icon: Shield },
+  { id: "folder", label: "文件夹", Icon: Folder },
+  { id: "globe", label: "全球", Icon: Globe },
+  { id: "trees", label: "林业", Icon: Trees },
+  { id: "leaf", label: "生态保护", Icon: Leaf },
+  { id: "droplets", label: "水文", Icon: Droplets },
+  { id: "flame", label: "林火", Icon: Flame },
+  { id: "building", label: "城市", Icon: Building2 },
+  { id: "mountain", label: "地形", Icon: Mountain },
+  { id: "map", label: "制图", Icon: Map },
+  { id: "satellite", label: "遥感", Icon: Satellite },
+  { id: "layers", label: "GIS 图层", Icon: Layers },
+  { id: "shield", label: "气候风险", Icon: Shield },
 ] as const;
 
 export type ProjectIconId = (typeof PROJECT_ICON_OPTIONS)[number]["id"];

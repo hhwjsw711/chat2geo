@@ -212,7 +212,13 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
           title: `添加 ${file.name}`,
           category: "data",
           status: "completed",
-          detail: `已在浏览器本地加载 ${layer.featureCount} ${layer.kind === "table" ? "行记录" : "个要素"}`,
+          detail: `已在浏览器本地加载 ${layer.featureCount.toLocaleString("zh-CN")} ${
+            layer.kind === "table"
+              ? "行记录"
+              : layer.kind === "raster"
+              ? "个像元"
+              : "个要素"
+          }`,
           createdAt: new Date().toISOString(),
           durationMs: Math.max(1, Math.round(performance.now() - start)),
           outputLayerId: layer.id,
@@ -279,7 +285,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               从资产库添加…
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
-              分析结果、上传文件与兴趣区。
+              分析结果、上传文件与研究区（ROI）。
             </span>
           </span>
           <MenuCheck visible={false} />

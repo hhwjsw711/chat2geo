@@ -465,6 +465,12 @@ interface ChatAnalysisStoreState {
   removeSession: (chatId: string) => void;
 }
 
+const normalizeProjectName = (name?: string) =>
+  !name || name === "Personal Workspace" ? "个人工作区" : name;
+
+const normalizeSessionTitle = (title?: string) =>
+  !title || title === "New Analysis" ? "新分析" : title;
+
 export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) => ({
   sessions: {},
   activeReportId: null,
@@ -480,7 +486,7 @@ export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) =>
       id: chatId,
       title: "新分析",
       projectId,
-      projectName,
+      projectName: normalizeProjectName(projectName),
       messages: [],
       layers: [],
       reports: [],
@@ -711,7 +717,11 @@ export const useChatAnalysisStore = create<ChatAnalysisStoreState>((set, get) =>
     set((state) => ({
       sessions: {
         ...state.sessions,
-        [session.id]: session,
+        [session.id]: {
+          ...session,
+          title: normalizeSessionTitle(session.title),
+          projectName: normalizeProjectName(session.projectName),
+        },
       },
     })),
   removeSession: (chatId) =>

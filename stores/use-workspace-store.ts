@@ -119,6 +119,41 @@ const DEFAULT_PROJECTS: WorkspaceProject[] = [
   },
 ];
 
+const LEGACY_DEFAULT_WORKSPACE_NAME = "Personal Workspace";
+const LEGACY_DEFAULT_WORKSPACE_DESC =
+  "System-generated personal workspace created on first use.";
+
+function normalizeWorkspaceProject(project: WorkspaceProject): WorkspaceProject {
+  const isDefault =
+    Boolean(project.isSystemDefault) || project.id === DEFAULT_PROJECTS[0].id;
+  const normalizedName =
+    isDefault && project.name === LEGACY_DEFAULT_WORKSPACE_NAME
+      ? "个人工作区"
+      : project.name;
+  const normalizedDescription =
+    isDefault && project.description === LEGACY_DEFAULT_WORKSPACE_DESC
+      ? "首次使用时由系统自动创建的个人工作区。"
+      : project.description;
+  const normalizedChats = Array.isArray(project.chats)
+    ? project.chats.map((c) =>
+        c.title === "New Analysis" ? { ...c, title: "新分析" } : c
+      )
+    : [];
+  if (
+    normalizedName === project.name &&
+    normalizedDescription === project.description &&
+    normalizedChats.every((c, i) => c === project.chats?.[i])
+  ) {
+    return project;
+  }
+  return {
+    ...project,
+    name: normalizedName,
+    description: normalizedDescription,
+    chats: normalizedChats,
+  };
+}
+
 export const useWorkspaceStore = create<WorkspaceState>()(
   persist(
     (set, get) => ({
@@ -140,11 +175,12 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           if (!res.ok) return;
           const data = (await res.json()) as { projects?: WorkspaceProject[] };
           if (Array.isArray(data.projects) && data.projects.length > 0) {
+            const normalizedProjects = data.projects.map(normalizeWorkspaceProject);
             const currentActive = get().activeProjectId;
-            const stillExists = data.projects.some((p) => p.id === currentActive);
+            const stillExists = normalizedProjects.some((p) => p.id === currentActive);
             set({
-              projects: data.projects,
-              activeProjectId: stillExists ? currentActive : data.projects[0].id,
+              projects: normalizedProjects,
+              activeProjectId: stillExists ? currentActive : normalizedProjects[0].id,
             });
           }
         } catch {
@@ -529,6 +565,17 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         isStudioLayout: state.isStudioLayout,
         insightsPanelPercent: state.insightsPanelPercent,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<WorkspaceState>;
+        return {
+          ...currentState,
+          ...persisted,
+          projects:
+            Array.isArray(persisted.projects) && persisted.projects.length > 0
+              ? persisted.projects.map(normalizeWorkspaceProject)
+              : currentState.projects,
+        };
+      },
       onRehydrateStorage: () => (state) => {
         if (state && typeof document !== "undefined") {
           const clamped = Math.max(208, Math.min(384, Math.round(state.sidebarWidth || 208)));

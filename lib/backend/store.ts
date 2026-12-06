@@ -152,7 +152,7 @@ function buildSeedCentralParkMessages(): RichChatMessage[] {
       role: "user",
       timestamp: "11:15",
       createdAt: "2026-12-03T11:15:00Z",
-      text: "What percentage of Central Park in New York was covered by trees in Summer 2020? Give me a brief summary and land cover breakdown.",
+      text: "纽约中央公园 2020 年夏季的森林覆盖率是多少？请给出简要总结与土地覆盖明细。",
     },
     {
       id: "1a103ce0-f496-4f22-ac4b-4a0a984cd9a6",
@@ -162,32 +162,32 @@ function buildSeedCentralParkMessages(): RichChatMessage[] {
       text: "",
       narrative: {
         status: "completed",
-        workedLabel: "Worked for 1m 44s",
+        workedLabel: "耗时 1 分 44 秒",
         elapsedSeconds: 104,
         plan: [
           {
             id: "p1",
-            label: "Locate Central Park, New York and build the bounding square ROI",
+            label: "定位纽约中央公园并构建方形研究区（ROI）",
             status: "completed",
           },
           {
             id: "p2",
-            label: "Run Google Dynamic World V1 (10 m Sentinel-2) land cover mapping for Summer 2020",
+            label: "运行 Google Dynamic World V1（10 米 Sentinel-2）绘制 2020 年夏季土地覆盖图",
             status: "completed",
           },
           {
             id: "p3",
-            label: "Aggregate class pixel counts, shares, and summarize canopy coverage",
+            label: "统计各类地物像元数与占比，汇总树冠覆盖率",
             status: "completed",
           },
         ],
         commentary:
-          "Checking the Google Dynamic World V1 composite over Central Park for June–August 2020.",
+          "正在检索纽约中央公园 2020 年 6–8 月的 Google Dynamic World V1 合成影像。",
         tools: [
-          { id: "t1", label: "Finding Central Park, New York", icon: "pin" },
+          { id: "t1", label: "定位纽约中央公园", icon: "pin" },
           {
             id: "t2",
-            label: "Running Google Dynamic World V1 land cover analysis (Summer 2020)",
+            label: "运行 Google Dynamic World V1 土地覆盖分析（2020 年夏季）",
             icon: "globe",
           },
         ],
@@ -195,30 +195,30 @@ function buildSeedCentralParkMessages(): RichChatMessage[] {
         defaultExpanded: false,
       },
       introParagraph:
-        "In the analyzed Central Park area in Summer 2020, trees covered 12.92% of valid pixels (30,849 out of 238,680 total valid pixels).",
+        "在 2020 年夏季纽约中央公园分析区域内，林地/乔木覆盖了 12.92% 的有效像元（共 238,680 个有效像元中的 30,849 个）。",
       tableLead:
-        "Land cover breakdown (Summer 2020 — Google Dynamic World V1, 10 m):",
+        "土地覆盖明细（2020 年夏季 — Google Dynamic World V1，10 米）：",
       table: CENTRAL_PARK_TABLE,
-      contextHeading: "Brief summary and important context",
+      contextHeading: "关键解读与说明",
       contextBullets: [
         {
-          bold: "Bounding ROI footprint:",
-          text: "The analysis used a square bounding ROI around Central Park that includes substantial surrounding Manhattan urban blocks and adjacent river edges, which is why Built Area (68.62%) and Water (18.24%) dominate the overall area.",
+          bold: "方形研究区（ROI）范围：",
+          text: "本次分析采用环绕中央公园的方形外包研究区，涵盖了周边高密度的曼哈顿城市街区与邻近河岸水域，因此建设用地（68.62%）与水体（18.24%）在整体面积中占比较高。",
         },
         {
-          bold: "Confidence & imagery:",
-          text: "Composite generated from 22 Sentinel-2 L1C scenes with a mean class probability confidence of 0.6754.",
+          bold: "影像与置信度：",
+          text: "基于 22 景 Sentinel-2 L1C 影像合成，平均分类概率置信度为 0.6754。",
         },
       ],
       chart: CENTRAL_PARK_CHART,
       closingParagraph:
-        "You can inspect the 10 m land cover mosaic directly in the Insights Viewer map, or ask me to compose an executive report (/compose_insights).",
-      attributions: ["Google Dynamic World V1 (10 m)", "Copernicus Sentinel-2 L1C"],
+        "您可以在右侧洞察视图地图中直接查看 10 米土地覆盖镶嵌图，或让我为您撰写综合分析报告（/compose_insights）。",
+      attributions: ["Google Dynamic World V1（10 米）", "Copernicus Sentinel-2 L1C"],
       artifacts: [
         {
           id: "art-cp-lulc",
           kind: "raster",
-          title: "Land Use/Land Cover - Central Park Land Cover Map Summer 2020",
+          title: "土地利用/覆盖（LULC）— 纽约中央公园 2020 年夏季土地覆盖图",
           subtitle: "GeoTIFF · 10 m · Google Dynamic World V1",
           layerId: CENTRAL_PARK_LAYER.id,
         },
@@ -239,9 +239,9 @@ function createInitialStore(): LocalStoreSchema {
           {
             id: DEFAULT_PROJECT_ID,
             userId: LOCAL_DEV_USER_ID,
-            name: "Personal Workspace",
+            name: "个人工作区",
             description:
-              "System-generated personal workspace created on first use.",
+              "首次使用时由系统自动创建的个人工作区。",
             icon: "folder",
             visibility: "private",
             isSystemDefault: true,
@@ -256,9 +256,9 @@ function createInitialStore(): LocalStoreSchema {
             id: CENTRAL_PARK_CHAT_ID,
             userId: LOCAL_DEV_USER_ID,
             projectId: DEFAULT_PROJECT_ID,
-            projectName: "Personal Workspace",
-            title: "Central Park Tree Coverage Analysis",
-            roiName: "Central Park, New York",
+            projectName: "个人工作区",
+            title: "纽约中央公园 2020 年夏季森林覆盖率分析",
+            roiName: "纽约中央公园",
             roiPolygon: CENTRAL_PARK_ROI_POLYGON,
             messages: buildSeedCentralParkMessages(),
             layers: [CENTRAL_PARK_LAYER],
@@ -275,7 +275,7 @@ function createInitialStore(): LocalStoreSchema {
             id: "40782500-7396-4a01-8b22-000000000001",
             userId: LOCAL_DEV_USER_ID,
             chatId: CENTRAL_PARK_CHAT_ID,
-            name: "Central Park, New York",
+            name: "纽约中央公园",
             geometry: CENTRAL_PARK_ROI_POLYGON,
             areaSqKm: 18.49,
             source: "generated",
@@ -325,6 +325,43 @@ function getFileSignature(filePath: string): string | null {
   }
 }
 
+const LEGACY_DEFAULT_PROJECT_NAME = "Personal Workspace";
+const LEGACY_DEFAULT_PROJECT_DESC =
+  "System-generated personal workspace created on first use.";
+const DEFAULT_PROJECT_NAME_ZH = "个人工作区";
+const DEFAULT_PROJECT_DESC_ZH = "首次使用时由系统自动创建的个人工作区。";
+
+function normalizeLegacyDefaultProjectNames(store: LocalStoreSchema): void {
+  const defaultProjectIds = new Set<string>([DEFAULT_PROJECT_ID]);
+  for (const project of store.projects) {
+    if (project.isSystemDefault) {
+      defaultProjectIds.add(project.id);
+      if (project.name === LEGACY_DEFAULT_PROJECT_NAME) {
+        project.name = DEFAULT_PROJECT_NAME_ZH;
+      }
+      if (project.description === LEGACY_DEFAULT_PROJECT_DESC) {
+        project.description = DEFAULT_PROJECT_DESC_ZH;
+      }
+    }
+  }
+  for (const chat of store.chats) {
+    if (
+      chat.projectName === LEGACY_DEFAULT_PROJECT_NAME &&
+      (!chat.projectId || defaultProjectIds.has(chat.projectId))
+    ) {
+      chat.projectName = DEFAULT_PROJECT_NAME_ZH;
+    }
+  }
+  for (const task of store.tasks) {
+    if (
+      task.projectName === LEGACY_DEFAULT_PROJECT_NAME &&
+      (!task.projectId || defaultProjectIds.has(task.projectId))
+    ) {
+      task.projectName = DEFAULT_PROJECT_NAME_ZH;
+    }
+  }
+}
+
 function loadStore(): LocalStoreSchema {
   const storeFile = getStoreFilePath();
   const sig = getFileSignature(storeFile);
@@ -367,6 +404,7 @@ function loadStore(): LocalStoreSchema {
             ? parsed.usageByUser
             : seed.usageByUser,
       };
+      normalizeLegacyDefaultProjectNames(cachedStore);
       cachedFileSignature = sig;
       return cachedStore;
     }
@@ -544,6 +582,7 @@ export async function hydrateUserStoreIfNeeded(
         };
       }
 
+      normalizeLegacyDefaultProjectNames(store);
       persistStore(store);
       hydratedAt.set(userId, Date.now());
     } catch (err) {
@@ -1235,7 +1274,7 @@ export function createRoiGeometry(
   }
 ): BackendRoiGeometry {
   const store = loadStore();
-  const normalizedName = input.name.trim() || "Custom ROI";
+  const normalizedName = input.name.trim() || "自定义研究区";
   // Deduplicate identical ROI names in the same chat to prevent unbounded growth
   if (input.chatId) {
     const existing = store.roiGeometries.find(
@@ -2481,11 +2520,18 @@ export function assertRoiWithinAreaLimit(
     return { ok: true, areaSqKm };
   }
   if (areaSqKm > usage.maxAreaSqKm) {
+    const planLabelMap: Record<string, string> = {
+      Trial: "免费试用",
+      Essentials: "入门版",
+      Pro: "专业版",
+      Enterprise: "企业版",
+    };
+    const planLabel = planLabelMap[usage.plan] ?? usage.plan;
     return {
       ok: false,
       areaSqKm,
       maxAreaSqKm: usage.maxAreaSqKm,
-      message: `ROI area (${areaSqKm.toFixed(1)} km²) exceeds your ${usage.plan} plan limit of ${usage.maxAreaSqKm} km². Draw a smaller area or upgrade your plan.`,
+      message: `研究区（ROI）面积（${areaSqKm.toFixed(1)} km²）超出了当前${planLabel}套餐的上限（${usage.maxAreaSqKm} km²）。请缩小绘制范围或升级套餐。`,
     };
   }
   return { ok: true, areaSqKm };

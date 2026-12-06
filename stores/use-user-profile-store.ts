@@ -122,8 +122,8 @@ export const useUserStore = create<UserState>()(
             credentials: "include",
           });
           if (!response.ok) {
-            const data = await response.json();
-            throw new Error(data.error || "Failed to fetch usage");
+            const data = await response.json().catch(() => ({}));
+            throw new Error(data.error || "获取用量数据失败");
           }
           const usageData = await response.json();
 
@@ -135,7 +135,7 @@ export const useUserStore = create<UserState>()(
             maxArea: usageData.maxArea ?? 0,
           });
         } catch (err) {
-          console.error("Error fetching usage data:", err);
+          console.error("获取用量数据失败:", err);
         }
       },
     }),

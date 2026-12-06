@@ -978,7 +978,12 @@ export function ResultArtifactCard({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${artifact.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+    const safeName =
+      artifact.title
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+        .replace(/^-+|-+$/g, "") || "chat2geo-artifact";
+    a.download = `${safeName}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

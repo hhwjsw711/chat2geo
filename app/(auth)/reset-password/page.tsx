@@ -143,13 +143,15 @@ export default function ResetPasswordPage() {
                 <PasswordVisibilityButton
                   visible={showConfirm}
                   onToggle={() => setShowConfirm((prev) => !prev)}
+                  showLabel="显示确认密码"
+                  hideLabel="隐藏确认密码"
                 />
               </div>
             </div>
 
             {error && (
               <p className="text-destructive text-sm">
-                <strong>错误：</strong> {error}
+                <strong>错误：</strong>{error}
               </p>
             )}
 
@@ -180,7 +182,7 @@ export default function ResetPasswordPage() {
 
             {error && (
               <p className="text-destructive text-sm">
-                <strong>错误：</strong> {error}
+                <strong>错误：</strong>{error}
               </p>
             )}
 
@@ -206,15 +208,15 @@ export default function ResetPasswordPage() {
       </div>
 
       <p className="px-8 text-center text-sm text-muted-foreground">
-        继续操作即表示您同意我们的{" "}
+        继续操作即表示您同意我们的
         <button
           type="button"
           className="underline underline-offset-4 hover:text-primary"
           onClick={() => setOpenTerms(true)}
         >
           服务条款
-        </button>{" "}
-        与{" "}
+        </button>
+        与
         <button
           type="button"
           className="underline underline-offset-4 hover:text-primary"

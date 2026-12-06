@@ -24,6 +24,38 @@ const updatePasswordSchema = z
     path: ["confirmPassword"],
   });
 
+function localizeResetPasswordError(message: string): string {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("too many requests") ||
+    lower.includes("rate limit") ||
+    lower.includes("only request this after") ||
+    lower.includes("security purposes")
+  ) {
+    return "请求过于频繁，请稍后再试。";
+  }
+  if (
+    lower.includes("same password") ||
+    lower.includes("different from the old password")
+  ) {
+    return "新密码不能与当前密码相同，请重新设置。";
+  }
+  if (
+    lower.includes("auth session missing") ||
+    (lower.includes("session") &&
+      (lower.includes("expired") || lower.includes("invalid")))
+  ) {
+    return "您的密码重置会话已过期，请重新获取重置链接。";
+  }
+  if (lower.includes("weak password") || lower.includes("password should be")) {
+    return "密码强度不足，请使用至少 8 位并包含大小写字母、数字和特殊字符的密码。";
+  }
+  if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
+    return "邮箱地址格式无效，请检查后重试。";
+  }
+  return message;
+}
+
 export async function requestPasswordReset(formData: FormData) {
   const email = (formData.get("email") as string) ?? "";
 
@@ -50,7 +82,7 @@ export async function requestPasswordReset(formData: FormData) {
   );
 
   if (error) {
-    return { error: error.message };
+    return { error: localizeResetPasswordError(error.message) };
   }
 
   return {
@@ -90,7 +122,7 @@ export async function updatePassword(formData: FormData) {
   });
 
   if (error) {
-    return { error: error.message };
+    return { error: localizeResetPasswordError(error.message) };
   }
 
   return {

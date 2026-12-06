@@ -73,14 +73,24 @@ export default function UsagePage() {
     }
   }, []);
 
+  const PLAN_LABELS_ZH: Record<string, string> = {
+    trial: "免费试用",
+    essentials: "入门版",
+    starter: "入门版",
+    pro: "专业版",
+    enterprise: "企业版",
+  };
   const plan = usage?.plan ?? (isLoading ? "Loading" : "Essentials");
   const normalizedPlan = plan.toLowerCase();
   const isTrialView = normalizedPlan === "trial";
-  const displayPlan = isTrialView
-    ? "Essentials"
-    : plan === "Loading"
-    ? "加载中..."
-    : plan;
+  const displayPlanLabel =
+    plan === "Loading"
+      ? "加载中..."
+      : isTrialView
+      ? "入门版套餐"
+      : PLAN_LABELS_ZH[normalizedPlan]
+      ? `${PLAN_LABELS_ZH[normalizedPlan]}套餐`
+      : `${plan} 套餐`;
   const licenseStart = usage?.licenseStart || storeLicenseStart || "";
   const licenseEnd = usage?.licenseEnd || storeLicenseEnd || "";
 
@@ -190,8 +200,8 @@ export default function UsagePage() {
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                   <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))]">
-                    <span className="text-xs font-semibold tracking-wide text-foreground capitalize">
-                      {displayPlan === "加载中..." ? displayPlan : `${displayPlan} 套餐`}
+                    <span className="text-xs font-semibold tracking-wide text-foreground">
+                      {displayPlanLabel}
                     </span>
                   </div>
                   <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-300">

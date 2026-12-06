@@ -19,10 +19,10 @@ const ChatHistoryTableSkeleton: FC = () => {
           {/* Matches the checkbox column */}
           <TableHead className="w-10 text-sm font-semibold text-secondary-foreground" />
           <TableHead className="text-sm font-semibold text-secondary-foreground">
-            Title
+            标题
           </TableHead>
           <TableHead className="text-sm font-semibold text-secondary-foreground">
-            Created At
+            创建时间
           </TableHead>
         </TableRow>
       </TableHeader>

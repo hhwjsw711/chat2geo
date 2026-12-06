@@ -122,7 +122,7 @@ function getProj4Def(epsg: string): string {
     }
   }
   throw new Error(
-    `Unsupported target CRS "${epsg}". Supported: EPSG:4326, EPSG:3857, or WGS84 UTM (EPSG:32601–32660 / 32701–32760).`
+    `不支持的目标坐标系「${epsg}」。当前支持：EPSG:4326、EPSG:3857 或 WGS84 UTM 分带（EPSG:32601–32660 / 32701–32760）。`
   );
 }
 
@@ -235,7 +235,7 @@ function tokenizeExpression(input: string): ExprToken[] {
       }
       const val = Number(numStr);
       if (!Number.isFinite(val)) {
-        throw new Error(`Invalid number "${numStr}" in expression`);
+        throw new Error(`表达式中包含无效数字「${numStr}」。`);
       }
       tokens.push({ type: "num", value: val });
       continue;
@@ -276,7 +276,7 @@ function tokenizeExpression(input: string): ExprToken[] {
       i += 1;
       continue;
     }
-    throw new Error(`Unexpected character "${ch}" in expression`);
+    throw new Error(`表达式中包含意外字符「${ch}」。`);
   }
   return tokens;
 }
@@ -302,7 +302,7 @@ export function compileSafeExpression(
 ): (vars: Record<string, number>) => number {
   const tokens = tokenizeExpression(expr);
   if (tokens.length === 0) {
-    throw new Error("Expression cannot be empty.");
+    throw new Error("表达式不能为空。");
   }
 
   return (vars: Record<string, number>) => {
@@ -368,7 +368,7 @@ export function compileSafeExpression(
 
     const parsePrimary = (): number => {
       const tok = peek();
-      if (!tok) throw new Error("Unexpected end of expression");
+      if (!tok) throw new Error("表达式意外结束，请检查语法完整性。");
 
       if (tok.type === "num") {
         consume();
@@ -379,7 +379,7 @@ export function compileSafeExpression(
         const val = parseAddSub();
         const close = consume();
         if (!close || close.type !== "paren" || close.value !== ")") {
-          throw new Error("Missing closing parenthesis");
+          throw new Error("表达式缺少右括号「)」。");
         }
         return val;
       }
@@ -398,13 +398,13 @@ export function compileSafeExpression(
           }
           const close = consume();
           if (!close || close.type !== "paren" || close.value !== ")") {
-            throw new Error(`Missing ')' in call to ${tok.value}()`);
+            throw new Error(`函数 ${tok.value}() 调用缺少右括号「)」。`);
           }
           const fnKey = tok.value.toLowerCase();
           const fn = Object.prototype.hasOwnProperty.call(MATH_FUNCTIONS, fnKey)
             ? MATH_FUNCTIONS[fnKey]
             : undefined;
-          if (!fn) throw new Error(`Unknown function "${tok.value}()"`);
+          if (!fn) throw new Error(`不支持的函数「${tok.value}()」。`);
           return fn(...args);
         }
         if (Object.prototype.hasOwnProperty.call(vars, tok.value)) {
@@ -414,14 +414,14 @@ export function compileSafeExpression(
           (k) => k.toLowerCase() === tok.value.toLowerCase()
         );
         if (ciKey !== undefined) return vars[ciKey];
-        throw new Error(`Unknown field or variable "${tok.value}"`);
+        throw new Error(`未知字段或变量「${tok.value}」。`);
       }
-      throw new Error("Invalid syntax in expression");
+      throw new Error("表达式语法无效。");
     };
 
     const result = parseAddSub();
     if (pos < tokens.length) {
-      throw new Error("Unexpected trailing tokens in expression");
+      throw new Error("表达式末尾存在多余字符或符号。");
     }
     return result;
   };
@@ -613,7 +613,7 @@ export function convertAnalysisLayerToStudioLayer(
       fields: computeFieldsFromGeoJSON(layer.geojson),
       bbox: safeBbox(layer.geojson) ?? bbox,
       crs: "EPSG:4326",
-      sourceName: "Analysis output",
+      sourceName: "分析结果",
       addedAt: now,
     };
   }
@@ -642,7 +642,7 @@ export function convertAnalysisLayerToStudioLayer(
     fields: [],
     bbox,
     crs: "EPSG:4326",
-    sourceName: layer.tileUrl ? "Google Earth Engine Raster" : "Analysis Raster",
+    sourceName: layer.tileUrl ? "Google Earth Engine 栅格" : "分析结果栅格",
     addedAt: now,
   };
 }
@@ -825,13 +825,13 @@ export async function loadLocalFileToLayer(
       b = image.getBoundingBox();
     } catch {
       throw new Error(
-        `GeoTIFF "${file.name}" does not contain georeferencing metadata (ModelTiepoint / ModelPixelScale).`
+        `GeoTIFF 文件「${file.name}」缺少地理参考元数据（ModelTiepoint / ModelPixelScale）。`
       );
     }
 
     if (b.length !== 4 || !b.every((n) => Number.isFinite(n))) {
       throw new Error(
-        `GeoTIFF "${file.name}" has an invalid geographic bounding box.`
+        `GeoTIFF 文件「${file.name}」包含无效的地理外包框范围。`
       );
     }
 
@@ -844,7 +844,7 @@ export async function loadLocalFileToLayer(
     if (crs !== "EPSG:4326" || looksProjected) {
       if (crs === "EPSG:4326" && looksProjected) {
         throw new Error(
-          `GeoTIFF "${file.name}" uses projected coordinates without a recognized EPSG GeoKey. Supported CRSs: EPSG:4326, EPSG:3857, or WGS84 UTM (EPSG:32601–32660 / 32701–32760).`
+          `GeoTIFF 文件「${file.name}」使用了投影坐标，但缺少可识别的 EPSG GeoKey。当前支持坐标系：EPSG:4326、EPSG:3857 或 WGS84 UTM 分带（EPSG:32601–32660 / 32701–32760）。`
         );
       }
       const srcDef = getProj4Def(crs);
@@ -930,7 +930,7 @@ export async function loadLocalFileToLayer(
     const xmlText = await file.text();
     const doc = new DOMParser().parseFromString(xmlText, "application/xml");
     if (doc.getElementsByTagName("parsererror").length > 0) {
-      throw new Error(`Invalid ${ext.toUpperCase()} XML in "${file.name}".`);
+      throw new Error(`文件「${file.name}」中的 ${ext.toUpperCase()} XML 格式无效。`);
     }
     const features: GeoJSON.Feature[] = [];
 
@@ -1013,7 +1013,7 @@ export async function loadLocalFileToLayer(
         const lon = Number(w.getAttribute("lon"));
         if (Number.isFinite(lat) && Number.isFinite(lon)) {
           const wName =
-            w.getElementsByTagName("name")[0]?.textContent?.trim() || "Waypoint";
+            w.getElementsByTagName("name")[0]?.textContent?.trim() || "航点";
           const ele = Number(w.getElementsByTagName("ele")[0]?.textContent);
           features.push({
             type: "Feature",
@@ -1028,7 +1028,7 @@ export async function loadLocalFileToLayer(
       const trks = Array.from(doc.getElementsByTagName("trk"));
       for (const trk of trks) {
         const tName =
-          trk.getElementsByTagName("name")[0]?.textContent?.trim() || "Track";
+          trk.getElementsByTagName("name")[0]?.textContent?.trim() || "轨迹";
         const segs = Array.from(trk.getElementsByTagName("trkseg"));
         for (const seg of segs) {
           const coords = Array.from(seg.getElementsByTagName("trkpt"))
@@ -1052,7 +1052,7 @@ export async function loadLocalFileToLayer(
       const rtes = Array.from(doc.getElementsByTagName("rte"));
       for (const rte of rtes) {
         const rName =
-          rte.getElementsByTagName("name")[0]?.textContent?.trim() || "Route";
+          rte.getElementsByTagName("name")[0]?.textContent?.trim() || "路线";
         const coords = Array.from(rte.getElementsByTagName("rtept"))
           .map((pt) => {
             const lat = Number(pt.getAttribute("lat"));
@@ -1074,7 +1074,7 @@ export async function loadLocalFileToLayer(
 
     if (features.length === 0) {
       throw new Error(
-        `No valid geometries found in ${ext.toUpperCase()} file "${file.name}".`
+        `在 ${ext.toUpperCase()} 文件「${file.name}」中未找到有效几何要素。`
       );
     }
 
@@ -1101,7 +1101,7 @@ export async function loadLocalFileToLayer(
   }
 
   throw new Error(
-    `Unsupported file format ".${ext}". Supported formats: GeoJSON (.geojson, .json), CSV (.csv), zipped Shapefile (.zip), KML (.kml), GPX (.gpx), GeoTIFF (.tif, .tiff), and ESRI ASCII Grid (.asc).`
+    `不支持的文件格式「.${ext}」。支持的格式包括：GeoJSON（.geojson、.json）、CSV（.csv）、Shapefile 压缩包（.zip）、KML（.kml）、GPX（.gpx）、GeoTIFF（.tif、.tiff）以及 ESRI ASCII 栅格（.asc）。`
   );
 }
 
@@ -1119,10 +1119,10 @@ export async function loadRemoteUrlToLayer(
   try {
     parsedUrl = new URL(trimmed);
   } catch {
-    throw new Error("Enter a valid https:// URL.");
+    throw new Error("请输入有效的 https:// 链接地址。");
   }
   if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-    throw new Error("Only http:// and https:// URLs are supported.");
+    throw new Error("仅支持 http:// 和 https:// 协议的链接地址。");
   }
 
   // If the user pasted an ArcGIS FeatureServer/MapServer layer URL without /query, append GeoJSON query params
@@ -1137,7 +1137,7 @@ export async function loadRemoteUrlToLayer(
 
   const res = await fetch(fetchUrl);
   if (!res.ok) {
-    throw new Error(`Remote request failed with HTTP ${res.status}.`);
+    throw new Error(`远程数据请求失败（HTTP ${res.status}）。`);
   }
   const data = (await res.json()) as
     | GeoJSON.FeatureCollection
@@ -1161,7 +1161,7 @@ export async function loadRemoteUrlToLayer(
     };
   } else {
     throw new Error(
-      "Remote URL did not return valid GeoJSON (FeatureCollection, Feature, or Geometry)."
+      "远程链接未返回有效的 GeoJSON 数据（需要 FeatureCollection、Feature 或 Geometry）。"
     );
   }
 
@@ -1215,7 +1215,7 @@ export function exportLayerToFile(layer: StudioLayer) {
     const { width, height, bbox, values, noData } = layer.raster;
     if (width <= 0 || height <= 0 || values.length === 0) {
       throw new Error(
-        `Layer "${layer.name}" is a remote GEE tile overlay without local pixel values and cannot be exported as an ASCII Grid (.asc). Export its GeoJSON extent from Insights or upload a local GeoTIFF.`
+        `图层「${layer.name}」为远程 GEE 瓦片叠加层，不含本地像元值，无法导出为 ASCII 栅格（.asc）。请在洞察视图中导出其 GeoJSON 范围，或上传本地 GeoTIFF 文件。`
       );
     }
     const dx = (bbox[2] - bbox[0]) / width;
@@ -1407,7 +1407,7 @@ function parseReclassRules(
       );
     if (!m) {
       throw new Error(
-        `Invalid reclassify rule "${chunk}". Use format "min..max:newValue" (e.g. "0..50:1, 50..150:2").`
+        `重分类规则「${chunk}」格式无效。请使用「min..max:新类别值」格式（例如：0..50:1, 50..150:2）。`
       );
     }
     rules.push({ min: Number(m[1]), max: Number(m[2]), to: Number(m[3]) });
@@ -1589,6 +1589,28 @@ function computeFeatureDistanceKm(
   return best;
 }
 
+const TOOL_OUTPUT_SUFFIX: Record<string, string> = {
+  filter: "筛选",
+  clip: "裁剪",
+  buffer: "缓冲区",
+  spatial_join: "空间连接",
+  summary_statistics: "汇总统计",
+  calculate_field: "计算字段",
+  dissolve: "融合",
+  project: "投影转换",
+  raster_calculator: "栅格计算",
+  reclassify: "重分类",
+  zonal_statistics: "分区统计",
+};
+
+export function getDefaultOutputLayerName(
+  baseName: string,
+  toolId: string
+): string {
+  const suffix = TOOL_OUTPUT_SUFFIX[toolId] ?? toolId;
+  return `${baseName}_${suffix}`;
+}
+
 export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer {
   const {
     toolId,
@@ -1608,17 +1630,18 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
 
   const id = `layer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const now = new Date().toISOString();
-  const name = outputName?.trim() || `${inputLayer.name}_${toolId}`;
+  const name =
+    outputName?.trim() || getDefaultOutputLayerName(inputLayer.name, toolId);
 
   // --------------------------------------------------------------------------
   // 1. BUFFER
   // --------------------------------------------------------------------------
   if (toolId === "buffer") {
     if (!inputLayer.geojson) {
-      throw new Error("Buffer requires a vector input layer.");
+      throw new Error("缓冲区分析需要矢量输入图层。");
     }
     if (!Number.isFinite(distanceMeters) || distanceMeters <= 0) {
-      throw new Error("Buffer distance must be a positive number greater than 0 meters.");
+      throw new Error("缓冲距离必须为大于 0 米的正数。");
     }
     const km = distanceMeters / 1000;
     const outFeatures: GeoJSON.Feature[] = [];
@@ -1665,7 +1688,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "filter") {
     if (inputLayer.kind === "raster") {
-      throw new Error("Filter requires a vector or tabular layer (use Reclassify for rasters).");
+      throw new Error("属性筛选需要矢量或表格图层（栅格数据请使用「重分类」工具）。");
     }
     const trimmedTarget = value.trim();
     const numTarget = Number(trimmedTarget);
@@ -1750,12 +1773,12 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "clip") {
     if (!inputLayer.geojson || !secondaryLayer?.geojson) {
-      throw new Error("Clip requires both an input vector layer and a polygon clip layer.");
+      throw new Error("裁剪工具需要同时指定输入矢量图层和裁剪面图层。");
     }
     const mask = mergeMaskPolygons(secondaryLayer.geojson);
     if (!mask) {
       throw new Error(
-        `Clip layer "${secondaryLayer.name}" must contain at least one Polygon or MultiPolygon.`
+        `裁剪面图层「${secondaryLayer.name}」必须至少包含一个面要素（Polygon 或 MultiPolygon）。`
       );
     }
     const boundaryLines = flattenMaskBoundaryLines(mask);
@@ -1889,7 +1912,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   if (toolId === "spatial_join") {
     if (!inputLayer.geojson || !secondaryLayer?.geojson) {
       throw new Error(
-        "Spatial Join requires both a target vector layer and a join vector layer."
+        "空间连接需要同时指定目标矢量图层和连接要素图层。"
       );
     }
 
@@ -1998,13 +2021,13 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
     const groups = new Map<string, Array<Record<string, unknown>>>();
     if (groupField && groupField !== "__all__") {
       for (const r of rows) {
-        const key = String(r[groupField] ?? "(null)");
+        const key = String(r[groupField] ?? "(空值)");
         const list = groups.get(key) ?? [];
         list.push(r);
         groups.set(key, list);
       }
     } else {
-      groups.set("All features", rows);
+      groups.set("全部要素", rows);
     }
 
     const summaryRows: Array<Record<string, unknown>> = [];
@@ -2083,14 +2106,14 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   if (toolId === "calculate_field") {
     if (inputLayer.kind === "raster") {
       throw new Error(
-        "Calculate Field requires a vector or tabular layer (use Raster Calculator for rasters)."
+        "计算字段需要矢量或表格图层（栅格数据请使用「栅格计算器」工具）。"
       );
     }
     const targetField = field?.trim() || "calculated";
     const exprText = expression.trim() || value.trim();
     if (!exprText) {
       throw new Error(
-        'Enter an expression to calculate (e.g. "$area_ha" or "pop / area_km2").'
+        "请输入计算表达式（例如：$area_ha 或 pop / area_km2）。"
       );
     }
     const evaluator = compileSafeExpression(exprText);
@@ -2103,7 +2126,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
         const computed = evaluator(vars);
         return Number.isFinite(computed) ? Number(computed.toFixed(6)) : null;
       } catch (err) {
-        errors.push(err instanceof Error ? err.message : "Expression error");
+        errors.push(err instanceof Error ? err.message : "表达式计算出错");
         return null;
       }
     };
@@ -2179,14 +2202,14 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "dissolve") {
     if (!inputLayer.geojson) {
-      throw new Error("Dissolve requires a vector input layer.");
+      throw new Error("融合工具需要矢量输入图层。");
     }
     const dissolveKey = field && field !== "__all__" ? field : null;
     const grouped = new Map<string, GeoJSON.Feature[]>();
 
     for (const f of inputLayer.geojson.features) {
       if (!f.geometry) continue;
-      const k = dissolveKey ? String(f.properties?.[dissolveKey] ?? "(null)") : "ALL";
+      const k = dissolveKey ? String(f.properties?.[dissolveKey] ?? "(空值)") : "ALL";
       const list = grouped.get(k) ?? [];
       list.push(f);
       grouped.set(k, list);
@@ -2303,7 +2326,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "project") {
     if (!inputLayer.geojson) {
-      throw new Error("Project requires a vector input layer.");
+      throw new Error("投影转换需要矢量输入图层。");
     }
     const targetCrs = (value || "EPSG:3857").trim().toUpperCase();
     const sourceCrs = "EPSG:4326"; // Display geometry is always WGS84
@@ -2373,24 +2396,24 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "raster_calculator") {
     if (inputLayer.kind !== "raster" || !inputLayer.raster) {
-      throw new Error("Raster Calculator requires a raster input layer.");
+      throw new Error("栅格计算器需要栅格输入图层。");
     }
     const rA = inputLayer.raster;
     if (rA.width <= 0 || rA.height <= 0 || rA.values.length === 0) {
       throw new Error(
-        `Layer "${inputLayer.name}" is a remote GEE tile layer without local pixel data. Upload a local GeoTIFF (.tif) or ESRI ASCII Grid (.asc) to run client-side Raster Calculator.`
+        `图层「${inputLayer.name}」为远程 GEE 瓦片图层，不含本地像元数据。请上传本地 GeoTIFF（.tif）或 ESRI ASCII 栅格（.asc）以运行栅格计算器。`
       );
     }
     const rB = secondaryLayer?.kind === "raster" ? secondaryLayer.raster : undefined;
     if (rB && (rB.width <= 0 || rB.height <= 0 || rB.values.length === 0)) {
       throw new Error(
-        `Secondary layer "${secondaryLayer?.name ?? "B"}" is a remote GEE tile layer without local pixel data. Choose a local GeoTIFF or ASCII Grid raster.`
+        `辅助图层「${secondaryLayer?.name ?? "B"}」为远程 GEE 瓦片图层，不含本地像元数据。请选择本地 GeoTIFF 或 ESRI ASCII 栅格图层。`
       );
     }
     const exprText = expression.trim() || value.trim() || (rB ? "(B - A) / (B + A)" : "A * 1.0");
     if (!rB && /\b[Bb]\b/.test(exprText)) {
       throw new Error(
-        'Expression references raster B, but no secondary raster layer was selected.'
+        "表达式引用了栅格 B，但尚未选择辅助栅格图层（栅格 B）。"
       );
     }
     if (rB) {
@@ -2401,7 +2424,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
         rA.bbox[3] > rB.bbox[1];
       if (!overlaps) {
         throw new Error(
-          `Raster layers "${inputLayer.name}" and "${secondaryLayer?.name ?? "B"}" have non-overlapping geographic extents.`
+          `栅格图层「${inputLayer.name}」与「${secondaryLayer?.name ?? "B"}」的地理范围无重叠，无法进行栅格计算。`
         );
       }
     }
@@ -2505,12 +2528,12 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "reclassify") {
     if (inputLayer.kind !== "raster" || !inputLayer.raster) {
-      throw new Error("Reclassify requires a raster input layer.");
+      throw new Error("重分类工具需要栅格输入图层。");
     }
     const r = inputLayer.raster;
     if (r.width <= 0 || r.height <= 0 || r.values.length === 0) {
       throw new Error(
-        `Layer "${inputLayer.name}" is a remote GEE tile layer without local pixel data. Upload a local GeoTIFF (.tif) or ESRI ASCII Grid (.asc) to run Reclassify.`
+        `图层「${inputLayer.name}」为远程 GEE 瓦片图层，不含本地像元数据。请上传本地 GeoTIFF（.tif）或 ESRI ASCII 栅格（.asc）以运行重分类。`
       );
     }
     const rules = parseReclassRules(reclassRules || value, r.min, r.max);
@@ -2533,7 +2556,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
           Math.abs(Math.round(rule.to)) % CATEGORICAL_COLORS.length
         ];
       return {
-        label: `Class ${rule.to} (${rule.min.toFixed(1)} – ${rule.max.toFixed(1)})`,
+        label: `类别 ${rule.to}（${rule.min.toFixed(1)} – ${rule.max.toFixed(1)}）`,
         color: cat[3],
       };
     });
@@ -2577,17 +2600,15 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
   // --------------------------------------------------------------------------
   if (toolId === "zonal_statistics") {
     if (inputLayer.kind !== "raster" || !inputLayer.raster) {
-      throw new Error("Zonal Statistics requires a raster input layer.");
+      throw new Error("分区统计需要栅格输入图层。");
     }
     if (!secondaryLayer?.geojson) {
-      throw new Error(
-        "Zonal Statistics requires a polygon vector layer as Zone Features."
-      );
+      throw new Error("分区统计需要面要素矢量图层作为区域面图层。");
     }
     const r = inputLayer.raster;
     if (r.width <= 0 || r.height <= 0 || r.values.length === 0) {
       throw new Error(
-        `Layer "${inputLayer.name}" is a remote GEE tile layer without local pixel data. Upload a local GeoTIFF (.tif) or ESRI ASCII Grid (.asc) to run Zonal Statistics.`
+        `图层「${inputLayer.name}」为远程 GEE 瓦片图层，不含本地像元数据。请上传本地 GeoTIFF（.tif）或 ESRI ASCII 栅格（.asc）以运行分区统计。`
       );
     }
     const [west, south, east, north] = r.bbox;
@@ -2597,7 +2618,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
     );
     if (polygons.length === 0) {
       throw new Error(
-        `Zone layer "${secondaryLayer.name}" has no Polygon or MultiPolygon features.`
+        `区域面图层「${secondaryLayer.name}」不包含面要素（Polygon 或 MultiPolygon）。`
       );
     }
 
@@ -2606,7 +2627,7 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
       const zoneName =
         field && poly.properties?.[field] !== undefined
           ? String(poly.properties[field])
-          : `Zone ${pIdx + 1}`;
+          : `区域 ${pIdx + 1}`;
       const bucket = zoneBuckets.get(zoneName) ?? [];
 
       const pBbox = turf.bbox(poly);
@@ -2712,5 +2733,5 @@ export function runClientGeoprocessing(params: GeoprocessingParams): StudioLayer
     };
   }
 
-  throw new Error(`Unknown geoprocessing tool "${toolId}".`);
+  throw new Error(`未知的地理处理工具「${toolId}」。`);
 }

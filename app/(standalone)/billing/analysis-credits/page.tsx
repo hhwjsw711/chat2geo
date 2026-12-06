@@ -134,7 +134,7 @@ export default function AnalysisCreditsPage() {
       if (res.ok && data.usage) {
         setUsage(data.usage);
         void useUserStore.getState().fetchAndSetUsage();
-        toast.success(`已为您的工作区增加 +${credits} 分析积分。`);
+        toast.success(`已为您的工作区增加 ${credits} 点分析积分。`);
       } else {
         toast.error(
           data.error?.message ||
@@ -181,7 +181,7 @@ export default function AnalysisCreditsPage() {
             <div className="mt-1 text-2xl font-bold tabular-nums">
               {loading ? "—" : remaining}{" "}
               <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
-                {loading ? "加载中..." : `/ 共 ${limit} 积分可用`}
+                {loading ? "加载中..." : `/ 共 ${limit} 积分`}
               </span>
             </div>
           </aside>

@@ -79,7 +79,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
     features: [
       {
         type: "Feature",
-        properties: { className: "建成区", sharePct: 68.62, color: "#C4281B", height: 42 },
+        properties: { className: "建设用地", sharePct: 68.62, color: "#C4281B", height: 42 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -111,7 +111,7 @@ function buildCentralParkPresetGeoJson(): GeoJSON.FeatureCollection {
       },
       {
         type: "Feature",
-        properties: { className: "林木", sharePct: 12.92, color: "#397D49", height: 16 },
+        properties: { className: "林地/乔木", sharePct: 12.92, color: "#397D49", height: 16 },
         geometry: {
           type: "Polygon",
           coordinates: [
@@ -188,6 +188,7 @@ const BASEMAP_CARDS: Array<{
 ];
 
 const ATTRIBUTE_FIELD_LABELS: Record<string, string> = {
+  id: "编号",
   name: "名称",
   source: "来源",
   geometry_type: "几何类型",
@@ -197,6 +198,65 @@ const ATTRIBUTE_FIELD_LABELS: Record<string, string> = {
   color: "颜色",
   height: "高度 (m)",
 };
+
+const ROI_SOURCE_DISPLAY_LABELS: Record<string, string> = {
+  drawn: "手绘",
+  generated: "自动生成",
+  arcgis: "ArcGIS",
+  attached: "上传附件",
+};
+
+const GEOMETRY_TYPE_DISPLAY_LABELS: Record<string, string> = {
+  Polygon: "多边形",
+  MultiPolygon: "多多边形",
+  LineString: "折线",
+  MultiLineString: "多折线",
+  Point: "点",
+  MultiPoint: "多点",
+  GeometryCollection: "几何集合",
+};
+
+const LAND_COVER_CLASS_DISPLAY_LABELS: Record<string, string> = {
+  "Built Area": "建设用地",
+  Built: "建设用地",
+  Water: "水体",
+  "Water (Reservoir)": "水体（水库）",
+  Trees: "林地/乔木",
+  Grass: "草地",
+  Crops: "耕地",
+  "Flooded Vegetation": "淹没植被",
+  "Shrub & Scrub": "灌丛",
+  "Shrub and scrub": "灌丛",
+  "Bare Ground": "裸地",
+  Bare: "裸地",
+  "Snow & Ice": "冰雪",
+  "Snow and ice": "冰雪",
+};
+
+function formatAttributeDisplayValue(key: string, value: unknown): string {
+  const raw = String(value ?? "");
+  if (!raw) return "";
+  if (key === "source") {
+    return ROI_SOURCE_DISPLAY_LABELS[raw] ?? raw;
+  }
+  if (key === "geometry_type") {
+    return GEOMETRY_TYPE_DISPLAY_LABELS[raw] ?? raw;
+  }
+  if (key === "className") {
+    return LAND_COVER_CLASS_DISPLAY_LABELS[raw] ?? raw;
+  }
+  return raw;
+}
+
+function sanitizeExportFilename(name: string, fallback: string): string {
+  const cleaned = name
+    .trim()
+    .replace(/[\\/:*?"<>|\s]+/g, "_")
+    .replace(/[^\w\u4e00-\u9fff.-]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^[_.-]+|[_.-]+$/g, "");
+  return cleaned || fallback;
+}
 
 function buildRectangleRing(
   a: [number, number],
@@ -1588,7 +1648,7 @@ export default function InsightsViewer({
             图层类型: layer.kind === "vector" ? "矢量图层" : "栅格图层",
             纬度: Number(e.lngLat.lat.toFixed(5)),
             经度: Number(e.lngLat.lng.toFixed(5)),
-            透明度: `${Math.round(layer.opacity * 100)}%`,
+            不透明度: `${Math.round(layer.opacity * 100)}%`,
           };
           if (layer.tileUrl) {
             props["数据来源"] = "Google Earth Engine 瓦片图层";
@@ -2135,7 +2195,7 @@ export default function InsightsViewer({
         });
       sets.push({
         id: "__saved_rois__",
-        name: `已保存研究区 (${roiFeatures.length})`,
+        name: "已保存研究区",
         features: roiFeatures,
         fields: ["name", "source", "geometry_type", "area_km2"],
       });
@@ -2157,11 +2217,14 @@ export default function InsightsViewer({
     }));
     const filtered = q
       ? indexed.filter((r) =>
-          activeAttrDataset.fields.some((f) =>
-            String(r.props[f] ?? "")
-              .toLowerCase()
-              .includes(q)
-          )
+          activeAttrDataset.fields.some((f) => {
+            const rawVal = String(r.props[f] ?? "").toLowerCase();
+            const displayVal = formatAttributeDisplayValue(
+              f,
+              r.props[f]
+            ).toLowerCase();
+            return rawVal.includes(q) || displayVal.includes(q);
+          })
         )
       : indexed;
 
@@ -2442,10 +2505,11 @@ export default function InsightsViewer({
   };
 
   const handleExportLayer = (layer: AnalysisMapLayer) => {
+    const baseName = sanitizeExportFilename(layer.name, "layer");
     if (layer.geojson && layer.geojson.features.length > 0) {
       downloadBlob(
         JSON.stringify(layer.geojson, null, 2),
-        `${layer.name.replace(/[^\w.-]+/g, "_")}.geojson`,
+        `${baseName}.geojson`,
         "application/geo+json"
       );
       return;
@@ -2462,7 +2526,7 @@ export default function InsightsViewer({
       ];
       downloadBlob(
         rows.join("\n"),
-        `${layer.name.replace(/[^\w.-]+/g, "_")}_legend.csv`,
+        `${baseName}_legend.csv`,
         "text/csv;charset=utf-8;"
       );
       return;
@@ -2491,7 +2555,7 @@ export default function InsightsViewer({
     };
     downloadBlob(
       JSON.stringify(bboxFc, null, 2),
-      `${layer.name.replace(/[^\w.-]+/g, "_")}_bounds.geojson`,
+      `${baseName}_bounds.geojson`,
       "application/geo+json"
     );
   };
@@ -2510,7 +2574,7 @@ export default function InsightsViewer({
     ];
     downloadBlob(
       lines.join("\n"),
-      `${activeAttrDataset.name.replace(/[^\w.-]+/g, "_")}.csv`,
+      `${sanitizeExportFilename(activeAttrDataset.name, "attributes")}.csv`,
       "text/csv;charset=utf-8;"
     );
   };
@@ -2554,13 +2618,13 @@ export default function InsightsViewer({
       >
         {insightsTab === "report" && !isStudioLayout ? (
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="text-sm font-medium text-foreground">
+            <span className="whitespace-nowrap text-sm font-medium text-foreground">
               洞察视图
             </span>
             <button
               type="button"
               onClick={() => setInsightsTab("map")}
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border/70 bg-background/60 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
             >
               <MapPinTabIcon size={13} strokeWidth={1.8} />
               地图
@@ -2590,7 +2654,7 @@ export default function InsightsViewer({
                 role="tab"
                 aria-selected={insightsTab === "map"}
                 onClick={() => setInsightsTab("map")}
-                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
                   insightsTab === "map"
                     ? "text-background"
                     : "text-muted-foreground hover:text-foreground"
@@ -2604,7 +2668,7 @@ export default function InsightsViewer({
                 role="tab"
                 aria-selected={insightsTab === "3d"}
                 onClick={() => setInsightsTab("3d")}
-                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
+                className={`relative z-10 flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors duration-200 ${
                   insightsTab === "3d"
                     ? "text-background"
                     : "text-muted-foreground hover:text-foreground"
@@ -2618,7 +2682,7 @@ export default function InsightsViewer({
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
 
             {/* Studio Layout Switch (syncs session layers on enable) */}
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+            <label className="flex cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-muted-foreground select-none hover:text-foreground">
               <button
                 type="button"
                 role="switch"
@@ -2650,7 +2714,8 @@ export default function InsightsViewer({
             <button
               type="button"
               onClick={() => setIsMaximized(!isMaximized)}
-              aria-label="最大化空间工作室"
+              aria-label={isMaximized ? "还原空间工作室" : "最大化空间工作室"}
+              title={isMaximized ? "还原空间工作室" : "最大化空间工作室"}
               className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-colors h-8 w-8 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             >
               <MaximizeMapIcon size={16} strokeWidth={1.6} />
@@ -2660,6 +2725,7 @@ export default function InsightsViewer({
             type="button"
             onClick={onClose}
             aria-label="收起洞察面板"
+            title="收起洞察面板"
             className="inline-flex cursor-pointer items-center justify-center rounded-sm text-sm font-medium transition-colors h-8 w-8 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
           >
             <ChevronRightIcon size={18} strokeWidth={1.5} />
@@ -2774,7 +2840,7 @@ export default function InsightsViewer({
                             {ATTRIBUTE_FIELD_LABELS[k] ?? k}
                           </dt>
                           <dd className="max-w-[60%] truncate text-right text-foreground">
-                            {String(v ?? "")}
+                            {formatAttributeDisplayValue(k, v)}
                           </dd>
                         </div>
                       ))}
@@ -2871,7 +2937,7 @@ export default function InsightsViewer({
                           {topVisibleLayer.kind === "vector"
                             ? "矢量图层"
                             : "栅格 / 土地覆盖图层"}{" "}
-                          · 透明度 {Math.round(topVisibleLayer.opacity * 100)}%
+                          · 不透明度 {Math.round(topVisibleLayer.opacity * 100)}%
                           {topVisibleLayer.createdAt
                             ? ` · ${topVisibleLayer.createdAt}`
                             : ""}
@@ -2901,7 +2967,7 @@ export default function InsightsViewer({
                           }}
                           className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-foreground hover:bg-[hsl(var(--hover))]"
                         >
-                          <span>样式与透明度</span>
+                          <span>样式与不透明度</span>
                           <Layers className="h-3.5 w-3.5 text-muted-foreground" />
                         </button>
                         <button
@@ -3004,13 +3070,13 @@ export default function InsightsViewer({
                       <button
                         type="button"
                         onClick={() => setThreeDEngineMode("buildings")}
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                           threeDEngineMode === "buildings"
                             ? "bg-foreground text-background"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        <Building2 className="h-3 w-3" />
+                        <Building2 className="h-3 w-3 shrink-0" />
                         <span>3D 城市</span>
                       </button>
                       <button
@@ -3034,13 +3100,13 @@ export default function InsightsViewer({
                           }
                           setThreeDEngineMode("photorealistic");
                         }}
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                           threeDEngineMode === "photorealistic"
                             ? "bg-foreground text-background"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        <Globe className="h-3 w-3" />
+                        <Globe className="h-3 w-3 shrink-0" />
                         <span>Google 3D</span>
                       </button>
                     </div>
@@ -3054,18 +3120,18 @@ export default function InsightsViewer({
                       type="button"
                       onClick={() => setShow3DBuildings((v) => !v)}
                       title="切换 3D 建筑显示（城市缩放级别可见）"
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
                         show3DBuildings
                           ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                           : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                       }`}
                     >
-                      <Building2 className="h-3 w-3" />
+                      <Building2 className="h-3 w-3 shrink-0" />
                       <span>3D 建筑</span>
                     </button>
                     <span className="h-3.5 w-px bg-border/80" />
-                    <Mountain className="h-3.5 w-3.5 text-emerald-500" />
-                    <span className="text-muted-foreground font-medium">
+                    <Mountain className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <span className="whitespace-nowrap text-muted-foreground font-medium">
                       地形
                     </span>
                     {([1, 1.5, 2.5] as const).map((ex) => (
@@ -3073,7 +3139,7 @@ export default function InsightsViewer({
                         key={ex}
                         type="button"
                         onClick={() => setTerrainExaggeration(ex)}
-                        className={`cursor-pointer rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
+                        className={`cursor-pointer whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
                           terrainExaggeration === ex
                             ? "bg-foreground text-background"
                             : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
@@ -3085,6 +3151,7 @@ export default function InsightsViewer({
                     <button
                       type="button"
                       title="重置 3D 视角"
+                      aria-label="重置 3D 视角"
                       onClick={() =>
                         mapInstanceRef.current?.easeTo({
                           pitch: 60,
@@ -3106,12 +3173,12 @@ export default function InsightsViewer({
               <>
                 <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[5000] max-w-[85%]">
                   <div className="flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-gray-950 shadow-lg">
-                    <span>
-                      研究区（ROI）绘制模式（
-                      {roiDrawShape === "rectangle" ? "矩形" : "多边形"}）
+                    <span className="whitespace-nowrap">
+                      研究区（ROI）绘制模式：
+                      {roiDrawShape === "rectangle" ? "矩形" : "多边形"}
                     </span>
                     {liveRoiAreaM2 > 0 && (
-                      <span className="rounded-full bg-black/15 px-2 py-0.5 text-[11px] tabular-nums">
+                      <span className="whitespace-nowrap rounded-full bg-black/15 px-2 py-0.5 text-[11px] tabular-nums">
                         {formatAreaMetric(liveRoiAreaM2, unitSystem)}
                       </span>
                     )}
@@ -3197,9 +3264,9 @@ export default function InsightsViewer({
 
             {/* Real Turf.js Measure Tool Floating Banner */}
             {measureMode !== "off" && !isROIDrawingActive && (
-              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[5000] flex items-center gap-2 rounded-full border border-blue-500/40 bg-background/95 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-md">
-                <Ruler className="h-3.5 w-3.5 text-blue-500" />
-                <div className="inline-flex rounded-full bg-muted p-0.5">
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[5000] flex max-w-[92%] items-center gap-2 rounded-full border border-blue-500/40 bg-background/95 px-3.5 py-1.5 text-xs shadow-lg backdrop-blur-md">
+                <Ruler className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                <div className="inline-flex shrink-0 rounded-full bg-muted p-0.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -3207,7 +3274,7 @@ export default function InsightsViewer({
                       setMeasurePoints([]);
                       setMeasureHoverPoint(null);
                     }}
-                    className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
                       measureMode === "distance"
                         ? "bg-foreground text-background"
                         : "text-muted-foreground"
@@ -3222,7 +3289,7 @@ export default function InsightsViewer({
                       setMeasurePoints([]);
                       setMeasureHoverPoint(null);
                     }}
-                    className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    className={`cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
                       measureMode === "area"
                         ? "bg-foreground text-background"
                         : "text-muted-foreground"
@@ -3231,7 +3298,7 @@ export default function InsightsViewer({
                     测面
                   </button>
                 </div>
-                <span className="font-semibold text-foreground tabular-nums">
+                <span className="truncate whitespace-nowrap font-semibold text-foreground tabular-nums">
                   {measureReadout ?? "点击地图开始测量"}
                 </span>
                 {measurePoints.length > 0 && (
@@ -3241,7 +3308,7 @@ export default function InsightsViewer({
                       setMeasurePoints([]);
                       setMeasureHoverPoint(null);
                     }}
-                    className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                    className="shrink-0 cursor-pointer whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                   >
                     清除
                   </button>
@@ -3254,7 +3321,7 @@ export default function InsightsViewer({
                     setMeasurePoints([]);
                     setMeasureHoverPoint(null);
                   }}
-                  className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                  className="shrink-0 cursor-pointer rounded-full p-0.5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                 >
                   <CloseIcon size={13} />
                 </button>
@@ -3348,7 +3415,9 @@ export default function InsightsViewer({
                   <div className="flex-1 overflow-y-auto custom-scrollbar">
                     {filteredLayers.length === 0 ? (
                       <div className="flex h-full items-center justify-center px-3 py-10 text-center text-sm text-muted-foreground">
-                        暂无图层。请在对话中发起空间分析或绘制研究区（ROI）。
+                        {layerSearch.trim()
+                          ? "未找到匹配的图层。"
+                          : "暂无图层。请在对话中发起空间分析或绘制研究区（ROI）。"}
                       </div>
                     ) : (
                       <ul aria-label="地图图层列表（顶层优先）">
@@ -3600,8 +3669,8 @@ export default function InsightsViewer({
 
                                     <button
                                       type="button"
-                                      title="样式、透明度与导出"
-                                      aria-label={`设置 ${layer.name} 样式`}
+                                      title="样式、不透明度与导出"
+                                      aria-label={`设置 ${layer.name} 样式与不透明度`}
                                       aria-expanded={opacityOpen}
                                       onClick={() =>
                                         setOpacityOpenLayerId(
@@ -3746,7 +3815,7 @@ export default function InsightsViewer({
                                     <div className="ml-11 mt-1 space-y-2 rounded-md border border-border/70 bg-background/85 p-2.5 shadow-sm">
                                       <div>
                                         <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-                                          <span>透明度</span>
+                                          <span>不透明度</span>
                                           <span className="tabular-nums font-medium text-foreground">
                                             {Math.round(layer.opacity * 100)}%
                                           </span>
@@ -3755,7 +3824,7 @@ export default function InsightsViewer({
                                           type="range"
                                           min={0}
                                           max={100}
-                                          aria-label={`调整 ${layer.name} 透明度`}
+                                          aria-label={`调整 ${layer.name} 不透明度`}
                                           value={Math.round(layer.opacity * 100)}
                                           onChange={(e) => {
                                             if (chatId) {
@@ -4011,7 +4080,7 @@ export default function InsightsViewer({
                   aria-label="地图图例"
                   aria-expanded={mapLegendOpen}
                   onClick={() => setMapLegendOpen((prev) => !prev)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background dark:bg-background/70 dark:ring-white/5"
+                  className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border/50 bg-background/80 px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_8px_30px_rgb(0,0,0,0.12)] ring-1 ring-black/5 backdrop-blur-xl transition-colors hover:bg-background dark:bg-background/70 dark:ring-white/5"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -4211,14 +4280,14 @@ export default function InsightsViewer({
                       setRoiVertices([]);
                       setPendingRoiPolygon(null);
                     }}
-                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors ${
                       roiDrawShape === "rectangle"
                         ? "bg-foreground text-background"
                         : "text-foreground hover:bg-foreground/10"
                     }`}
                   >
-                    <Square className="h-3.5 w-3.5" />
-                    绘制矩形
+                    <Square className="h-3.5 w-3.5 shrink-0" />
+                    矩形
                   </button>
                   <button
                     type="button"
@@ -4227,14 +4296,14 @@ export default function InsightsViewer({
                       setRoiVertices([]);
                       setPendingRoiPolygon(null);
                     }}
-                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors ${
                       roiDrawShape === "polygon"
                         ? "bg-foreground text-background"
                         : "text-foreground hover:bg-foreground/10"
                     }`}
                   >
-                    <Pentagon className="h-3.5 w-3.5" />
-                    绘制多边形
+                    <Pentagon className="h-3.5 w-3.5 shrink-0" />
+                    多边形
                   </button>
                   {roiDrawShape === "polygon" &&
                     roiVertices.length >= 3 &&
@@ -4242,16 +4311,16 @@ export default function InsightsViewer({
                       <button
                         type="button"
                         onClick={() => finishPolygonRoi(roiVertices)}
-                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
+                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        完成绘制（{roiVertices.length} 个点）
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        完成绘制（{roiVertices.length} 点）
                       </button>
                     )}
                   <button
                     type="button"
                     onClick={cancelRoiDrawing}
-                    className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90"
                   >
                     取消
                   </button>
@@ -4439,7 +4508,7 @@ export default function InsightsViewer({
           {attrTableOpen && (
             <div className="flex h-60 shrink-0 flex-col border-t border-border bg-background z-[10002]">
               <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-muted/50 px-3">
-                <span className="text-xs font-semibold text-foreground shrink-0">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-foreground">
                   属性表
                 </span>
                 {attrDatasets.length > 0 && (
@@ -4466,15 +4535,15 @@ export default function InsightsViewer({
                       placeholder="筛选属性记录..."
                       className="h-7 w-40 rounded border border-input bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground"
                     />
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                    <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">
                       共 {filteredAttrRows.length} 条记录
                     </span>
                     <button
                       type="button"
                       onClick={handleExportAttrCsv}
-                      className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-hover"
+                      className="ml-auto inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-hover"
                     >
-                      <Download className="h-3 w-3" />
+                      <Download className="h-3 w-3 shrink-0" />
                       导出 CSV
                     </button>
                   </>
@@ -4485,7 +4554,7 @@ export default function InsightsViewer({
                   aria-label="关闭属性表"
                   className={`${
                     attrDatasets.length === 0 ? "ml-auto" : ""
-                  } inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground`}
+                  } inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-hover hover:text-foreground`}
                 >
                   <CloseIcon size={14} />
                 </button>
@@ -4527,26 +4596,37 @@ export default function InsightsViewer({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
-                      {filteredAttrRows.slice(0, 200).map((row) => (
-                        <tr
-                          key={row.idx}
-                          onClick={() => handleZoomToFeature(row.feat)}
-                          title="点击行缩放到对应要素"
-                          className="cursor-pointer hover:bg-hover/70"
-                        >
-                          <td className="px-2 py-1.5 text-muted-foreground tabular-nums">
-                            {row.idx + 1}
+                      {filteredAttrRows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={activeAttrDataset.fields.length + 1}
+                            className="px-4 py-6 text-center text-xs text-muted-foreground"
+                          >
+                            未找到匹配的属性记录
                           </td>
-                          {activeAttrDataset.fields.map((col) => (
-                            <td
-                              key={col}
-                              className="max-w-[220px] truncate px-2.5 py-1.5 text-foreground"
-                            >
-                              {String(row.props[col] ?? "")}
-                            </td>
-                          ))}
                         </tr>
-                      ))}
+                      ) : (
+                        filteredAttrRows.slice(0, 200).map((row) => (
+                          <tr
+                            key={row.idx}
+                            onClick={() => handleZoomToFeature(row.feat)}
+                            title="点击行缩放到对应要素"
+                            className="cursor-pointer hover:bg-hover/70"
+                          >
+                            <td className="px-2 py-1.5 text-muted-foreground tabular-nums">
+                              {row.idx + 1}
+                            </td>
+                            {activeAttrDataset.fields.map((col) => (
+                              <td
+                                key={col}
+                                className="max-w-[220px] truncate px-2.5 py-1.5 text-foreground"
+                              >
+                                {formatAttributeDisplayValue(col, row.props[col])}
+                              </td>
+                            ))}
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 )}

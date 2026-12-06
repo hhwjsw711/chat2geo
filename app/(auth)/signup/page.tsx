@@ -200,7 +200,7 @@ export default function SignupPage() {
 
                 {error && (
                   <p className="text-destructive text-sm">
-                    <strong>错误：</strong> {error}
+                    <strong>错误：</strong>{error}
                   </p>
                 )}
 
@@ -219,15 +219,15 @@ export default function SignupPage() {
               </form>
 
               <p className="px-8 text-center text-sm text-muted-foreground">
-                注册即表示您同意我们的{" "}
+                注册即表示您同意我们的
                 <button
                   type="button"
                   className="rounded-md underline underline-offset-4 hover:text-primary"
                   onClick={() => setOpenTerms(true)}
                 >
                   服务条款
-                </button>{" "}
-                与{" "}
+                </button>
+                与
                 <button
                   type="button"
                   className="rounded-md underline underline-offset-4 hover:text-primary"

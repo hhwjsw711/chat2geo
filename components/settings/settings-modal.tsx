@@ -52,6 +52,7 @@ import { Moon, CheckCircle2, KeyRound } from "lucide-react";
 
 const PLAN_LABELS_ZH: Record<string, string> = {
   Trial: "免费试用",
+  Essentials: "入门版",
   Free: "免费版",
   Starter: "入门版",
   Pro: "专业版",
@@ -64,6 +65,7 @@ const ROLE_LABELS_ZH: Record<string, string> = {
   OWNER: "所有者",
   MEMBER: "成员",
   USER: "用户",
+  TRIAL: "试用用户",
 };
 
 const SETTINGS_NAV: Array<{
@@ -316,7 +318,7 @@ export default function SettingsModal() {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData?.session) {
         setMfaMessage(
-          "请先登录账号后再绑定 TOTP 身份验证器。私有化部署会话使用本地访问控制。"
+          "请先登录账户后再绑定 TOTP 身份验证器。私有化部署会话使用本地访问控制。"
         );
         return;
       }
@@ -1323,7 +1325,7 @@ export default function SettingsModal() {
                         {
                           icon: UsagePlanIcon,
                           title: "用量概览",
-                          desc: "查看当前积分消耗与套餐额度",
+                          desc: "查看当前分析积分消耗与套餐额度",
                           action: () => {
                             closeSettings();
                             router.push("/usage");

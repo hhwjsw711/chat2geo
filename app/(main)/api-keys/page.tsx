@@ -656,13 +656,13 @@ export default function ApiKeysPage() {
               当前套餐不支持 API 密钥功能
             </h2>
             <p className="mb-6 text-sm text-muted-foreground">
-              升级至付费 Pro 套餐，解锁 Chat2Geo API 访问权限、个人 API 密钥及高额度请求配额，实现自动化工作流。
+              升级至付费专业版套餐，解锁 Chat2Geo API 访问权限、个人 API 密钥及高额度请求配额，实现自动化工作流。
             </p>
             <Link
               href="/billing/renew"
               className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
-              <span>升级至 Pro</span>
+              <span>升级至专业版</span>
               <ChevronRightIcon size={14} strokeWidth={1.5} />
             </Link>
             <div className="mt-3">

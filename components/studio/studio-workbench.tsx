@@ -75,7 +75,7 @@ export default function StudioWorkbench({ mode }: StudioWorkbenchProps) {
           {dockOpen && (
             <>
               <Separator
-                aria-label="调整地理处理面板宽度"
+                aria-label="调整工具面板宽度"
                 className="relative flex w-1 shrink-0 cursor-col-resize items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-[1px] after:w-px after:bg-border after:transition-colors hover:after:bg-foreground/30 data-[separator=active]:after:bg-foreground/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
               <Panel

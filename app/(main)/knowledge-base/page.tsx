@@ -1018,7 +1018,7 @@ export default function KnowledgeBasePage() {
               href="/billing/renew"
               className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
             >
-              <span>升级至 Pro 套餐</span>
+              <span>升级至专业版</span>
               <ChevronRightIcon size={14} strokeWidth={1.5} />
             </Link>
           </div>

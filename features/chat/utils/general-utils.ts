@@ -25,10 +25,10 @@ export async function generateTitleFromUserMessage({
   const { text: title } = await generateText({
     model: deepseek("deepseek-chat"),
     system: `\n
-    - you will generate a short title based on the first message a user begins a conversation with
-    - ensure it is not more than 80 characters long
-    - the title should be a summary of the user's message
-    - do not use quotes or colons`,
+    - 根据用户发起对话的首条消息生成一个简短标题
+    - 长度不超过 80 个字符（中文建议控制在 20 字以内）
+    - 标题应准确概括用户消息的核心内容，默认使用简体中文（如用户使用其他语言则保持与用户语言一致）
+    - 不要使用引号或冒号`,
     prompt: JSON.stringify(message),
   });
 
@@ -217,14 +217,14 @@ export function checkUserUsageInChat(
     if (!isGeometryAreaIsLessThanThreshold) {
       return {
         reason:
-          "The area of the region of interest is too large. Please select a smaller area.",
+          "所选研究区（ROI）的面积过大，请选择更小的分析区域。",
       };
     }
   }
   if (usageRequests >= maxRequests) {
     return {
       reason:
-        "You have reached your maximum number of requests for this month. Please upgrade your subscription to continue using the tool.",
+        "您已达到本月的最大请求次数上限，请升级订阅以继续使用。",
     };
   }
 

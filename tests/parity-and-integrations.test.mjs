@@ -688,6 +688,7 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     detectAnalysisType,
     extractLocationFromPrompt,
     hasExplicitAnalysisIntent,
+    isConceptualOrGreetingPrompt,
   } = await import("../lib/geospatial/chat-prompt-intent.ts");
 
   const chatBoxSrc = fs.readFileSync(
@@ -740,12 +741,32 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     "中山市"
   );
   assert.equal(
+    extractLocationFromPrompt("分析北京市朝阳区 2024 年热岛效应"),
+    "北京市朝阳区"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析上海市浦东新区 2020-2024 年土地覆盖变化"),
+    "上海市浦东新区"
+  );
+  assert.equal(
     extractLocationFromPrompt("分析瓯江流域 2024 年洪水风险"),
     "瓯江流域"
   );
   assert.equal(
     extractLocationFromPrompt("分析卧龙自然保护区 2024 年土地覆盖"),
     "卧龙自然保护区"
+  );
+  assert.equal(
+    extractLocationFromPrompt("分析三江源自然保护区 2024 年土地覆盖"),
+    "三江源自然保护区"
+  );
+  assert.equal(
+    extractLocationFromPrompt("监测太湖 2024 年植被变化"),
+    "太湖"
+  );
+  assert.equal(
+    extractLocationFromPrompt("统计西双版纳 2024 年森林覆盖率"),
+    "西双版纳"
   );
   assert.equal(
     extractLocationFromPrompt("分析自然保护区 2024 年土地覆盖"),
@@ -755,6 +776,16 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     extractLocationFromPrompt("统计 @我的试验田 2020 年夏季的森林覆盖率与植被 NDVI 分布"),
     undefined
   );
+  assert.equal(
+    extractLocationFromPrompt("查看 @朝阳区试验田 2024 年土地覆盖"),
+    undefined
+  );
+
+  // Chinese greeting & conceptual prompts must be recognized without ASCII \b failures
+  assert.equal(isConceptualOrGreetingPrompt("你好"), true);
+  assert.equal(isConceptualOrGreetingPrompt("你能做什么？"), true);
+  assert.equal(isConceptualOrGreetingPrompt("什么是 NDVI？"), true);
+  assert.equal(isConceptualOrGreetingPrompt("分析当前区域的 NDVI 变化"), false);
 });
 
 

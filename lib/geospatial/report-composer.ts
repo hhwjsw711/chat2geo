@@ -50,26 +50,26 @@ export function composeGeoRetinaReport(input: ComposeReportInput): GeoRetinaRepo
     title: input.title,
     subtitle: input.subtitle,
     metadata: [
-      { label: "STUDY REGION", value: input.regionName },
-      { label: "ANALYSIS PERIOD", value: input.periodLabel },
-      { label: "DATA RESOLUTIONS", value: input.resolutionLabel },
-      { label: "PRIMARY TARGET", value: input.primarySource },
+      { label: "研究区域", value: input.regionName },
+      { label: "分析时段", value: input.periodLabel },
+      { label: "数据分辨率", value: input.resolutionLabel },
+      { label: "主要数据源", value: input.primarySource },
     ],
     kpis: input.kpis,
     sections: [
       {
-        heading: "Context & Analysis Objectives",
+        heading: "背景与分析目标",
         paragraphs: [input.summaryParagraph],
       },
       {
-        heading: "Key Spatial Findings & Methodology",
+        heading: "核心空间发现与分析方法",
         paragraphs:
           bulletParagraphs.length > 0
             ? bulletParagraphs
             : [input.closingParagraph],
       },
       {
-        heading: "Interpretation & Recommended Next Steps",
+        heading: "结果解读与后续建议",
         paragraphs: [input.closingParagraph],
       },
     ],

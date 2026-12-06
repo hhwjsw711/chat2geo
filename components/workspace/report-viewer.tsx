@@ -17,7 +17,7 @@ const BlockNoteReportEditor = dynamic(
     ssr: false,
     loading: () => (
       <div className="mx-auto max-w-4xl rounded-xl border border-border bg-background p-6 text-sm text-muted-foreground">
-        正在加载报告编辑器...
+        正在加载报告编辑器…
       </div>
     ),
   }
@@ -352,12 +352,16 @@ export default function ReportViewer({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${report.slug.replace(/[^a-zA-Z0-9_-]/g, "_")}.html`;
+    const safeSlug =
+      report.slug
+        .replace(/[^\p{L}\p{N}_-]+/gu, "_")
+        .replace(/^_+|_+$/g, "") || "chat2geo-report";
+    a.download = `${safeSlug}.html`;
     a.click();
     URL.revokeObjectURL(url);
     useToastMessageStore
       .getState()
-      .setToastMessage(`已下载 ${report.slug}.html`);
+      .setToastMessage(`已下载 ${safeSlug}.html`);
   };
 
   return (

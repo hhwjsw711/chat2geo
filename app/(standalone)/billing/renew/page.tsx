@@ -35,7 +35,7 @@ const PRO_FEATURES = [
 ];
 
 const ENTERPRISE_FEATURES = [
-  "包含 Pro 套餐全部功能",
+  "包含专业版全部功能",
   "支持用户开通与授权管理的 API 访问",
   "定制分析积分与 AI 对话额度",
   "定制云端存储与分析区域上限",
@@ -297,7 +297,7 @@ export default function BillingRenewPage() {
                 )}
 
                 <h2 className="text-lg font-semibold leading-none tracking-tight text-zinc-900 dark:text-zinc-50">
-                  Essentials
+                  入门版
                 </h2>
                 <div className="mt-6 flex items-baseline gap-1.5">
                   <span className="text-4xl font-bold tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
@@ -312,20 +312,20 @@ export default function BillingRenewPage() {
                   包含 14 天免费试用
                 </div>
                 <p className="mt-4 min-h-11.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  面向个人地理空间分析工作流的 Chat2Geo 基础版本。
+                  面向个人地理空间分析工作流的 Chat2Geo 入门版本。
                 </p>
 
                 <button
                   type="button"
                   disabled={updatingPlan !== null}
-                  onClick={() => handleCheckout("Essentials", "Essentials（$69/月）")}
+                  onClick={() => handleCheckout("Essentials", "入门版（$69/月）")}
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium border border-zinc-200/80 bg-transparent text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-50 dark:hover:border-white/20 dark:hover:bg-white/5 disabled:opacity-50"
                 >
                   {updatingPlan === "Essentials"
                     ? "正在更新套餐..."
                     : isEssentialsCurrent
-                    ? "续订 Essentials"
-                    : "切换至 Essentials"}
+                    ? "续订入门版"
+                    : "切换至入门版"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -385,7 +385,7 @@ export default function BillingRenewPage() {
                 </div>
 
                 <h2 className="text-lg font-semibold leading-none tracking-tight text-zinc-900 dark:text-zinc-50">
-                  Pro
+                  专业版
                 </h2>
                 <div className="mt-6 flex items-baseline gap-1.5">
                   <span className="text-4xl font-bold tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
@@ -402,14 +402,14 @@ export default function BillingRenewPage() {
                 <button
                   type="button"
                   disabled={updatingPlan !== null}
-                  onClick={() => handleCheckout("Pro", "Pro（$169/月）")}
+                  onClick={() => handleCheckout("Pro", "专业版（$169/月）")}
                   className="inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm transition-colors focus:outline-none focus-visible:outline-none h-11 px-8 group/btn mt-6 w-full font-medium bg-emerald-600 text-white shadow-[0_8px_20px_-6px_rgba(5,150,105,0.45)] hover:bg-emerald-500 dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-400 dark:shadow-[0_8px_24px_-6px_rgba(16,185,129,0.4)] disabled:opacity-50"
                 >
                   {updatingPlan === "Pro"
                     ? "正在更新套餐..."
                     : isProCurrent
-                    ? "续订 Pro"
-                    : "升级至 Pro"}
+                    ? "续订专业版"
+                    : "升级至专业版"}
                   <ChevronRightIcon
                     size={16}
                     strokeWidth={1.5}
@@ -457,7 +457,7 @@ export default function BillingRenewPage() {
                   </div>
                 )}
                 <h2 className="text-lg font-semibold leading-none tracking-tight text-zinc-900 dark:text-zinc-50">
-                  Enterprise
+                  企业版
                 </h2>
                 <div className="mt-6">
                   <span className="text-4xl font-bold tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
