@@ -24,6 +24,10 @@ const REPORT_CATEGORY_EXACT_ZH: Record<string, string> = {
   "wildfire & hazard risk": "野火与灾害风险",
   "spatial intelligence": "空间智能分析",
   "geospatial insight report": "地理空间洞察报告",
+  "geospatial insights report": "地理空间洞察报告",
+  "land cover & urban canopy assessment": "土地覆盖与城市冠层评估",
+  "deforestation & land change assessment": "毁林与土地变化评估",
+  "climate & physical hazard screening": "气候与物理灾害风险筛查",
 };
 
 /**
@@ -58,6 +62,7 @@ const CLOUD_MIME_TYPE_ZH: Record<string, string> = {
   "application/geo+json": "GeoJSON 矢量文件",
   "application/json": "JSON 文件",
   "application/pdf": "PDF 文档",
+  "application/octet-stream": "通用文件",
   "text/csv": "CSV 表格",
   "text/plain": "纯文本文件",
   "text/markdown": "Markdown 文档",
@@ -78,9 +83,10 @@ const CLOUD_MIME_TYPE_ZH: Record<string, string> = {
 export function formatCloudMimeTypeZh(mimeType?: string | null): string {
   const trimmed = mimeType?.trim();
   if (!trimmed) return "文件";
-  const lower = trimmed.toLowerCase();
-  if (CLOUD_MIME_TYPE_ZH[lower]) return CLOUD_MIME_TYPE_ZH[lower];
-  if (lower.startsWith("image/")) return "图片文件";
-  if (lower.startsWith("text/")) return "文本文件";
+  const base = trimmed.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!base) return "文件";
+  if (CLOUD_MIME_TYPE_ZH[base]) return CLOUD_MIME_TYPE_ZH[base];
+  if (base.startsWith("image/")) return "图片文件";
+  if (base.startsWith("text/")) return "文本文件";
   return trimmed;
 }

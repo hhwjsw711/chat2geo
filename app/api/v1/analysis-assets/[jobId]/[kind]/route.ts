@@ -38,7 +38,13 @@ export async function GET(
 
   const requestId = newRequestId();
   const baseHeaders = buildApiHeaders(requestId, ctx.userId);
-  const safeBaseName = job.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60) || job.id;
+  const safeBaseName =
+    job.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60)
+      .replace(/-+$/g, "") || job.id;
 
   if (EXPORT_BILLABLE_KINDS.has(kind) && ctx.role !== "ADMIN") {
     const usage = getUsageSummary(ctx.userId, ctx.role, ctx.tier);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -943,6 +944,22 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     formatReportCategoryZh("OPERATIONAL WEATHER FORECAST"),
     "气象预报与作业天气"
   );
+  assert.equal(
+    formatReportCategoryZh("GEOSPATIAL INSIGHTS REPORT"),
+    "地理空间洞察报告"
+  );
+  assert.equal(
+    formatReportCategoryZh("LAND COVER & URBAN CANOPY ASSESSMENT"),
+    "土地覆盖与城市冠层评估"
+  );
+  assert.equal(
+    formatReportCategoryZh("DEFORESTATION & LAND CHANGE ASSESSMENT"),
+    "毁林与土地变化评估"
+  );
+  assert.equal(
+    formatReportCategoryZh("CLIMATE & PHYSICAL HAZARD SCREENING"),
+    "气候与物理灾害风险筛查"
+  );
   assert.equal(formatReportCategoryZh("气候与城市热风险 · GEE"), "气候与城市热风险 · GEE");
   assert.equal(formatReportCategoryZh(""), "地理空间洞察报告");
 
@@ -951,10 +968,59 @@ test("Chinese examplePrompts preserve selected ROI, missing-location clarificati
     "文件夹"
   );
   assert.equal(formatCloudMimeTypeZh("application/geo+json"), "GeoJSON 矢量文件");
+  assert.equal(
+    formatCloudMimeTypeZh("application/geo+json; charset=utf-8"),
+    "GeoJSON 矢量文件"
+  );
+  assert.equal(formatCloudMimeTypeZh("text/csv; charset=utf-8"), "CSV 表格");
+  assert.equal(formatCloudMimeTypeZh("application/octet-stream"), "通用文件");
   assert.equal(formatCloudMimeTypeZh("image/tiff"), "GeoTIFF / TIFF 影像");
   assert.equal(formatCloudMimeTypeZh("image/webp"), "图片文件");
   assert.equal(formatCloudMimeTypeZh("text/xml"), "文本文件");
   assert.equal(formatCloudMimeTypeZh(null), "文件");
+
+  // Chinese-only job titles must fall back to job.id in Content-Disposition instead of collapsing to "-"
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "chat2geo-asset-name-"));
+  const prevDir = process.env.CHAT2GEO_DATA_DIR;
+  process.env.CHAT2GEO_DATA_DIR = tmpDir;
+  try {
+    const { resolveRequestContext } = await import("../lib/backend/auth.ts");
+    const { createAnalysisJob } = await import("../lib/backend/store.ts");
+    const { GET: getAnalysisAsset } = await import(
+      "../app/api/v1/analysis-assets/[jobId]/[kind]/route.ts"
+    );
+    const probeReq = new Request("http://localhost:3000/api/v1/analysis-assets/job-zh-1/csv");
+    const ctx = await resolveRequestContext(probeReq);
+    assert.ok(ctx, "dev test request context must resolve");
+    createAnalysisJob({
+      id: "job-zh-1",
+      userId: ctx.userId,
+      analysisType: "urban_heat_island",
+      title: "城市热岛效应分析 — 北京市",
+      status: "succeeded",
+      progress: 100,
+      engine: "gee",
+      stats: {
+        table: {
+          headers: ["指标", "数值"],
+          rows: [["地表温度", "35.2 °C"]],
+        },
+      },
+      createdAt: new Date().toISOString(),
+    });
+    const csvRes = await getAnalysisAsset(probeReq, {
+      params: Promise.resolve({ jobId: "job-zh-1", kind: "csv" }),
+    });
+    assert.equal(csvRes.status, 200);
+    assert.equal(
+      csvRes.headers.get("content-disposition"),
+      'attachment; filename="job-zh-1.csv"'
+    );
+  } finally {
+    if (prevDir === undefined) delete process.env.CHAT2GEO_DATA_DIR;
+    else process.env.CHAT2GEO_DATA_DIR = prevDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 
   const reportViewerSrc = fs.readFileSync(
     path.join(ROOT, "components/workspace/report-viewer.tsx"),
