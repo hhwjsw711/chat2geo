@@ -1095,6 +1095,10 @@ test("Chinese upload filenames download safely via RFC 5987 Content-Disposition 
       `Content-Disposition must be pure ASCII ByteString, got: ${disp}`
     );
     assert.ok(
+      disp.includes(`filename="upload-${doc.id}.geojson"`),
+      `Pure non-ASCII stem must fall back to non-dotfile ASCII filename, got: ${disp}`
+    );
+    assert.ok(
       disp.includes("filename*=UTF-8''" + encodeURIComponent("北京市边界.geojson")),
       `Content-Disposition must include RFC 5987 UTF-8 filename, got: ${disp}`
     );
@@ -1117,13 +1121,79 @@ test("Chinese upload filenames download safely via RFC 5987 Content-Disposition 
     const grantDisp = grantRes.headers.get("content-disposition") || "";
     assert.ok(/^[\x20-\x7e]+$/.test(grantDisp));
     assert.ok(
+      grantDisp.includes(`filename="upload-${grant.id}.csv"`),
+      `Pure non-ASCII stem with underscore must fall back to non-dotfile ASCII filename, got: ${grantDisp}`
+    );
+    assert.ok(
       grantDisp.includes("filename*=UTF-8''" + encodeURIComponent("分析结果_上海.csv"))
     );
+
+    for (const trickyName of ["中文.", "中文.."]) {
+      const trickyDoc = createDocument(ctx.userId, {
+        name: trickyName,
+        type: "TXT",
+        mimeType: "text/plain",
+        sizeBytes: 4,
+        pages: 1,
+        contentText: "test",
+        ownerName: "用户",
+      });
+      const trickyRes = await downloadUpload(
+        new Request(`http://localhost:3000/api/v1/uploads/${trickyDoc.id}/download`),
+        { params: Promise.resolve({ uploadId: trickyDoc.id }) }
+      );
+      assert.equal(trickyRes.status, 200);
+      const trickyDisp = trickyRes.headers.get("content-disposition") || "";
+      assert.ok(
+        trickyDisp.includes(`filename="upload-${trickyDoc.id}"`),
+        `Trailing-dot non-ASCII name '${trickyName}' must not emit '.'/'..', got: ${trickyDisp}`
+      );
+    }
   } finally {
     if (prevDir === undefined) delete process.env.CHAT2GEO_DATA_DIR;
     else process.env.CHAT2GEO_DATA_DIR = prevDir;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+
+  // Geocoder language cache isolation & autocomplete fallback language forwarding (offline)
+  const prevFetch = globalThis.fetch;
+  const prevGoogleKey = process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  const prevGooglePubKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  delete process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  globalThis.fetch = async () => {
+    throw new Error("offline test");
+  };
+  try {
+    const { geocodeLocation, autocompletePlaces } = await import(
+      "../lib/geospatial/geocoder.ts"
+    );
+    const bjZh = await geocodeLocation("Beijing", { language: "zh-CN" });
+    assert.equal(bjZh[0]?.name, "北京市");
+    assert.equal(bjZh[0]?.displayName, "中国北京市");
+
+    const bjEn = await geocodeLocation("Beijing", { language: "en" });
+    assert.equal(bjEn[0]?.name, "Beijing, China");
+    assert.equal(bjEn[0]?.displayName, "Beijing, China");
+
+    const tokyoAutoZh = await autocompletePlaces("Tokyo", { language: "zh-CN" });
+    assert.equal(tokyoAutoZh[0]?.title, "日本东京");
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevGoogleKey !== undefined) process.env.GOOGLE_MAPS_SERVER_API_KEY = prevGoogleKey;
+    if (prevGooglePubKey !== undefined) process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY = prevGooglePubKey;
+  }
+
+  // Settings modal must invoke localizeMfaError across enroll, verify, and disable flows
+  const settingsModalSrc = fs.readFileSync(
+    path.join(ROOT, "components/settings/settings-modal.tsx"),
+    "utf8"
+  );
+  const mfaErrorCalls = settingsModalSrc.match(/localizeMfaError\(/g) ?? [];
+  assert.ok(
+    mfaErrorCalls.length >= 5,
+    `Expected localizeMfaError to be used in enroll/catch/challenge/verify/disable paths, found ${mfaErrorCalls.length} calls`
+  );
 
   for (const rel of [
     "app/api/billing/paddle/checkout/route.ts",

@@ -301,6 +301,32 @@ export default function SettingsModal() {
     }
   };
 
+  const localizeMfaError = (raw: string | undefined, fallback: string): string => {
+    if (!raw) return fallback;
+    if (/[\u4e00-\u9fff]/.test(raw)) return raw;
+    const lower = raw.toLowerCase();
+    if (
+      lower.includes("invalid totp") ||
+      lower.includes("invalid code") ||
+      lower.includes("verification failed")
+    ) {
+      return "动态验证码无效或已过期，请重新输入。";
+    }
+    if (lower.includes("already exists") || lower.includes("friendly name")) {
+      return "已存在同名验证器，请先移除旧验证器后重试。";
+    }
+    if (lower.includes("factor not found")) {
+      return "未找到对应的两步验证器。";
+    }
+    if (lower.includes("aal2")) {
+      return "请先完成两步验证后再执行此操作。";
+    }
+    if (lower.includes("rate limit") || lower.includes("too many")) {
+      return "验证请求过于频繁，请稍后再试。";
+    }
+    return fallback;
+  };
+
   const handleEnrollMfa = async () => {
     setMfaLoading(true);
     setMfaMessage("");
@@ -313,27 +339,6 @@ export default function SettingsModal() {
         );
         return;
       }
-      const localizeMfaError = (raw: string | undefined, fallback: string): string => {
-        if (!raw) return fallback;
-        if (/[\u4e00-\u9fff]/.test(raw)) return raw;
-        const lower = raw.toLowerCase();
-        if (lower.includes("invalid totp") || lower.includes("invalid code") || lower.includes("verification failed")) {
-          return "动态验证码无效或已过期，请重新输入。";
-        }
-        if (lower.includes("already exists") || lower.includes("friendly name")) {
-          return "已存在同名验证器，请先移除旧验证器后重试。";
-        }
-        if (lower.includes("factor not found")) {
-          return "未找到对应的两步验证器。";
-        }
-        if (lower.includes("aal2")) {
-          return "请先完成两步验证后再执行此操作。";
-        }
-        if (lower.includes("rate limit") || lower.includes("too many")) {
-          return "验证请求过于频繁，请稍后再试。";
-        }
-        return fallback;
-      };
 
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
@@ -349,9 +354,10 @@ export default function SettingsModal() {
       setMfaMessage("请使用 Google Authenticator 或 1Password 扫描下方二维码，并输入 6 位动态验证码。");
     } catch (err) {
       setMfaMessage(
-        err instanceof Error && /[\u4e00-\u9fff]/.test(err.message)
-          ? err.message
-          : "初始化身份验证器失败。"
+        localizeMfaError(
+          err instanceof Error ? err.message : undefined,
+          "初始化身份验证器失败。"
+        )
       );
     } finally {
       setMfaLoading(false);
@@ -369,9 +375,7 @@ export default function SettingsModal() {
         await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
       if (challengeErr || !challenge) {
         setMfaMessage(
-          challengeErr?.message && /[\u4e00-\u9fff]/.test(challengeErr.message)
-            ? challengeErr.message
-            : "创建两步验证请求失败，请重试。"
+          localizeMfaError(challengeErr?.message, "创建两步验证请求失败，请重试。")
         );
         return;
       }
@@ -382,9 +386,7 @@ export default function SettingsModal() {
       });
       if (verifyErr) {
         setMfaMessage(
-          verifyErr.message && /[\u4e00-\u9fff]/.test(verifyErr.message)
-            ? verifyErr.message
-            : "验证码无效或已过期，请重试。"
+          localizeMfaError(verifyErr.message, "验证码无效或已过期，请重试。")
         );
         return;
       }
@@ -406,9 +408,7 @@ export default function SettingsModal() {
       const { error } = await supabase.auth.mfa.unenroll({ factorId: mfaFactorId });
       if (error) {
         setMfaMessage(
-          error.message && /[\u4e00-\u9fff]/.test(error.message)
-            ? error.message
-            : "关闭两步验证失败，请稍后重试。"
+          localizeMfaError(error.message, "关闭两步验证失败，请稍后重试。")
         );
         return;
       }

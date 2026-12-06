@@ -562,7 +562,10 @@ export async function autocompletePlaces(
   }
 
   // Fallback when Google Places API key is not configured or unavailable
-  const fallbackPlaces = await geocodeLocation(trimmed, { limit });
+  const fallbackPlaces = await geocodeLocation(trimmed, {
+    limit,
+    language: languageCode,
+  });
   const mappedFallback: PlaceAutocompleteSuggestion[] = fallbackPlaces.map(
     (p) => {
       const parts = p.displayName.split(",").map((s) => s.trim());
@@ -600,13 +603,13 @@ export async function geocodeLocation(
     return [directCoord];
   }
 
-  const cacheKey = `${trimmed.toLowerCase()}::${limit}`;
+  const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
+  const languageCode = options?.language?.trim() || (hasCjk ? "zh-CN" : "en");
+  const cacheKey = `${trimmed.toLowerCase()}::${languageCode.toLowerCase()}::${limit}`;
   const cached = geocodeCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
   }
-
-  const hasCjk = /[\u4e00-\u9fff]/.test(trimmed);
 
   // 1. Primary: Google Geocoding API (global accuracy for both CJK and international places)
   const googleKey = getGoogleMapsServerKey();
@@ -615,7 +618,7 @@ export async function geocodeLocation(
       const params = new URLSearchParams({
         address: trimmed,
         key: googleKey,
-        language: options?.language || (hasCjk ? "zh-CN" : "en"),
+        language: languageCode,
       });
       const res = await fetch(
         `https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`,
@@ -652,7 +655,9 @@ export async function geocodeLocation(
       headers: {
         "User-Agent": "chat2geo/2.0 (https://chat2geo.com)",
         Accept: "application/json",
-        ...(hasCjk ? { "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5" } : {}),
+        "Accept-Language": languageCode.toLowerCase().startsWith("zh")
+          ? "zh-CN,zh;q=0.9,en;q=0.5"
+          : languageCode,
       },
       signal: AbortSignal.timeout(6500),
     });
@@ -721,7 +726,7 @@ export async function geocodeLocation(
     );
   });
   if (matched.length > 0) {
-    const preferZh = isCjk || Boolean(options?.language?.toLowerCase().startsWith("zh"));
+    const preferZh = languageCode.toLowerCase().startsWith("zh");
     const result = matched.slice(0, limit).map((p) => {
       const box = p.bounds
         ? clampBoundingBox(p.bounds[0][0], p.bounds[0][1], p.bounds[1][0], p.bounds[1][1])

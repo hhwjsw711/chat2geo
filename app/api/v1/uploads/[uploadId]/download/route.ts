@@ -4,12 +4,17 @@ import { getDocument } from "@/lib/backend/store";
 import { getUploadGrant } from "@/lib/backend/protocol-store";
 
 function buildAttachmentDisposition(rawName: string, fallbackBase: string): string {
-  const cleaned = rawName.replace(/[\r\n"]/g, "_").trim() || fallbackBase;
-  const asciiFallback =
-    cleaned
-      .replace(/[^\x20-\x7e]/g, "_")
-      .replace(/["\\]/g, "_")
-      .replace(/^_+|_+$/g, "") || fallbackBase;
+  const safeFallback =
+    fallbackBase.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "download";
+  const cleaned = rawName.replace(/[\r\n"]/g, "_").trim() || safeFallback;
+  const lastDot = cleaned.lastIndexOf(".");
+  const rawExt = lastDot > 0 ? cleaned.slice(lastDot + 1) : "";
+  const safeExt = /^[A-Za-z0-9]{1,16}$/.test(rawExt) ? `.${rawExt}` : "";
+  const rawStem = safeExt ? cleaned.slice(0, lastDot) : cleaned;
+  const safeStem = rawStem
+    .replace(/[^A-Za-z0-9._-]+/g, "_")
+    .replace(/^[._-]+|[._-]+$/g, "");
+  const asciiFallback = `${safeStem || safeFallback}${safeExt}`;
   const encodedUtf8 = encodeURIComponent(cleaned).replace(
     /[!'()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
