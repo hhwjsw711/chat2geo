@@ -93,6 +93,27 @@ export interface OAuthTokenResponse {
   scope?: string;
 }
 
+export class OAuthUpstreamError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "OAuthUpstreamError";
+    this.status = status;
+  }
+}
+
+/**
+ * Computes cookie Max-Age with a clock-skew / latency buffer so cookies expire
+ * slightly before the upstream access token rather than outliving it.
+ */
+export function computeAccessTokenCookieMaxAge(expiresIn?: number): number {
+  const raw = Number(expiresIn);
+  const seconds = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 3600;
+  if (seconds <= 60) return Math.max(1, Math.floor(seconds / 2));
+  return seconds - 60;
+}
+
 export async function exchangeAuthorizationCode(
   config: OAuthConfig,
   code: string
@@ -204,7 +225,7 @@ export async function listGoogleDriveFiles(accessToken: string): Promise<Externa
     }
   );
   if (!res.ok) {
-    throw new Error(`Google Drive list failed (${res.status})`);
+    throw new OAuthUpstreamError(`Google Drive list failed (${res.status})`, res.status);
   }
   const json = (await res.json()) as {
     files?: Array<{
@@ -257,7 +278,7 @@ export async function uploadFileToGoogleDrive(
     }
   );
   if (!res.ok) {
-    throw new Error(`Google Drive upload failed (${res.status})`);
+    throw new OAuthUpstreamError(`Google Drive upload failed (${res.status})`, res.status);
   }
   const f = (await res.json()) as {
     id: string;
@@ -317,7 +338,7 @@ export async function listOneDriveFiles(accessToken: string): Promise<ExternalDr
   ]);
 
   if (!rootRes.ok) {
-    throw new Error(`OneDrive list failed (${rootRes.status})`);
+    throw new OAuthUpstreamError(`OneDrive list failed (${rootRes.status})`, rootRes.status);
   }
   const rootJson = (await rootRes.json()) as { value?: GraphDriveItem[] };
   const combined = new Map<string, ExternalDriveFile>();
@@ -355,7 +376,7 @@ export async function uploadFileToOneDrive(
     }
   );
   if (!res.ok) {
-    throw new Error(`OneDrive upload failed (${res.status})`);
+    throw new OAuthUpstreamError(`OneDrive upload failed (${res.status})`, res.status);
   }
   const f = (await res.json()) as {
     id: string;
@@ -373,4 +394,92 @@ export async function uploadFileToOneDrive(
     modifiedAt: f.lastModifiedDateTime || new Date().toISOString(),
     webUrl: f.webUrl,
   };
+}
+
+export interface OAuthExecutionSuccess<T> {
+  ok: true;
+  data: T;
+  refreshed?: OAuthTokenResponse;
+}
+
+export interface OAuthExecutionFailure {
+  ok: false;
+  status: 401 | 502;
+  code?: "OAUTH_REQUIRED";
+  error: string;
+  refreshed?: OAuthTokenResponse;
+  clearAccessToken?: boolean;
+}
+
+export async function executeWithOAuthToken<T>(params: {
+  existingAccessToken?: string | null;
+  refreshToken?: string | null;
+  config: OAuthConfig | null;
+  notConnectedMessage: string;
+  fallbackErrorMessage: string;
+  run: (accessToken: string) => Promise<T>;
+}): Promise<OAuthExecutionSuccess<T> | OAuthExecutionFailure> {
+  let accessToken = params.existingAccessToken?.trim() || null;
+  let refreshed: OAuthTokenResponse | undefined;
+  const refreshToken = params.refreshToken?.trim() || null;
+
+  const tryRefresh = async (): Promise<OAuthTokenResponse | null> => {
+    if (!refreshToken || !params.config) return null;
+    try {
+      return await refreshOAuthAccessToken(params.config, refreshToken);
+    } catch {
+      return null;
+    }
+  };
+
+  if (!accessToken) {
+    const nextToken = await tryRefresh();
+    if (!nextToken) {
+      return {
+        ok: false,
+        status: 401,
+        code: "OAUTH_REQUIRED",
+        error: params.notConnectedMessage,
+      };
+    }
+    refreshed = nextToken;
+    accessToken = nextToken.access_token;
+  }
+
+  try {
+    const data = await params.run(accessToken);
+    return { ok: true, data, refreshed };
+  } catch (err) {
+    if (err instanceof OAuthUpstreamError && err.status === 401 && !refreshed) {
+      const nextToken = await tryRefresh();
+      if (!nextToken) {
+        return {
+          ok: false,
+          status: 401,
+          code: "OAUTH_REQUIRED",
+          error: params.notConnectedMessage,
+          clearAccessToken: true,
+        };
+      }
+      refreshed = nextToken;
+      try {
+        const data = await params.run(nextToken.access_token);
+        return { ok: true, data, refreshed };
+      } catch (retryErr) {
+        return {
+          ok: false,
+          status: 502,
+          error: retryErr instanceof Error ? retryErr.message : params.fallbackErrorMessage,
+          refreshed,
+        };
+      }
+    }
+
+    return {
+      ok: false,
+      status: 502,
+      error: err instanceof Error ? err.message : params.fallbackErrorMessage,
+      refreshed,
+    };
+  }
 }

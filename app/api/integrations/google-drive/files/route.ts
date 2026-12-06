@@ -3,46 +3,31 @@ import { NextResponse } from "next/server";
 import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
 import { enforceRateLimit } from "@/lib/backend/api-response";
 import {
+  computeAccessTokenCookieMaxAge,
+  executeWithOAuthToken,
   getGoogleDriveOAuthConfig,
   listGoogleDriveFiles,
   type OAuthTokenResponse,
-  refreshOAuthAccessToken,
   uploadFileToGoogleDrive,
 } from "@/lib/integrations/oauth";
 
-async function resolveGoogleDriveAccessToken(request: Request): Promise<{
-  accessToken: string | null;
-  refreshed?: OAuthTokenResponse;
-}> {
-  const cookieStore = await cookies();
-  const existing = cookieStore.get("google_drive_access_token")?.value;
-  if (existing) return { accessToken: existing };
-
-  const refreshToken = cookieStore.get("google_drive_refresh_token")?.value;
-  if (!refreshToken) return { accessToken: null };
-
-  const config = getGoogleDriveOAuthConfig(new URL(request.url).origin);
-  if (!config) return { accessToken: null };
-
-  try {
-    const refreshed = await refreshOAuthAccessToken(config, refreshToken);
-    return { accessToken: refreshed.access_token, refreshed };
-  } catch {
-    return { accessToken: null };
+function applyTokenCookies(
+  response: NextResponse,
+  options: { refreshed?: OAuthTokenResponse; clearAccessToken?: boolean }
+): NextResponse {
+  if (options.clearAccessToken) {
+    response.cookies.delete("google_drive_access_token");
   }
-}
-
-function applyRefreshedCookies(response: NextResponse, refreshed?: OAuthTokenResponse): NextResponse {
-  if (!refreshed) return response;
-  response.cookies.set("google_drive_access_token", refreshed.access_token, {
+  if (!options.refreshed) return response;
+  response.cookies.set("google_drive_access_token", options.refreshed.access_token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: Math.max(300, Number(refreshed.expires_in ?? 3600)),
+    maxAge: computeAccessTokenCookieMaxAge(options.refreshed.expires_in),
   });
-  if (refreshed.refresh_token) {
-    response.cookies.set("google_drive_refresh_token", refreshed.refresh_token, {
+  if (options.refreshed.refresh_token) {
+    response.cookies.set("google_drive_refresh_token", options.refreshed.refresh_token, {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
@@ -61,23 +46,30 @@ export async function GET(request: Request) {
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
 
-  const { accessToken, refreshed } = await resolveGoogleDriveAccessToken(request);
-  if (!accessToken) {
-    return NextResponse.json(
-      { error: "Google Drive is not connected for this session.", code: "OAUTH_REQUIRED" },
-      { status: 401 }
+  const cookieStore = await cookies();
+  const result = await executeWithOAuthToken({
+    existingAccessToken: cookieStore.get("google_drive_access_token")?.value,
+    refreshToken: cookieStore.get("google_drive_refresh_token")?.value,
+    config: getGoogleDriveOAuthConfig(new URL(request.url).origin),
+    notConnectedMessage: "Google Drive is not connected for this session.",
+    fallbackErrorMessage: "Failed to list Google Drive files",
+    run: (token) => listGoogleDriveFiles(token),
+  });
+
+  if (!result.ok) {
+    return applyTokenCookies(
+      NextResponse.json(
+        { error: result.error, ...(result.code ? { code: result.code } : {}) },
+        { status: result.status }
+      ),
+      result
     );
   }
 
-  try {
-    const files = await listGoogleDriveFiles(accessToken);
-    return applyRefreshedCookies(NextResponse.json({ provider: "google-drive", files }), refreshed);
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to list Google Drive files" },
-      { status: 502 }
-    );
-  }
+  return applyTokenCookies(
+    NextResponse.json({ provider: "google-drive", files: result.data }),
+    result
+  );
 }
 
 export async function POST(request: Request) {
@@ -88,37 +80,43 @@ export async function POST(request: Request) {
   const rateLimited = enforceRateLimit(ctx.userId);
   if (rateLimited) return rateLimited;
 
-  const { accessToken, refreshed } = await resolveGoogleDriveAccessToken(request);
-  if (!accessToken) {
-    return NextResponse.json(
-      { error: "Google Drive is not connected for this session.", code: "OAUTH_REQUIRED" },
-      { status: 401 }
-    );
-  }
-
   const body = (await request.json().catch(() => null)) as {
     name?: string;
     mimeType?: string;
     content?: string;
   } | null;
-  if (!body || typeof body.name !== "string" || typeof body.content !== "string") {
+  if (!body || typeof body.name !== "string" || !body.name.trim() || typeof body.content !== "string") {
     return NextResponse.json({ error: "name and content are required" }, { status: 400 });
   }
 
-  try {
-    const file = await uploadFileToGoogleDrive(accessToken, {
-      name: body.name.trim(),
-      mimeType: body.mimeType || "application/geo+json",
-      content: body.content,
-    });
-    return applyRefreshedCookies(
-      NextResponse.json({ provider: "google-drive", file }, { status: 201 }),
-      refreshed
-    );
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to export file to Google Drive" },
-      { status: 502 }
+  const filePayload = {
+    name: body.name.trim(),
+    mimeType: body.mimeType || "application/geo+json",
+    content: body.content,
+  };
+
+  const cookieStore = await cookies();
+  const result = await executeWithOAuthToken({
+    existingAccessToken: cookieStore.get("google_drive_access_token")?.value,
+    refreshToken: cookieStore.get("google_drive_refresh_token")?.value,
+    config: getGoogleDriveOAuthConfig(new URL(request.url).origin),
+    notConnectedMessage: "Google Drive is not connected for this session.",
+    fallbackErrorMessage: "Failed to export file to Google Drive",
+    run: (token) => uploadFileToGoogleDrive(token, filePayload),
+  });
+
+  if (!result.ok) {
+    return applyTokenCookies(
+      NextResponse.json(
+        { error: result.error, ...(result.code ? { code: result.code } : {}) },
+        { status: result.status }
+      ),
+      result
     );
   }
+
+  return applyTokenCookies(
+    NextResponse.json({ provider: "google-drive", file: result.data }, { status: 201 }),
+    result
+  );
 }

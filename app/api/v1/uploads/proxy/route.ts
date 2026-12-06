@@ -2,15 +2,45 @@ import crypto from "crypto";
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/store";
-import { getUploadGrant, storeUploadGrantPayload } from "@/lib/backend/protocol-store";
-
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+import {
+  getUploadGrant,
+  MAX_UPLOAD_BYTES,
+  storeUploadGrantPayload,
+} from "@/lib/backend/protocol-store";
 
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
   const bufB = Buffer.from(b, "utf8");
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function readBoundedBody(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; buffer: Buffer } | { ok: false }> {
+  if (!request.body) {
+    return { ok: true, buffer: Buffer.alloc(0) };
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return { ok: true, buffer: Buffer.concat(chunks, totalBytes) };
 }
 
 export async function PUT(request: Request) {
@@ -36,19 +66,28 @@ export async function PUT(request: Request) {
     });
   }
 
-  const contentLength = Number(request.headers.get("content-length") || "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_UPLOAD_BYTES) {
-    return apiV1Error("PAYLOAD_TOO_LARGE", "Upload exceeds the 20 MB maximum size limit.", 413, {
-      rateKey: ctx.userId,
-    });
+  const rawContentLength = request.headers.get("content-length");
+  if (rawContentLength !== null) {
+    const contentLength = Number(rawContentLength);
+    if (!Number.isFinite(contentLength) || contentLength < 0) {
+      return apiV1Error("INVALID_INPUT", "Invalid Content-Length header.", 400, {
+        rateKey: ctx.userId,
+      });
+    }
+    if (contentLength > MAX_UPLOAD_BYTES) {
+      return apiV1Error("PAYLOAD_TOO_LARGE", "Upload exceeds the 20 MB maximum size limit.", 413, {
+        rateKey: ctx.userId,
+      });
+    }
   }
 
-  const buffer = Buffer.from(await request.arrayBuffer());
-  if (buffer.byteLength > MAX_UPLOAD_BYTES) {
+  const readResult = await readBoundedBody(request, MAX_UPLOAD_BYTES);
+  if (!readResult.ok) {
     return apiV1Error("PAYLOAD_TOO_LARGE", "Upload exceeds the 20 MB maximum size limit.", 413, {
       rateKey: ctx.userId,
     });
   }
+  const { buffer } = readResult;
 
   const isText =
     grant.contentType.startsWith("text/") ||

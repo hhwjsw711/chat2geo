@@ -3,6 +3,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+
 export interface ChatTurnRecord {
   id: string;
   requestId: string;
@@ -453,13 +455,32 @@ export function hasProcessedPaddleEvent(eventId: string): boolean {
   return readStore().processedPaddleEventIds.includes(eventId);
 }
 
-export function markPaddleEventProcessed(eventId: string): void {
-  if (!eventId) return;
+/**
+ * Synchronously claims a Paddle webhook event_id before any async work runs,
+ * preventing concurrent deliveries of the same event from racing across awaits.
+ * Returns true if this caller claimed the event, false if already claimed/processed.
+ */
+export function claimPaddleEvent(eventId: string): boolean {
+  if (!eventId) return true;
   const data = readStore();
-  if (data.processedPaddleEventIds.includes(eventId)) return;
+  if (data.processedPaddleEventIds.includes(eventId)) return false;
   data.processedPaddleEventIds.push(eventId);
   if (data.processedPaddleEventIds.length > 500) {
     data.processedPaddleEventIds = data.processedPaddleEventIds.slice(-500);
   }
   writeStore(data);
+  return true;
+}
+
+export function releasePaddleEvent(eventId: string): void {
+  if (!eventId) return;
+  const data = readStore();
+  const idx = data.processedPaddleEventIds.indexOf(eventId);
+  if (idx === -1) return;
+  data.processedPaddleEventIds.splice(idx, 1);
+  writeStore(data);
+}
+
+export function markPaddleEventProcessed(eventId: string): void {
+  claimPaddleEvent(eventId);
 }

@@ -1,9 +1,7 @@
 import { hasScope, resolveRequestContext } from "@/lib/backend/auth";
 import { apiV1Error, apiV1Json, enforceRateLimit } from "@/lib/backend/api-response";
 import { flushSupabaseSyncs } from "@/lib/backend/store";
-import { createUploadGrant } from "@/lib/backend/protocol-store";
-
-const MAX_GRANT_BYTES = 100 * 1024 * 1024; // 100 MB
+import { createUploadGrant, MAX_UPLOAD_BYTES } from "@/lib/backend/protocol-store";
 
 export async function POST(request: Request) {
   const ctx = await resolveRequestContext(request);
@@ -35,10 +33,15 @@ export async function POST(request: Request) {
     });
   }
   const sizeBytes = Number(body?.size_bytes ?? body?.sizeBytes ?? 0);
-  if (!Number.isFinite(sizeBytes) || sizeBytes < 0 || sizeBytes > MAX_GRANT_BYTES) {
-    return apiV1Error("FILE_TOO_LARGE", "size_bytes must be between 0 and 104857600.", 400, {
-      rateKey: ctx.userId,
-    });
+  if (!Number.isFinite(sizeBytes) || sizeBytes < 0 || sizeBytes > MAX_UPLOAD_BYTES) {
+    return apiV1Error(
+      "FILE_TOO_LARGE",
+      `size_bytes must be between 0 and ${MAX_UPLOAD_BYTES}.`,
+      400,
+      {
+        rateKey: ctx.userId,
+      }
+    );
   }
 
   const contentType =

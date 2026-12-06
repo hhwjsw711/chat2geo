@@ -194,20 +194,152 @@ test("Paddle Billing v2 HMAC-SHA256 webhook verification enforces signature and 
   );
 });
 
-test("OAuth CSRF state generator, constant-time verifier, and refresh helper work for Google Drive & OneDrive", async () => {
-  const { generateOAuthState, verifyOAuthState, refreshOAuthAccessToken } = await import(
-    "../lib/integrations/oauth.ts"
-  );
+test("OAuth CSRF state, token refresh, 401 retry, and error-path cookie preservation work for Google Drive & OneDrive", async () => {
+  const {
+    computeAccessTokenCookieMaxAge,
+    executeWithOAuthToken,
+    generateOAuthState,
+    OAuthUpstreamError,
+    refreshOAuthAccessToken,
+    verifyOAuthState,
+  } = await import("../lib/integrations/oauth.ts");
+
   const state = generateOAuthState();
   assert.ok(state.length >= 32, "OAuth state should have strong entropy");
   assert.equal(verifyOAuthState(state, state), true);
   assert.equal(verifyOAuthState(state, state + "x"), false);
   assert.equal(verifyOAuthState(null, state), false);
   assert.equal(verifyOAuthState("", ""), false);
-  assert.equal(typeof refreshOAuthAccessToken, "function");
+
+  assert.equal(computeAccessTokenCookieMaxAge(3600), 3540);
+  assert.equal(computeAccessTokenCookieMaxAge(120), 60);
+  assert.equal(computeAccessTokenCookieMaxAge(30), 15);
+  assert.equal(computeAccessTokenCookieMaxAge(undefined), 3540);
+
+  const googleConfig = {
+    provider: "google-drive",
+    clientId: "goog-client",
+    clientSecret: "goog-secret",
+    redirectUri: "http://localhost:3000/api/auth/google-drive/callback",
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/drive.file"],
+  };
+  const oneDriveConfig = {
+    provider: "microsoft-onedrive",
+    clientId: "ms-client",
+    clientSecret: "ms-secret",
+    redirectUri: "http://localhost:3000/api/auth/onedrive/callback",
+    authorizeUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    tokenUrl: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    scopes: ["Files.ReadWrite", "User.Read", "offline_access"],
+  };
+
+  const origFetch = globalThis.fetch;
+  const captured = [];
+  globalThis.fetch = async (url, init) => {
+    captured.push({ url: String(url), body: String(init?.body ?? "") });
+    if (String(url).includes("oauth2.googleapis.com")) {
+      return new Response(
+        JSON.stringify({ access_token: "goog_new_access", expires_in: 3600 }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }
+    if (String(url).includes("login.microsoftonline.com")) {
+      const form = new URLSearchParams(String(init?.body ?? ""));
+      if (form.get("refresh_token") === "ms_revoked_rt") {
+        return new Response(
+          JSON.stringify({ error: "invalid_grant", error_description: "Refresh token expired" }),
+          { status: 400, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          access_token: "ms_new_access",
+          refresh_token: "ms_rotated_rt",
+          expires_in: 3600,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  try {
+    // 1. Direct refresh for Google Drive (no scope required)
+    const gToken = await refreshOAuthAccessToken(googleConfig, "goog_rt_1");
+    assert.equal(gToken.access_token, "goog_new_access");
+    const gForm = new URLSearchParams(captured[0].body);
+    assert.equal(gForm.get("grant_type"), "refresh_token");
+    assert.equal(gForm.get("refresh_token"), "goog_rt_1");
+    assert.equal(gForm.get("client_id"), "goog-client");
+    assert.equal(gForm.get("client_secret"), "goog-secret");
+
+    // 2. Direct refresh for OneDrive (must include scope & return rotated refresh_token)
+    const mToken = await refreshOAuthAccessToken(oneDriveConfig, "ms_rt_1");
+    assert.equal(mToken.access_token, "ms_new_access");
+    assert.equal(mToken.refresh_token, "ms_rotated_rt");
+    const mForm = new URLSearchParams(captured[1].body);
+    assert.equal(mForm.get("grant_type"), "refresh_token");
+    assert.equal(mForm.get("refresh_token"), "ms_rt_1");
+    assert.equal(mForm.get("scope"), "Files.ReadWrite User.Read offline_access");
+
+    // 3. Stale access token gets 401 -> automatically refreshes and retries once
+    const usedTokens = [];
+    const retryResult = await executeWithOAuthToken({
+      existingAccessToken: "stale_access",
+      refreshToken: "goog_rt_1",
+      config: googleConfig,
+      notConnectedMessage: "Google Drive not connected",
+      fallbackErrorMessage: "Failed",
+      run: async (tok) => {
+        usedTokens.push(tok);
+        if (tok === "stale_access") {
+          throw new OAuthUpstreamError("Google Drive list failed (401)", 401);
+        }
+        return ["file1.geojson"];
+      },
+    });
+    assert.equal(retryResult.ok, true);
+    assert.deepEqual(usedTokens, ["stale_access", "goog_new_access"]);
+    assert.equal(retryResult.refreshed?.access_token, "goog_new_access");
+
+    // 4. Refresh succeeds then upstream fails with 503 -> rotated refresh_token is still returned for cookie persistence
+    const errWithRotated = await executeWithOAuthToken({
+      existingAccessToken: null,
+      refreshToken: "ms_rt_1",
+      config: oneDriveConfig,
+      notConnectedMessage: "OneDrive not connected",
+      fallbackErrorMessage: "Failed",
+      run: async () => {
+        throw new OAuthUpstreamError("OneDrive list failed (503)", 503);
+      },
+    });
+    assert.equal(errWithRotated.ok, false);
+    assert.equal(errWithRotated.status, 502);
+    assert.equal(errWithRotated.refreshed?.refresh_token, "ms_rotated_rt");
+
+    // 5. Stale access token + revoked refresh token -> 401 OAUTH_REQUIRED and clears stale cookie
+    const revokedResult = await executeWithOAuthToken({
+      existingAccessToken: "stale_ms_access",
+      refreshToken: "ms_revoked_rt",
+      config: oneDriveConfig,
+      notConnectedMessage: "OneDrive not connected",
+      fallbackErrorMessage: "Failed",
+      run: async () => {
+        throw new OAuthUpstreamError("OneDrive list failed (401)", 401);
+      },
+    });
+    assert.equal(revokedResult.ok, false);
+    assert.equal(revokedResult.status, 401);
+    assert.equal(revokedResult.code, "OAUTH_REQUIRED");
+    assert.equal(revokedResult.clearAccessToken, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
-test("Paddle webhook deduplicates retried event_id without double-crediting", async () => {
+test("Paddle webhook deduplicates sequential AND concurrent event_id deliveries without double-crediting", async () => {
   const os = await import("node:os");
   const prevDir = process.env.CHAT2GEO_DATA_DIR;
   const prevSecret = process.env.PADDLE_WEBHOOK_SECRET;
@@ -219,26 +351,24 @@ test("Paddle webhook deduplicates retried event_id without double-crediting", as
     const { POST } = await import("../app/api/billing/paddle/webhook/route.ts");
     const { getUsageSummary } = await import("../lib/backend/store.ts");
     const userId = "00000000-0000-4000-8000-000000000099";
-    const before = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
 
-    const payload = JSON.stringify({
-      event_id: "evt_01_duplicate_credit_test",
-      event_type: "transaction.completed",
-      data: {
-        id: "txn_01_dup",
-        customer_id: "ctm_01_dup",
-        status: "completed",
-        custom_data: { userId, creditPack: 50 },
-      },
-    });
-    const ts = Math.floor(Date.now() / 1000);
-    const sig = crypto
-      .createHmac("sha256", process.env.PADDLE_WEBHOOK_SECRET)
-      .update(`${ts}:${payload}`)
-      .digest("hex");
-
-    const makeReq = () =>
-      new Request("http://localhost:3000/api/billing/paddle/webhook", {
+    const buildSignedRequest = (eventId) => {
+      const payload = JSON.stringify({
+        event_id: eventId,
+        event_type: "transaction.completed",
+        data: {
+          id: `txn_${eventId}`,
+          customer_id: "ctm_01_dup",
+          status: "completed",
+          custom_data: { userId, creditPack: 50 },
+        },
+      });
+      const ts = Math.floor(Date.now() / 1000);
+      const sig = crypto
+        .createHmac("sha256", process.env.PADDLE_WEBHOOK_SECRET)
+        .update(`${ts}:${payload}`)
+        .digest("hex");
+      return new Request("http://localhost:3000/api/billing/paddle/webhook", {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -246,29 +376,114 @@ test("Paddle webhook deduplicates retried event_id without double-crediting", as
         },
         body: payload,
       });
+    };
 
-    const first = await POST(makeReq());
-    assert.equal(first.status, 200);
-    const firstJson = await first.json();
-    assert.equal(firstJson.received, true);
-    assert.equal(firstJson.duplicate, undefined);
+    // Concurrent race test: Promise.all on identical event_id must credit only once
+    const beforeRace = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
+    const [raceA, raceB] = await Promise.all([
+      POST(buildSignedRequest("evt_race_01")),
+      POST(buildSignedRequest("evt_race_01")),
+    ]);
+    assert.equal(raceA.status, 200);
+    assert.equal(raceB.status, 200);
+    const [jsonA, jsonB] = await Promise.all([raceA.json(), raceB.json()]);
+    const dupFlags = [Boolean(jsonA.duplicate), Boolean(jsonB.duplicate)].sort();
+    assert.deepEqual(dupFlags, [false, true], "Exactly one concurrent delivery must be marked duplicate");
+    const afterRace = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
+    assert.equal(afterRace, beforeRace + 50, "Concurrent duplicate webhook must credit +50 once, not +100");
 
-    const afterFirst = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
-    assert.equal(afterFirst, before + 50, "First delivery must credit +50");
-
-    const second = await POST(makeReq());
-    assert.equal(second.status, 200);
-    const secondJson = await second.json();
-    assert.equal(secondJson.received, true);
-    assert.equal(secondJson.duplicate, true);
-
-    const afterSecond = getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit;
-    assert.equal(afterSecond, afterFirst, "Retried event_id must NOT double-credit");
+    // Sequential retry test
+    const replay = await POST(buildSignedRequest("evt_race_01"));
+    assert.equal(replay.status, 200);
+    const replayJson = await replay.json();
+    assert.equal(replayJson.duplicate, true);
+    assert.equal(
+      getUsageSummary(userId, "USER", "Essentials").analysisCreditsLimit,
+      afterRace,
+      "Sequential retried event_id must NOT double-credit"
+    );
   } finally {
     if (prevDir === undefined) delete process.env.CHAT2GEO_DATA_DIR;
     else process.env.CHAT2GEO_DATA_DIR = prevDir;
     if (prevSecret === undefined) delete process.env.PADDLE_WEBHOOK_SECRET;
     else process.env.PADDLE_WEBHOOK_SECRET = prevSecret;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Upload grants and streaming proxy share the 20 MB cap and abort oversized chunked bodies early", async () => {
+  const os = await import("node:os");
+  const prevDir = process.env.CHAT2GEO_DATA_DIR;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "chat2geo-upload-cap-"));
+  process.env.CHAT2GEO_DATA_DIR = tmpDir;
+
+  try {
+    const { POST: createGrant } = await import("../app/api/v1/uploads/grants/route.ts");
+    const { PUT: putProxy } = await import("../app/api/v1/uploads/proxy/route.ts");
+
+    // 1. Grant route rejects 50 MB upfront (matches 20 MB proxy limit)
+    const oversizedGrantRes = await createGrant(
+      new Request("http://localhost:3000/api/v1/uploads/grants", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          file_name: "too-big.geojson",
+          content_type: "application/geo+json",
+          size_bytes: 50 * 1024 * 1024,
+        }),
+      })
+    );
+    assert.equal(oversizedGrantRes.status, 400);
+    const oversizedGrantJson = await oversizedGrantRes.json();
+    assert.equal(oversizedGrantJson.error?.code, "FILE_TOO_LARGE");
+
+    // 2. Valid grant succeeds
+    const okGrantRes = await createGrant(
+      new Request("http://localhost:3000/api/v1/uploads/grants", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          file_name: "stream-test.bin",
+          content_type: "application/octet-stream",
+          size_bytes: 1024,
+        }),
+      })
+    );
+    assert.equal(okGrantRes.status, 201);
+    const okGrantJson = await okGrantRes.json();
+    const uploadUrl = okGrantJson.upload_url;
+    assert.ok(typeof uploadUrl === "string" && uploadUrl.includes("/api/v1/uploads/proxy"));
+
+    // 3. Chunked stream (no Content-Length) exceeding 20 MB aborts early before producing all chunks
+    let producedChunks = 0;
+    const totalScheduledChunks = 40; // 40 * 1 MB = 40 MB if unbounded
+    const chunkedStream = new ReadableStream({
+      pull(controller) {
+        if (producedChunks >= totalScheduledChunks) {
+          controller.close();
+          return;
+        }
+        producedChunks += 1;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+
+    const chunkedReq = new Request(uploadUrl, {
+      method: "PUT",
+      body: chunkedStream,
+      duplex: "half",
+    });
+    const proxyRes = await putProxy(chunkedReq);
+    assert.equal(proxyRes.status, 413);
+    const proxyJson = await proxyRes.json();
+    assert.equal(proxyJson.error?.code, "PAYLOAD_TOO_LARGE");
+    assert.ok(
+      producedChunks <= 22,
+      `Expected early stream abort around 21 MB, but read ${producedChunks} MB`
+    );
+  } finally {
+    if (prevDir === undefined) delete process.env.CHAT2GEO_DATA_DIR;
+    else process.env.CHAT2GEO_DATA_DIR = prevDir;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

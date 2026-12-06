@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { flushSupabaseSyncs, updateSelfHostedBilling } from "@/lib/backend/store";
 import {
-  hasProcessedPaddleEvent,
-  markPaddleEventProcessed,
+  claimPaddleEvent,
+  releasePaddleEvent,
   setPaddleCustomerId,
 } from "@/lib/backend/protocol-store";
 import { getPaddleConfig, verifyPaddleWebhookSignature } from "@/lib/billing/paddle";
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   const eventId = typeof event.event_id === "string" ? event.event_id.trim() : "";
   const eventType = event.event_type ?? "";
-  if (eventId && hasProcessedPaddleEvent(eventId)) {
+  if (eventId && !claimPaddleEvent(eventId)) {
     return NextResponse.json({ received: true, duplicate: true, eventId, eventType });
   }
 
@@ -60,47 +60,53 @@ export async function POST(request: Request) {
   const customerId =
     typeof event.data?.customer_id === "string" ? event.data.customer_id : null;
 
-  if (userId && customerId) {
-    setPaddleCustomerId(userId, customerId);
-  }
+  let shouldFlush = false;
+  try {
+    if (userId && customerId) {
+      setPaddleCustomerId(userId, customerId);
+    }
 
-  if (userId) {
-    if (
-      eventType === "subscription.activated" ||
-      eventType === "subscription.updated"
-    ) {
-      const plan =
-        custom?.plan === "Pro" || custom?.plan === "Enterprise"
-          ? custom.plan
-          : "Essentials";
-      updateSelfHostedBilling(userId, { plan });
-      await flushSupabaseSyncs();
-    } else if (eventType === "subscription.canceled") {
-      updateSelfHostedBilling(userId, { plan: "Trial" });
-      await flushSupabaseSyncs();
-    } else if (eventType === "transaction.completed") {
-      const addCredits =
-        typeof custom?.creditPack === "number" && custom.creditPack > 0
-          ? custom.creditPack
-          : 0;
-      const plan =
-        custom?.plan === "Essentials" ||
-        custom?.plan === "Pro" ||
-        custom?.plan === "Enterprise"
-          ? custom.plan
-          : undefined;
-      if (addCredits > 0 || plan) {
-        updateSelfHostedBilling(userId, {
-          ...(plan ? { plan } : {}),
-          ...(addCredits > 0 ? { addAnalysisCredits: addCredits } : {}),
-        });
-        await flushSupabaseSyncs();
+    if (userId) {
+      if (
+        eventType === "subscription.activated" ||
+        eventType === "subscription.updated"
+      ) {
+        const plan =
+          custom?.plan === "Pro" || custom?.plan === "Enterprise"
+            ? custom.plan
+            : "Essentials";
+        updateSelfHostedBilling(userId, { plan });
+        shouldFlush = true;
+      } else if (eventType === "subscription.canceled") {
+        updateSelfHostedBilling(userId, { plan: "Trial" });
+        shouldFlush = true;
+      } else if (eventType === "transaction.completed") {
+        const addCredits =
+          typeof custom?.creditPack === "number" && custom.creditPack > 0
+            ? custom.creditPack
+            : 0;
+        const plan =
+          custom?.plan === "Essentials" ||
+          custom?.plan === "Pro" ||
+          custom?.plan === "Enterprise"
+            ? custom.plan
+            : undefined;
+        if (addCredits > 0 || plan) {
+          updateSelfHostedBilling(userId, {
+            ...(plan ? { plan } : {}),
+            ...(addCredits > 0 ? { addAnalysisCredits: addCredits } : {}),
+          });
+          shouldFlush = true;
+        }
       }
     }
+  } catch (err) {
+    if (eventId) releasePaddleEvent(eventId);
+    throw err;
   }
 
-  if (eventId) {
-    markPaddleEventProcessed(eventId);
+  if (shouldFlush) {
+    await flushSupabaseSyncs();
   }
 
   return NextResponse.json({ received: true, eventId: eventId || null, eventType });

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isSessionAuth, resolveRequestContext } from "@/lib/backend/auth";
 import { flushSupabaseSyncs, upsertUserIntegration } from "@/lib/backend/store";
 import {
+  computeAccessTokenCookieMaxAge,
   exchangeAuthorizationCode,
   fetchGoogleAccountEmail,
   getGoogleDriveOAuthConfig,
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: Math.max(300, Number(token.expires_in ?? 3600)),
+      maxAge: computeAccessTokenCookieMaxAge(token.expires_in),
     });
     if (token.refresh_token) {
       response.cookies.set("google_drive_refresh_token", token.refresh_token, {
