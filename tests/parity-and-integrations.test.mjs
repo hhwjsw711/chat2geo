@@ -526,3 +526,85 @@ test("Upload grants and streaming proxy share the 20 MB cap and abort oversized 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("/api/sendfeedback dispatches via Resend when RESEND_API_KEY + RECIPIENT_EMAIL are set and falls back cleanly", async () => {
+  const prevEnv = {
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    RECIPIENT_EMAIL: process.env.RECIPIENT_EMAIL,
+    SENDER_EMAIL: process.env.SENDER_EMAIL,
+    MAILGUN_API_KEY: process.env.MAILGUN_API_KEY,
+    MAILGUN_DOMAIN: process.env.MAILGUN_DOMAIN,
+  };
+  const origFetch = globalThis.fetch;
+
+  try {
+    const { POST: sendFeedback } = await import("../app/(main)/api/sendfeedback/route.ts");
+
+    // 1. Resend configured (no SENDER_EMAIL -> defaults to onboarding@resend.dev)
+    process.env.RESEND_API_KEY = "re_test_key_123";
+    process.env.RECIPIENT_EMAIL = "owner@example.com";
+    delete process.env.SENDER_EMAIL;
+    delete process.env.MAILGUN_API_KEY;
+    delete process.env.MAILGUN_DOMAIN;
+
+    let capturedUrl = "";
+    let capturedHeaders = null;
+    let capturedBody = null;
+    globalThis.fetch = async (url, init) => {
+      capturedUrl = String(url);
+      capturedHeaders = init?.headers ?? null;
+      capturedBody = JSON.parse(String(init?.body ?? "{}"));
+      return new Response(JSON.stringify({ id: "email_123" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const okRes = await sendFeedback(
+      new Request("http://localhost:3000/api/sendfeedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ category: "Bug", message: "Resend test message" }),
+      })
+    );
+    assert.equal(okRes.status, 200);
+    const okJson = await okRes.json();
+    assert.deepEqual(okJson, { submitted: true, delivery: "email", provider: "resend" });
+    assert.equal(capturedUrl, "https://api.resend.com/emails");
+    assert.equal(capturedHeaders?.Authorization, "Bearer re_test_key_123");
+    assert.equal(capturedBody?.from, "GeoRetina AI <onboarding@resend.dev>");
+    assert.deepEqual(capturedBody?.to, ["owner@example.com"]);
+    assert.match(capturedBody?.subject, /Bug/);
+
+    // 2. Resend API error returns 502
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ message: "Invalid API key" }), { status: 403 });
+    const failRes = await sendFeedback(
+      new Request("http://localhost:3000/api/sendfeedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "Should trigger 502" }),
+      })
+    );
+    assert.equal(failRes.status, 502);
+
+    // 3. Unconfigured falls back cleanly to recorded
+    delete process.env.RESEND_API_KEY;
+    const recRes = await sendFeedback(
+      new Request("http://localhost:3000/api/sendfeedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "Fallback log test" }),
+      })
+    );
+    assert.equal(recRes.status, 200);
+    assert.deepEqual(await recRes.json(), { submitted: true, delivery: "recorded" });
+  } finally {
+    globalThis.fetch = origFetch;
+    for (const [key, val] of Object.entries(prevEnv)) {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    }
+  }
+});
+
