@@ -57,7 +57,6 @@ export async function createPaddleTransaction(params: {
   creditPack?: 50 | 200 | 500;
   successUrl: string;
 }): Promise<PaddleTransactionResult> {
-  const isPublicHttps = /^https:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(params.successUrl);
   const res = await fetch(`${params.config.baseUrl}/transactions`, {
     method: "POST",
     headers: {
@@ -67,7 +66,6 @@ export async function createPaddleTransaction(params: {
     body: JSON.stringify({
       items: [{ price_id: params.priceId, quantity: 1 }],
       collection_mode: "automatic",
-      ...(isPublicHttps ? { checkout: { url: params.successUrl } } : {}),
       custom_data: {
         userId: params.userId,
         email: params.email,

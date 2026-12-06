@@ -192,6 +192,45 @@ test("Paddle Billing v2 HMAC-SHA256 webhook verification enforces signature and 
     false,
     "Missing signature header must fail"
   );
+
+  // Also ensure createPaddleTransaction does NOT pass successUrl as checkout.url
+  // (which fails Paddle domain approval on public HTTPS hosts before Paddle.js overlay opens)
+  const { createPaddleTransaction } = await import("../lib/billing/paddle.ts");
+  const origFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(
+      JSON.stringify({
+        data: { id: "txn_test_overlay", status: "draft", checkout: { url: "https://app.chat2geo.com?_ptxn=txn_test_overlay" } },
+      }),
+      { status: 201, headers: { "content-type": "application/json" } }
+    );
+  };
+  try {
+    const tx = await createPaddleTransaction({
+      config: {
+        apiKey: "pdl_sdbx_apikey_test",
+        environment: "sandbox",
+        baseUrl: "https://sandbox-api.paddle.com",
+        clientToken: "test_token",
+        webhookSecret: secret,
+      },
+      priceId: "pri_test_pro",
+      userId: "user_1",
+      email: "user@example.com",
+      plan: "Pro",
+      successUrl: "https://app.chat2geo.com/usage?checkout=success",
+    });
+    assert.equal(tx.transactionId, "txn_test_overlay");
+    assert.equal(
+      capturedBody?.checkout,
+      undefined,
+      "createPaddleTransaction must omit checkout.url so unapproved domains do not 400"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 test("OAuth CSRF state, token refresh, 401 retry, and error-path cookie preservation work for Google Drive & OneDrive", async () => {

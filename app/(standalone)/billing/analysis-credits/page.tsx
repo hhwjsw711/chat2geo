@@ -94,6 +94,8 @@ export default function AnalysisCreditsPage() {
         successUrl?: string;
         clientToken?: string | null;
         environment?: "sandbox" | "production";
+        error?: string;
+        code?: string;
       };
 
       if (paddleRes.ok && paddleData.mode === "paddle" && paddleData.transactionId) {
@@ -108,6 +110,16 @@ export default function AnalysisCreditsPage() {
           toast.success(`Opened Paddle checkout for ${credits} credits (${price}).`);
           return;
         }
+        toast.error("Paddle checkout overlay could not be initialized. Check NEXT_PUBLIC_PADDLE_CLIENT_TOKEN.");
+        return;
+      }
+
+      if (paddleData.code !== "PADDLE_NOT_CONFIGURED") {
+        toast.error(
+          paddleData.error ||
+            `Unable to start Paddle checkout for ${credits} credits (HTTP ${paddleRes.status}).`
+        );
+        return;
       }
 
       const res = await fetch("/api/v1/billing", {
