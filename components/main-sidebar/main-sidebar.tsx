@@ -450,8 +450,8 @@ export default function MainSidebar() {
 
           {/* PROJECTS section (hidden when collapsed) */}
           {!isSidebarCollapsed && (
-            <ScrollArea className="mt-6 min-h-0 flex-1">
-              <div className="pb-4 pr-3">
+            <ScrollArea className="mt-6 min-h-0 flex-1 [&>[data-radix-scroll-area-viewport]>div]:!block [&>[data-radix-scroll-area-viewport]>div]:min-w-0">
+              <div className="w-full min-w-0 pb-4 pr-3">
                 <div className="group/proj-hdr mb-3 last:mb-0">
                   <div
                     aria-hidden="false"
@@ -669,17 +669,10 @@ export default function MainSidebar() {
                                           }`}
                                         >
                                           <span
-                                            className="block min-w-0 flex-1 overflow-hidden whitespace-nowrap"
-                                            style={{
-                                              maskImage:
-                                                "linear-gradient(to right, black calc(100% - 1.25rem), transparent)",
-                                              WebkitMaskImage:
-                                                "linear-gradient(to right, black calc(100% - 1.25rem), transparent)",
-                                            }}
+                                            title={c.title}
+                                            className="block min-w-0 flex-1 truncate"
                                           >
-                                            <span className="inline-block w-max">
-                                              {c.title}
-                                            </span>
+                                            {c.title}
                                           </span>
                                         </button>
                                         <div

@@ -218,7 +218,7 @@ export default function SignupPage() {
                 </Button>
               </form>
 
-              <p className="px-8 text-center text-sm text-muted-foreground">
+              <p className="px-2 text-center text-sm text-muted-foreground">
                 注册即表示您同意我们的
                 <button
                   type="button"

@@ -190,13 +190,13 @@ export default function UsagePage() {
                     当前套餐及计费周期
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 sm:justify-end">
                   <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))]">
-                    <span className="text-xs font-semibold tracking-wide text-foreground">
+                    <span className="whitespace-nowrap text-xs font-semibold tracking-wide text-foreground">
                       {displayPlanLabel}
                     </span>
                   </div>
-                  <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:text-blue-300">
+                  <div className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-semibold tracking-wide whitespace-nowrap text-blue-600 dark:text-blue-300">
                     {isTrialView ? "试用中" : "生效中"}
                   </div>
                 </div>
@@ -222,11 +222,11 @@ export default function UsagePage() {
                       }}
                     />
                   </div>
-                  <div className="flex justify-between text-xs text-muted-foreground mt-2 tabular-nums">
-                    <span>
+                  <div className="flex justify-between gap-2 text-xs text-muted-foreground mt-2 tabular-nums">
+                    <span className="whitespace-nowrap">
                       {formatShortMonthDayUtc(periodStats?.startIso || licenseStart)}
                     </span>
-                    <span>
+                    <span className="whitespace-nowrap">
                       {formatShortMonthDayUtc(periodStats?.endIso || licenseEnd)}
                     </span>
                   </div>
@@ -242,7 +242,7 @@ export default function UsagePage() {
                       strokeWidth={1.5}
                       className="text-muted-foreground shrink-0"
                     />
-                    <div className="text-lg font-semibold text-foreground tabular-nums">
+                    <div className="text-base sm:text-lg font-semibold text-foreground tabular-nums whitespace-nowrap">
                       {formatFullDateUtc(periodStats?.startIso || licenseStart)}
                     </div>
                   </div>
@@ -258,7 +258,7 @@ export default function UsagePage() {
                       strokeWidth={1.5}
                       className="text-muted-foreground shrink-0"
                     />
-                    <div className="text-lg font-semibold text-foreground tabular-nums">
+                    <div className="text-base sm:text-lg font-semibold text-foreground tabular-nums whitespace-nowrap">
                       {formatFullDateUtc(periodStats?.endIso || licenseEnd)}
                     </div>
                   </div>

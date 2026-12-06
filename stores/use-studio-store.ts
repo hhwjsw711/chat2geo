@@ -189,8 +189,22 @@ export const useStudioStore = create<StudioState>((set) => ({
     })),
   setMapReady: (mapReady) => set({ mapReady }),
 
-  setContentsOpen: (contentsOpen) => set({ contentsOpen }),
-  setDockOpen: (dockOpen) => set({ dockOpen }),
+  setContentsOpen: (contentsOpen) =>
+    set((s) => ({
+      contentsOpen,
+      dockOpen:
+        contentsOpen && typeof window !== "undefined" && window.innerWidth < 768
+          ? false
+          : s.dockOpen,
+    })),
+  setDockOpen: (dockOpen) =>
+    set((s) => ({
+      dockOpen,
+      contentsOpen:
+        dockOpen && typeof window !== "undefined" && window.innerWidth < 768
+          ? false
+          : s.contentsOpen,
+    })),
   setDockTab: (dockTab) => set({ dockTab }),
   setAttributeTableOpen: (attributeTableOpen) => set({ attributeTableOpen }),
   setContentsWidthPct: (pct) =>
@@ -198,15 +212,19 @@ export const useStudioStore = create<StudioState>((set) => ({
   setDockWidthPct: (pct) =>
     set({ dockWidthPct: Math.max(16, Math.min(48, pct)) }),
   resetLayout: (mode = "full") =>
-    set((s) => ({
-      ribbonCollapsed: false,
-      contentsOpen: mode === "full" || s.layers.length > 0,
-      dockOpen: true,
-      dockTab: "geoprocessing",
-      attributeTableOpen: false,
-      contentsWidthPct: mode === "embedded" ? 22 : 18,
-      dockWidthPct: mode === "embedded" ? (s.layers.length > 0 ? 34 : 38) : 25,
-    })),
+    set((s) => {
+      const isCompact =
+        typeof window !== "undefined" && window.innerWidth < 768;
+      return {
+        ribbonCollapsed: false,
+        contentsOpen: isCompact ? false : mode === "full" || s.layers.length > 0,
+        dockOpen: !isCompact,
+        dockTab: "geoprocessing",
+        attributeTableOpen: false,
+        contentsWidthPct: mode === "embedded" ? 22 : 18,
+        dockWidthPct: mode === "embedded" ? (s.layers.length > 0 ? 34 : 38) : 25,
+      };
+    }),
 
   setBasemap: (basemap) => set({ basemap }),
   setBasemapVisible: (basemapVisible) => set({ basemapVisible }),
@@ -265,11 +283,15 @@ export const useStudioStore = create<StudioState>((set) => ({
 
   setActiveToolId: (activeToolId) => set({ activeToolId }),
   openToolInDock: (toolId) =>
-    set({
+    set((s) => ({
       dockOpen: true,
       dockTab: "geoprocessing",
       activeToolId: toolId,
-    }),
+      contentsOpen:
+        typeof window !== "undefined" && window.innerWidth < 768
+          ? false
+          : s.contentsOpen,
+    })),
   addJob: (job) => set((s) => ({ jobs: [job, ...s.jobs] })),
   updateJob: (id, patch) =>
     set((s) => ({

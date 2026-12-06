@@ -290,7 +290,7 @@ export default function TasksPage() {
   };
 
   const tabButtonClass =
-    "inline-flex cursor-pointer items-center justify-center whitespace-nowrap px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground group/tab gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground";
+    "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap px-2 py-1.5 text-xs font-medium sm:px-3 sm:text-sm ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground group/tab gap-1 sm:gap-1.5 rounded-md border border-transparent data-[state=active]:border-foreground/[0.12] data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/10 data-[state=inactive]:hover:bg-foreground/5 data-[state=inactive]:hover:text-foreground";
 
   const outcomeLabel = `${OUTCOME_LABELS[outcomeFilter]}（${outcomeCounts[outcomeFilter]}）`;
 
@@ -305,7 +305,7 @@ export default function TasksPage() {
             : "var(--sidebar-expanded-width)",
         }}
       >
-        <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-6 pt-10 pb-12">
+        <div className="container mx-auto flex min-h-screen max-w-6xl flex-col px-4 pt-10 pb-12 sm:px-6">
           <h1 className="mb-2 text-2xl font-bold">定时任务</h1>
           <p className="mb-4 text-sm text-muted-foreground">
             追踪您的分析任务以及定时调度计划。
@@ -423,7 +423,7 @@ export default function TasksPage() {
               <div
                 role="tablist"
                 aria-orientation="horizontal"
-                className="inline-flex h-10 items-center justify-center border border-border bg-muted p-1 text-muted-foreground rounded-lg"
+                className="inline-flex h-10 max-w-full items-center overflow-x-auto border border-border bg-muted p-1 text-muted-foreground rounded-lg"
               >
                 <button
                   type="button"

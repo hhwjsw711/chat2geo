@@ -65,16 +65,16 @@ export function AuthBrandingPanel() {
           </div>
 
           {/* Incoming Geospatial Prompt Flows */}
-          <div className="absolute left-[8%] top-[42%] text-xs text-blue-400/80 font-mono animate-text-flow-1">
+          <div className="absolute left-[4%] top-[42%] text-xs text-blue-400/80 font-mono whitespace-nowrap animate-text-flow-1">
             绘制地表覆盖分布
           </div>
-          <div className="absolute left-[6%] top-[45%] text-xs text-blue-400/80 font-mono animate-text-flow-2">
+          <div className="absolute left-[3%] top-[46%] text-xs text-blue-400/80 font-mono whitespace-nowrap animate-text-flow-2">
             监测森林植被流失
           </div>
-          <div className="absolute left-[10%] top-[48%] text-xs text-blue-400/80 font-mono animate-text-flow-3">
+          <div className="absolute left-[5%] top-[50%] text-xs text-blue-400/80 font-mono whitespace-nowrap animate-text-flow-3">
             评估区域气候风险
           </div>
-          <div className="absolute left-[7%] top-[54%] text-xs text-blue-400/80 font-mono animate-text-flow-4">
+          <div className="absolute left-[3.5%] top-[54%] text-xs text-blue-400/80 font-mono whitespace-nowrap animate-text-flow-4">
             分析大气污染状况
           </div>
 

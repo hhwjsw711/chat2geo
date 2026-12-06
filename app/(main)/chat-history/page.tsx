@@ -198,7 +198,7 @@ function ChatHistoryContent() {
           : "var(--sidebar-expanded-width)",
       }}
     >
-      <div className="container mx-auto flex h-full min-h-0 max-w-6xl flex-col px-6 pt-10 pb-3">
+      <div className="container mx-auto flex h-full min-h-0 max-w-6xl flex-col px-4 pt-10 pb-3 sm:px-6">
         <h1 className="text-2xl text-foreground font-bold mb-2">
           对话历史
         </h1>
@@ -343,7 +343,7 @@ function ChatHistoryContent() {
                 <table className="w-full caption-bottom text-sm mb-3">
                   <thead className="[&_tr]:border-b sticky top-0 z-10 bg-muted">
                     <tr className="border-b transition-colors hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)]">
-                      <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground [&:has([role=checkbox])]:pr-0 w-10">
+                      <th className="h-12 px-2.5 sm:px-4 text-left align-middle font-semibold bg-muted text-foreground [&:has([role=checkbox])]:pr-0 w-9 sm:w-10">
                         <Checkbox
                           aria-label="全选对话"
                           className="border-foreground/40 data-[state=checked]:bg-foreground data-[state=checked]:text-background"
@@ -357,10 +357,10 @@ function ChatHistoryContent() {
                           onCheckedChange={toggleSelectAll}
                         />
                       </th>
-                      <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground">
+                      <th className="h-12 px-2.5 sm:px-4 text-left align-middle font-semibold bg-muted text-foreground whitespace-nowrap">
                         标题
                       </th>
-                      <th className="h-12 px-4 text-left align-middle font-semibold bg-muted text-foreground w-[180px] sm:w-[220px] whitespace-nowrap">
+                      <th className="h-12 px-2.5 sm:px-4 text-left align-middle font-semibold bg-muted text-foreground w-[88px] sm:w-[160px] md:w-[200px] whitespace-nowrap">
                         创建时间
                       </th>
                     </tr>
@@ -379,7 +379,7 @@ function ChatHistoryContent() {
                           className="group cursor-pointer transition-colors data-[state=selected]:bg-muted hover:bg-[hsl(var(--hover))] dark:hover:bg-[hsl(240_2%_22%)] dark:data-[state=selected]:bg-muted"
                         >
                           <td
-                            className="p-4 align-middle text-foreground [&:has([role=checkbox])]:pr-0 w-10"
+                            className="px-2.5 sm:px-4 py-2 align-middle text-foreground [&:has([role=checkbox])]:pr-0 w-9 sm:w-10"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <Checkbox
@@ -389,7 +389,7 @@ function ChatHistoryContent() {
                               onCheckedChange={() => toggleSelectChat(chat.id)}
                             />
                           </td>
-                          <td className="p-4 align-middle text-foreground max-w-0">
+                          <td className="px-2.5 sm:px-4 py-2 align-middle text-foreground max-w-0">
                             <div className="flex items-center gap-2 min-w-0">
                               <span
                                 className="text-sm font-medium truncate leading-tight text-foreground cursor-pointer"
@@ -399,8 +399,8 @@ function ChatHistoryContent() {
                               </span>
                             </div>
                           </td>
-                          <td className="p-4 align-middle text-foreground whitespace-nowrap">
-                            <div className="text-sm tabular-nums">
+                          <td className="px-2.5 sm:px-4 py-2 align-middle text-foreground whitespace-nowrap">
+                            <div className="text-xs sm:text-sm tabular-nums text-muted-foreground sm:text-foreground">
                               {formatRelativeTime(
                                 chat.createdAt || chat.updatedAt,
                                 mounted,

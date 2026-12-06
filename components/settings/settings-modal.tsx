@@ -539,6 +539,31 @@ export default function SettingsModal() {
     closeSettings();
   };
 
+  const handleLogout = async () => {
+    handleCloseModal();
+    try {
+      if (typeof window !== "undefined") {
+        for (const key of Object.keys(window.localStorage)) {
+          if (
+            key.startsWith("georetina") ||
+            key.startsWith("chat2geo") ||
+            key.includes("workspace") ||
+            key.includes("studio")
+          ) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      await logout();
+    } catch {
+      router.push("/login");
+    }
+  };
+
   const licenseStats = mounted
     ? computeLicensePeriodStats(licenseStartDate, licenseEndDate)
     : null;
@@ -559,12 +584,54 @@ export default function SettingsModal() {
         if (!open) handleCloseModal();
       }}
     >
-      <DialogContent className="z-[12001] flex h-[70vh] max-w-4xl flex-col overflow-hidden border-0 bg-[hsl(var(--background-chat-area))] p-0 shadow-2xl sm:rounded-lg">
+      <DialogContent className="z-[12001] flex h-[min(680px,88vh)] w-[calc(100vw-1.5rem)] max-w-4xl flex-col overflow-hidden border-0 bg-[hsl(var(--background-chat-area))] p-0 shadow-2xl sm:rounded-lg">
         <DialogTitle className="sr-only">设置</DialogTitle>
-        <div className="flex h-full min-h-0">
-          {/* Left Navigation Rail */}
-          <div className="flex w-80 shrink-0 flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-6">
-            <div className="mb-8 flex items-center gap-3">
+        <div className="flex h-full min-h-0 flex-col md:flex-row">
+          {/* Mobile Top Navigation Bar */}
+          <div className="flex shrink-0 flex-col border-b border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] px-4 pt-4 pb-2.5 md:hidden">
+            <div className="mb-3 flex items-center justify-between pr-8">
+              <div>
+                <h1 className="text-base font-semibold leading-tight">设置</h1>
+                <p className="text-xs text-muted-foreground">
+                  自定义您的工作区体验
+                </p>
+              </div>
+              <form action={handleLogout}>
+                <button
+                  type="submit"
+                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[hsl(var(--sidebar-border))] px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                >
+                  <LogoutIcon size={13} className="-scale-x-100 shrink-0" />
+                  退出登录
+                </button>
+              </form>
+            </div>
+            <nav className="flex gap-1.5 overflow-x-auto pb-1">
+              {SETTINGS_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = settingsTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSettingsTab(item.id)}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-foreground/15 bg-foreground/10 text-foreground"
+                        : "border-transparent text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
+                    }`}
+                  >
+                    <Icon size={14} className="shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Desktop Left Navigation Rail */}
+          <div className="hidden md:flex md:w-72 lg:w-80 shrink-0 flex-col border-r border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] p-5">
+            <div className="mb-4 flex items-center gap-3">
               <div>
                 <h1 className="text-lg font-semibold">设置</h1>
                 <p className="text-xs text-muted-foreground">
@@ -573,8 +640,8 @@ export default function SettingsModal() {
               </div>
             </div>
 
-            <ScrollArea className="-mr-4 min-h-0 flex-1 pr-4">
-              <nav className="space-y-2">
+            <ScrollArea className="-mr-3 min-h-0 flex-1 pr-3">
+              <nav className="space-y-1.5">
                 {SETTINGS_NAV.map((item) => {
                   const Icon = item.icon;
                   const active = settingsTab === item.id;
@@ -583,17 +650,17 @@ export default function SettingsModal() {
                       key={item.id}
                       type="button"
                       onClick={() => setSettingsTab(item.id)}
-                      className={`flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-all duration-200 ${
+                      className={`flex w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-all duration-200 ${
                         active
                           ? "border-foreground/10 bg-foreground/10 text-foreground shadow-sm"
                           : "border-transparent text-foreground hover:bg-[hsl(var(--hover))]"
                       }`}
                     >
                       <div className="shrink-0">
-                        <Icon size={20} />
+                        <Icon size={19} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium">{item.label}</div>
+                        <div className="text-sm font-medium leading-snug">{item.label}</div>
                         <div className="truncate text-xs opacity-80">
                           {item.description}
                         </div>
@@ -605,31 +672,8 @@ export default function SettingsModal() {
             </ScrollArea>
 
             <form
-              action={async () => {
-                handleCloseModal();
-                try {
-                  if (typeof window !== "undefined") {
-                    for (const key of Object.keys(window.localStorage)) {
-                      if (
-                        key.startsWith("georetina") ||
-                        key.startsWith("chat2geo") ||
-                        key.includes("workspace") ||
-                        key.includes("studio")
-                      ) {
-                        window.localStorage.removeItem(key);
-                      }
-                    }
-                  }
-                } catch {
-                  // ignore storage errors
-                }
-                try {
-                  await logout();
-                } catch {
-                  router.push("/login");
-                }
-              }}
-              className="mt-4 border-t border-[hsl(var(--sidebar-border))] pt-4"
+              action={handleLogout}
+              className="mt-3 border-t border-[hsl(var(--sidebar-border))] pt-3"
             >
               <button
                 type="submit"
@@ -642,8 +686,8 @@ export default function SettingsModal() {
           </div>
 
           {/* Right Tab Content */}
-          <div className="flex flex-1 flex-col bg-[hsl(var(--background-chat-area))] min-w-0">
-            <ScrollArea className="min-h-0 flex-1 p-8">
+          <div className="flex flex-1 flex-col bg-[hsl(var(--background-chat-area))] min-h-0 min-w-0">
+            <ScrollArea className="min-h-0 flex-1 p-4 sm:p-6 md:p-8">
               <div className="space-y-8">
                 <div />
 

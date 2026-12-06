@@ -384,27 +384,26 @@ export default function KnowledgeBasePage() {
   return (
     <>
       <div
-        className="relative flex h-screen overflow-hidden grow transition-all duration-300 text-foreground"
+        className="relative flex h-screen flex-col md:flex-row overflow-hidden grow transition-all duration-300 text-foreground"
         style={{
           backgroundColor: "hsl(var(--background-chat-area))",
           marginLeft: sidebarOffset,
         }}
       >
-        {/* Left Document Groups Sidebar */}
+        {/* Left Document Groups Sidebar (top bar on mobile, sidebar on md+) */}
         <aside
-          className="w-56 lg:w-64 shrink-0 shadow-md pt-7 bg-[hsl(var(--background-sidebar))] dark:bg-[hsl(240,2%,20%)]"
-          style={{ borderRight: "1px solid hsl(var(--sidebar-border))" }}
+          className="w-full shrink-0 border-b border-[hsl(var(--sidebar-border))] bg-[hsl(var(--background-sidebar))] dark:bg-[hsl(240,2%,20%)] md:w-56 lg:w-64 md:border-b-0 md:border-r md:shadow-md md:pt-7"
         >
           <div
-            className="flex flex-col gap-2 px-4 py-4"
+            className="flex flex-col gap-2 px-4 py-3 md:py-4"
             style={{ borderBottom: "1px solid hsl(var(--sidebar-border))" }}
           >
             <button
               type="button"
               onClick={() => setAddingGroup((v) => !v)}
-              className="btn-gradient mx-auto flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all"
+              className="btn-gradient flex w-fit md:mx-auto cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 md:py-2 text-xs md:text-sm font-medium text-background transition-all"
             >
-              <PlusIcon size={14} strokeWidth={1.5} />
+              <PlusIcon size={14} strokeWidth={1.5} className="shrink-0" />
               新建分组
             </button>
             {addingGroup && (
@@ -418,7 +417,7 @@ export default function KnowledgeBasePage() {
                 />
                 <button
                   type="submit"
-                  className="h-8 cursor-pointer rounded-md bg-foreground px-2.5 text-xs font-medium text-background"
+                  className="h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-md bg-foreground px-2.5 text-xs font-medium text-background"
                 >
                   保存
                 </button>
@@ -426,29 +425,29 @@ export default function KnowledgeBasePage() {
             )}
           </div>
 
-          <nav className="overflow-y-auto h-full px-4 pt-4">
-            <ul className="space-y-1.5">
+          <nav className="overflow-x-auto md:overflow-y-auto md:h-full px-4 py-2.5 md:pt-4">
+            <ul className="flex flex-row gap-1.5 md:flex-col md:space-y-1.5 md:gap-0">
               <li
                 onClick={() => setSelectedGroupId(null)}
-                className={`group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 cursor-pointer transition-colors ${
+                className={`group flex shrink-0 items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-1.5 md:py-2 cursor-pointer transition-colors ${
                   selectedGroupId === null
                     ? "bg-foreground/10 text-foreground font-semibold"
                     : "text-muted-foreground"
                 }`}
               >
-                <div className="flex items-center">
+                <div className="flex items-center whitespace-nowrap">
                   <FolderOutlineIcon
-                    size={20}
+                    size={18}
                     strokeWidth={1.5}
-                    className="text-foreground"
+                    className="shrink-0 text-foreground"
                   />
-                  <span className="ml-3 text-sm font-medium">全部文档</span>
+                  <span className="ml-2 md:ml-3 text-sm font-medium">全部文档</span>
                 </div>
               </li>
               {groups.map((grp) => (
                 <li
                   key={grp.id}
-                  className={`group flex items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-2 transition-colors ${
+                  className={`group flex shrink-0 items-center justify-between hover:bg-[hsl(var(--hover))] rounded-md px-3 py-1.5 md:py-2 transition-colors ${
                     selectedGroupId === grp.id
                       ? "bg-foreground/10 text-foreground font-semibold"
                       : "text-muted-foreground"
@@ -472,7 +471,7 @@ export default function KnowledgeBasePage() {
                       />
                       <button
                         type="submit"
-                        className="h-7 cursor-pointer rounded bg-foreground px-2 text-[11px] font-medium text-background"
+                        className="h-7 shrink-0 cursor-pointer whitespace-nowrap rounded bg-foreground px-2 text-[11px] font-medium text-background"
                       >
                         确定
                       </button>
@@ -482,14 +481,14 @@ export default function KnowledgeBasePage() {
                       <button
                         type="button"
                         onClick={() => setSelectedGroupId(grp.id)}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center text-left"
+                        className="flex min-w-0 flex-1 cursor-pointer items-center text-left whitespace-nowrap"
                       >
                         <FolderOutlineIcon
                           size={18}
                           strokeWidth={1.5}
                           className="shrink-0"
                         />
-                        <span className="ml-3 truncate text-sm font-medium">
+                        <span className="ml-2 md:ml-3 truncate text-sm font-medium">
                           {grp.name}
                         </span>
                       </button>
@@ -536,7 +535,7 @@ export default function KnowledgeBasePage() {
         </aside>
 
         {/* Main Documents Content */}
-        <div className="grow flex flex-col h-full min-h-0 min-w-0 pt-10 pb-3 px-4 sm:px-6 lg:px-10 xl:px-16">
+        <div className="grow flex flex-col min-h-0 min-w-0 pt-5 md:pt-10 pb-3 px-4 sm:px-6 lg:px-10 xl:px-16">
           <h1 className="text-2xl text-foreground font-bold mb-2">
             {activeGroupTitle}
           </h1>
@@ -552,9 +551,9 @@ export default function KnowledgeBasePage() {
           <div className="mb-4">
             <form
               onSubmit={handleRagSearch}
-              className="flex flex-wrap items-center"
+              className="flex flex-wrap items-center gap-3"
             >
-              <div className="relative w-full max-w-md">
+              <div className="relative min-w-0 flex-1 max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
                   <SearchIcon size={16} strokeWidth={1.5} className="h-4 w-4" />
                 </span>
@@ -563,13 +562,15 @@ export default function KnowledgeBasePage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="搜索文档..."
-                  className="flex h-10 w-full rounded-md border border-input bg-input-background px-3 py-2 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm pl-10 pr-24"
+                  className={`flex h-10 w-full rounded-md border border-input bg-input-background py-2 pl-10 text-base text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm ${
+                    searchQuery.trim() ? "pr-24" : "pr-3"
+                  }`}
                 />
                 {searchQuery.trim() && (
                   <button
                     type="submit"
                     disabled={searchingRag}
-                    className="absolute inset-y-1.5 right-1.5 inline-flex cursor-pointer items-center rounded border border-border bg-muted px-2 text-xs font-medium text-foreground hover:bg-hover disabled:opacity-50"
+                    className="absolute inset-y-1.5 right-1.5 inline-flex cursor-pointer items-center whitespace-nowrap rounded border border-border bg-muted px-2 text-xs font-medium text-foreground hover:bg-hover disabled:opacity-50"
                   >
                     {searchingRag ? "检索中..." : "RAG 检索"}
                   </button>
@@ -586,9 +587,9 @@ export default function KnowledgeBasePage() {
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-gradient ml-4 flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
+                className="btn-gradient flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium text-background transition-all disabled:opacity-50"
               >
-                <PlusIcon size={14} strokeWidth={1.5} />
+                <PlusIcon size={14} strokeWidth={1.5} className="shrink-0" />
                 {uploading ? "索引中..." : "添加文档"}
               </button>
             </form>

@@ -386,7 +386,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               data-state="active"
               className="bg-muted/50 outline-none"
             >
-              <div className="flex h-[92px] overflow-hidden px-1">
+              <div className="flex h-[92px] overflow-x-auto overflow-y-hidden px-1">
                 {/* Navigate Group */}
                 <RibbonGroup label="导航">
                   <button
@@ -546,7 +546,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               data-state="active"
               className="bg-muted/50 outline-none"
             >
-              <div className="flex h-[92px] overflow-hidden px-1">
+              <div className="flex h-[92px] overflow-x-auto overflow-y-hidden px-1">
                 {/* Add Group */}
                 <RibbonGroup label="添加">{renderAddDataButton()}</RibbonGroup>
 
@@ -661,7 +661,7 @@ export default function StudioRibbon({ mode, mapActionsRef }: StudioRibbonProps)
               data-state="active"
               className="bg-muted/50 outline-none"
             >
-              <div className="flex h-[92px] overflow-hidden px-1">
+              <div className="flex h-[92px] overflow-x-auto overflow-y-hidden px-1">
                 {/* Panes Group */}
                 <RibbonGroup label="面板">
                   <button
